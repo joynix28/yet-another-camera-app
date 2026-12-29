@@ -358,4 +358,5 @@
     <string name="lut_add">Ajouter LUT</string>
     <string name="lut_wrong">Ce n’est pas une table de couleurs .cube.</string>
     <string name="pro_false">Carte expo</string>
+    <string name="e_maker">Le téléphone ne répond pas avec le traitement de la marque. Le RAW prend le relais.</string>
 </resources>

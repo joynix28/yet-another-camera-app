@@ -359,4 +359,5 @@
     <string name="lut_add">Add a LUT</string>
     <string name="lut_wrong">This is not a .cube table of colours.</string>
     <string name="pro_false">Exposure map</string>
+    <string name="e_maker">This phone does not answer with the maker’s processing. RAW takes over.</string>
 </resources>

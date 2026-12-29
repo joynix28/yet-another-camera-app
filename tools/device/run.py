@@ -38,6 +38,21 @@ for mode, wait, kind in [("DUO", 8, "video"), ("AUTO", 4, "images"), ("NIGHT", 1
     if kind == "video": shot(f"mode-{mode}-filming"); sh("input keyevent KEYCODE_CAMERA"); time.sleep(4)
     got = media(kind)[n:] if mode in ("HIRES", "SLOW") else fresh(kind, n); print(mode, got); alive(mode)
     if not got and mode not in ("HIRES", "SLOW"): bad.append(f"{mode}: nothing saved"); shot(f"mode-{mode}-nothing")
+# Never a black screen: the camera changes view again and again, then parts of the app go silent on purpose, and a picture must still come.
+def pictures(): return len(re.findall(r"Journal\s*\(\s*\d+\): first picture", adb("logcat", "-d", "-s", "Journal:I", "-v", "time")))
+def comes(what, n, most=30):
+    for _ in range(most // 2):
+        if pictures() > n: return True
+        time.sleep(2)
+    bad.append(f"{what}: black screen"); shot("black-" + re.sub("[^a-z0-9]", "-", what.lower())); return False
+for i in range(8):
+    n = pictures(); start("--es mode " + ("VIDEO" if i % 2 else "AUTO") + " --es style " + ("NATURAL" if i % 4 < 2 else "CINE")); comes(f"round {i + 1}", n)
+start("--es style NATURAL --es mode PRO"); time.sleep(4)
+for f, extra in [("painter", "--es quality FUSION --es style VIVID"), ("maker", "--es quality MAKER --es style NATURAL"), ("session", "--es quality FUSION")]:
+    n = pictures(); start(f"--es mode AUTO --es fault {f} {extra}"); time.sleep(2)
+    if comes(f"silent {f}", n, 60): time.sleep(2); k = len(media("images")); sh("input keyevent KEYCODE_CAMERA"); (fresh("images", k) or bad.append(f"silent {f}: no photo"))
+    alive(f); start("--es fault none --es quality RAW --es style NATURAL --es mode PRO"); time.sleep(5)
+sh(f"am force-stop {APP}"); start("--es mode AUTO"); time.sleep(6)
 # Styles, face, aperture and moving photos, by the painter.
 for name, extra, wait in [("classic", "--es mode AUTO --es style CLASSIC", 9), ("mono", "--es mode AUTO --es style MONO_HARD --es quality FAST", 6), ("face", "--es mode PORTRAIT --es style NATURAL --es quality FUSION --es fstop 1.4 --es face 1", 14), ("kaleido", "--es mode AUTO --es style TOKYO --es face 0 --es trick KALEIDO", 9), ("sketch", "--es mode AUTO --es style NATURAL --es trick SKETCH", 9), ("dreamy", "--es mode AUTO --es style DREAMY --es trick NONE", 9), ("moving", "--es mode AUTO --es style NATURAL --es face 0 --es quality FUSION --es moving on", 14)]:
     start(extra); time.sleep(5); shot(f"fx-{name}"); n = len(media("images")); sh("input keyevent KEYCODE_CAMERA"); time.sleep(wait); got = fresh("images", n); print(name, got); alive(name)
@@ -75,5 +90,5 @@ for l in media("video"):
     n = re.search(r"_display_name=([^,]+)", l).group(1)
     if "DUO" not in n and "LAPSE" not in n: adb("pull", f"/sdcard/DCIM/Camera/{n}", str(out / n))
 if not any(b"MotionPhoto" in p.read_bytes() for p in out.glob("*_MP.jpg")): bad.append("moving photo: no film in it")
-log = adb("logcat", "-d", "-v", "time"); (out / "log.txt").write_text("\n".join(l for l in log.splitlines() if re.search(r"Camera\s*\(|Painter|Rewind|Duo\s*\(|Globe|AndroidRuntime|" + APP, l))[-400000:])
+log = adb("logcat", "-d", "-v", "time"); (out / "log.txt").write_text("\n".join(l for l in log.splitlines() if re.search(r"Camera\s*\(|Journal|Painter|Rewind|Duo\s*\(|Globe|AndroidRuntime|" + APP, l))[-400000:])
 (out / "result.txt").write_text("\n".join(bad) or "all good"); print("\n".join(bad) or "all good"); sys.exit(1 if bad else 0)

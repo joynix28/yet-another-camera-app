@@ -220,7 +220,7 @@ private fun Finder(deck: Deck, double: Boolean, mode: Mode) {
             holder.addCallback(object : SurfaceHolder.Callback {
                 override fun surfaceCreated(h: SurfaceHolder) { came = true; if (asked > 1) android.util.Log.i("Duo", "viewfinder, double $double, came after $asked askings") }
                 override fun surfaceChanged(h: SurfaceHolder, f: Int, w: Int, hh: Int) { if (double) { if (w == 1080 && hh == 1920) deck.duoSurface(h.surface, w, hh) } else deck.engine.screen(h.surface, w, hh) }
-                override fun surfaceDestroyed(h: SurfaceHolder) { if (double) deck.duoSurface(null, 0, 0) else deck.engine.screen(null, 0, 0) }
+                override fun surfaceDestroyed(h: SurfaceHolder) { if (double) deck.duoGone(h.surface) else deck.engine.gone(h.surface) }
             })
             if (double) holder.setFixedSize(1080, 1920)
             // Android makes the surface while a frame is being drawn. From one view to another of the same size nothing moves, no frame follows, and the screen could stay black: ask until it is there.

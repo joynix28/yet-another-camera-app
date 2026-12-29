@@ -48,6 +48,10 @@ internal class Painter(private val people: (ByteBuffer) -> FloatArray) {
     /** Time of the last picture, on the clock of the microphone. */
     @Volatile var now = 0L; private set
 
+    /** Pictures painted since the camera was last opened. */
+    @Volatile var count = 0; private set
+    @Volatile var frozen = false
+
     private var dpy: EGLDisplay = EGL14.EGL_NO_DISPLAY; private var glc: EGLContext = EGL14.EGL_NO_CONTEXT; private var conf: EGLConfig? = null; private var idle: EGLSurface = EGL14.EGL_NO_SURFACE
     private var all = 0; private var small = 0; private var spread = 0; private var luma = 0
     private class Sheet(val s: Surface, val egl: EGLSurface, val w: Int, val h: Int)
@@ -66,7 +70,7 @@ internal class Painter(private val people: (ByteBuffer) -> FloatArray) {
     fun tape(s: Surface?, w: Int = 0, hh: Int = 0) = wait { tape = drop(tape); if (s != null) { gl(); tape = Sheet(s, window(s), w, hh) } }
     /** Where the camera must write. [w] by [hh] lying, like every camera. */
     fun open(w: Int, hh: Int, turn: Int, front: Boolean): Surface = wait {
-        gl(); shutHere(); this.turn = turn; this.front = front; iw = w; ih = hh; hasMask = false; maskNew = null; lost = 0
+        gl(); shutHere(); count = 0; this.turn = turn; this.front = front; iw = w; ih = hh; hasMask = false; maskNew = null; lost = 0
         val t = IntArray(1); GLES20.glGenTextures(1, t, 0); tex = t[0]; GLES20.glBindTexture(GLES11Ext.GL_TEXTURE_EXTERNAL_OES, tex); soft(GLES11Ext.GL_TEXTURE_EXTERNAL_OES)
         val x = SurfaceTexture(tex).apply { setDefaultBufferSize(w, hh) }; st = x; x.setOnFrameAvailableListener({ if (it === st) frame() }, h); Surface(x).also { input = it }
     }.getOrThrow()
@@ -85,7 +89,7 @@ internal class Painter(private val people: (ByteBuffer) -> FloatArray) {
         try { small = make(DOWN); spread = make(SPREAD); luma = make(LUMA); all = make(ALL) } catch (e: Exception) { Log.w(TAG, "shaders", e); throw e }
         GLES20.glPixelStorei(GLES20.GL_UNPACK_ALIGNMENT, 1); GLES20.glPixelStorei(GLES20.GL_PACK_ALIGNMENT, 1)
     }
-    private fun window(s: Surface): EGLSurface = EGL14.eglCreateWindowSurface(dpy, conf, s, intArrayOf(EGL14.EGL_NONE), 0).also { check(it != null && it != EGL14.EGL_NO_SURFACE) { "surface ${EGL14.eglGetError()}" } }
+    private fun window(s: Surface): EGLSurface = EGL14.eglCreateWindowSurface(dpy, conf, s, intArrayOf(EGL14.EGL_NONE), 0).also { check(it != null && it != EGL14.EGL_NO_SURFACE) { "surface ${EGL14.eglGetError()}" }; EGL14.eglMakeCurrent(dpy, it, it, glc); EGL14.eglSwapInterval(dpy, 0); EGL14.eglMakeCurrent(dpy, idle, idle, glc) /* never waits for a screen that has gone */ }
     private fun drop(x: Sheet?): Sheet? { if (x != null) { EGL14.eglMakeCurrent(dpy, idle, idle, glc); EGL14.eglDestroySurface(dpy, x.egl) }; return null }
     private fun soft(kind: Int) { GLES20.glTexParameteri(kind, GLES20.GL_TEXTURE_MIN_FILTER, GLES20.GL_LINEAR); GLES20.glTexParameteri(kind, GLES20.GL_TEXTURE_MAG_FILTER, GLES20.GL_LINEAR); GLES20.glTexParameteri(kind, GLES20.GL_TEXTURE_WRAP_S, GLES20.GL_CLAMP_TO_EDGE); GLES20.glTexParameteri(kind, GLES20.GL_TEXTURE_WRAP_T, GLES20.GL_CLAMP_TO_EDGE) }
     private fun make(fs: String): Int {
@@ -100,7 +104,7 @@ internal class Painter(private val people: (ByteBuffer) -> FloatArray) {
 
     // ---- each picture
     private fun frame() {
-        val x = st ?: return
+        val x = st ?: return; if (frozen) return
         try {
             EGL14.eglMakeCurrent(dpy, idle, idle, glc); x.updateTexImage(); x.getTransformMatrix(m)
             // Some sensors count the time the phone slept, the microphone never does.
@@ -108,8 +112,8 @@ internal class Painter(private val people: (ByteBuffer) -> FloatArray) {
             val br = brush; table(br.table); if (br.people) look() else hasMask = false
             val blurred = br.blur > 0 && hasMask && !nobody; if (blurred) blur(br); if (br.bloom > 0) halo()
             screen?.let { sheet(it, br, UP, blurred, beyond, 0, br.falseColour) }; film?.let { sheet(it, br, lying(false), blurred, 1f, now) }; tape?.let { sheet(it, br, UP, blurred, 1f, now) }
-            EGL14.eglMakeCurrent(dpy, idle, idle, glc); val t = SystemClock.uptimeMillis(); val p = peek; if (p != null && t - peeked > 95) { peeked = t; peekNow(p) }; snap?.let { snap = null; it.done(snapNow(it)) }; lost = 0
-        } catch (e: RuntimeException) { if (lost++ < 3) Log.w(TAG, "picture", e) }
+            EGL14.eglMakeCurrent(dpy, idle, idle, glc); val t = SystemClock.uptimeMillis(); val p = peek; if (p != null && t - peeked > 95) { peeked = t; peekNow(p) }; snap?.let { snap = null; it.done(snapNow(it)) }; lost = 0; if (count++ == 0) Journal.note("first picture painted")
+        } catch (e: RuntimeException) { if (lost++ < 3) Journal.note("! picture", e) }
     }
 
     /** Red fastest, then green, then blue: laid flat, one square after the other for each blue. */

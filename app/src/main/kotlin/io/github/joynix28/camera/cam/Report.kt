@@ -32,6 +32,7 @@ object Report {
             appendLine("known xiaomi switches: ${XiaomiTags.here(c).map { it.name }}")
             appendLine("own request keys: ${c.keys.filter { !it.startsWith("android.") && it !in common }.sorted()}"); appendLine("own session keys: ${c.sessionKeys.filter { !it.startsWith("android.") }.sorted()}")
         }.onFailure { appendLine("failed: $it") }
+        appendLine(); appendLine("=== journal"); appendLine(Journal.text())
         appendLine(); appendLine("vendor request keys on every camera: ${common.filter { !it.startsWith("android.") }.sorted()}")
     }
 

@@ -41,7 +41,9 @@ class Settings(ctx: Context) {
     val ratio = one("ratio", Ratio.R43)
     val format = one("format", if (android.os.Build.VERSION.SDK_INT >= 34) PhotoFormat.ULTRA_HDR else PhotoFormat.JPEG)
     val raw = flag("raw", false)
-    val engine = one("engine", Quality.MAKER)
+    val engine = one("engine3", Quality.RAW)
+    /** The system version on which the maker's processing stayed silent: not asked again until it changes. */
+    val makerBad = text("makerBad", "")
     val style = one("style", Style.NATURAL)
     val strength = part("strength", 1f)
     val shadows = part("shadows", 0f)

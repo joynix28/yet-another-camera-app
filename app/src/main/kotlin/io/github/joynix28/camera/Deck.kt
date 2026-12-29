@@ -65,6 +65,7 @@ class App : Application() {
 
 /** Everything there is, and what the buttons do. No screen in here. */
 class Deck(val ctx: Context) {
+    init { io.github.joynix28.camera.cam.Journal.open(ctx.filesDir) }
     val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     val settings = Settings(ctx); val store = Store(ctx)
     private val handler = Handler(HandlerThread("camera").apply { start() }.looper)
@@ -123,7 +124,7 @@ class Deck(val ctx: Context) {
             launch { coaching.collectLatest { on -> if (on) watchOver() else coach.clear() } }
         }
     }
-    fun sleep() { if (!awake) return; awake = false; cancelCount(); watch?.cancel(); live.stop(); globe.cancel(); motion.stop(); engine.stop(); if (_double.value) duo.stop() }
+    fun sleep() { if (!awake) return; awake = false; cancelCount(); watch?.cancel(); live.stop(); globe.cancel(); motion.stop(); engine.stop(); io.github.joynix28.camera.cam.Journal.save(); if (_double.value) duo.stop() }
 
     private suspend fun apply() { turns.withLock {
         if (!awake) return; val m = _mode.value
@@ -153,12 +154,12 @@ class Deck(val ctx: Context) {
         val mine = if (st == Style.OWN) own else null; if (key != tableOf) { table = if (mine != null) kotlinx.coroutines.withContext(Dispatchers.Default) { Looks.table(mine, k, a) } else if (Looks.changes(st, k, a)) kotlinx.coroutines.withContext(Dispatchers.Default) { Looks.table(st, k, a) } else null; tableOf = key }
         return Brush(table, st.grade.vignette * k, st.grade.grain * k, if (m == Mode.PORTRAIT || m == Mode.CINEMA) Aperture.blur(stop(m).value) else 0f, s.bokeh.value, s.smooth2.value, s.glow.value, s.even.value, m == Mode.CINEMA && s.cineBars.value, st.grade.bloom * k, s.trick.value.ordinal, m == Mode.CINEMA && s.falseColour.value)
     }
-    private fun paints(m: Mode, b: Brush) = when (m) { Mode.CINEMA, Mode.AUTO, Mode.PORTRAIT, Mode.NIGHT, Mode.MACRO -> true; Mode.SLOW, Mode.SCAN, Mode.DUO, Mode.SPHERE, Mode.PANORAMA -> false; Mode.VIDEO -> !settings.filmHdr.value && !b.none; else -> !b.none }
+    private fun paints(m: Mode, b: Brush) = when (m) { Mode.CINEMA -> true; Mode.SLOW, Mode.SCAN, Mode.DUO, Mode.SPHERE, Mode.PANORAMA -> false; Mode.VIDEO -> !settings.filmHdr.value && !b.none; else -> !b.none }
     /** What is asked for, unless another choice cannot go with it. */
     private fun quality(m: Mode): Quality { val q = settings.engine.value; return when { m == Mode.HIRES -> if (whole) Quality.FAST else if (q == Quality.FUSION) q else Quality.RAW; settings.freeze.value && m == Mode.AUTO && (q == Quality.MAKER || q == Quality.FAST) -> Quality.RAW; q == Quality.MAKER && settings.flash.value == Flash.ON && m != Mode.NIGHT -> Quality.FAST; else -> q } }
     private val whole by lazy { rig.main?.whole(android.graphics.ImageFormat.JPEG) != null }
     /** The maker lends its own processing to this app. */
-    val maker get() = rig.main?.lent?.isNotEmpty() == true
+    val maker get() = rig.main?.lent?.isNotEmpty() == true && settings.makerBad.value != android.os.Build.DISPLAY
     /** Holds the last picture, soft, until the next camera shows its own. */
     private suspend fun cover() { val b = grab() ?: return; veil.value = b; scope.launch { val from = SystemClock.uptimeMillis(); delay(150); while (SystemClock.uptimeMillis() - from < 2500 && !engine.state.value.ready) delay(30); delay(130); if (veil.value === b) veil.value = null } }
     /** The zoom of the camera itself, and what is left to cut out of the picture. */
@@ -230,6 +231,7 @@ class Deck(val ctx: Context) {
         }
     }
 
+    fun duoGone(s: Surface) { if (duoSurface?.first === s) duoSurface(null, 0, 0) }
     fun duoSurface(s: Surface?, w: Int, h: Int) { android.util.Log.i("Duo", "surface ${s != null} $w x $h, was ${duoSurface != null}"); if (s == null) { duoSurface = null; duo.stop() } else if (duoSurface?.let { it.first === s && it.second == w && it.third == h } != true) { val t = Triple(s, w, h); duoSurface = t; duoStart(t) } }
     private fun duoStart(t: Triple<Surface, Int, Int>) { val all = duo.pairs; val p = all.find { "${it.first}+${it.second}" == settings.duoPair.value } ?: all.firstOrNull() ?: return; duo.start(p, t.first, t.second, t.third) }
 
