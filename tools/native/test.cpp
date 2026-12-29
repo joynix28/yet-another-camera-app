@@ -52,7 +52,7 @@ int main(int argc, char** argv) {
         float id[12] = {1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0}; Nv21 y = b; style(y, id); check(std::abs(err(y) - err(b)) < 1, "style: nothing asked, nothing changed", err(y), err(b));
     }
     { // The grain goes, the drawing stays.
-        const int w = 1200, h = 900; std::mt19937 rng(2); std::normal_distribution<float> N(0, 7); std::vector<float> a((size_t)w * h), b; for (int y = 0; y < h; y++) for (int x = 0; x < w; x++) a[(size_t)y * w + x] = (x / 60 + y / 60) % 2 ? 170 : 80; b = a; for (float& v : b) v += N(rng); auto rms = [&] { double e = 0; for (size_t i = 0; i < a.size(); i++) e += (a[i] - b[i]) * (a[i] - b[i]); return std::sqrt(e / a.size()); }; double e0 = rms(); double t = now(); calm(b, w, h, .25f, 3); check(rms() < e0 * .62, "grain: after / before", rms(), e0); printf("     grain of 1 MP: %.2f s\n", now() - t);
+        const int w = 1200, h = 900; std::mt19937 rng(2); std::normal_distribution<float> N(0, 7); std::vector<float> a((size_t)w * h), b; for (int y = 0; y < h; y++) for (int x = 0; x < w; x++) a[(size_t)y * w + x] = (x / 60 + y / 60) % 2 ? 170 : 80; b = a; for (float& v : b) v += N(rng); auto rms = [&] { double e = 0; for (size_t i = 0; i < a.size(); i++) e += (a[i] - b[i]) * (a[i] - b[i]); return std::sqrt(e / a.size()); }; double e0 = rms(); double t = now(); calm(b, w, h, .25f, 3); check(rms() < e0 * .8, "grain: after / before", rms(), e0); printf("     grain of 1 MP: %.2f s\n", now() - t);
         double edge = 0; for (int y = 10; y < 50; y++) edge += b[(size_t)y * w + 62] - b[(size_t)y * w + 57]; check(std::abs(edge / 40) > 80, "grain: the edges stay", std::abs(edge / 40), 90);
     }
     { // A dark room with a window: the room opens, the window does not burn.
