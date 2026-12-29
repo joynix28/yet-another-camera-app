@@ -1,0 +1,129 @@
+name: Build
+
+# Every push builds an APK and refreshes the "latest build" pre-release.
+# A versionName that is new in app/build.gradle.kts also publishes that version.
+on:
+  push:
+    branches: ['**']
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: '21' }
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Try the photo lab
+        run: tools/native/run.sh
+
+      # Android only accepts an update signed with the same key as the installed app.
+      # With the SIGNING_* secrets the key is yours for good. Without them one is made once and kept in the Actions cache.
+      - name: Find the signing key
+        if: github.event_name != 'pull_request'
+        id: signing
+        uses: actions/cache/restore@v4
+        with: { path: .signing, key: signing-v1 }
+      - name: Prepare signing
+        if: github.event_name != 'pull_request'
+        env:
+          STORE: ${{ secrets.SIGNING_KEYSTORE_BASE64 }}
+          STORE_PASSWORD: ${{ secrets.SIGNING_STORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.SIGNING_KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.SIGNING_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          mkdir -p .signing
+          if [ -n "$STORE" ]; then base64 -d <<< "$STORE" > .signing/own.jks; file=.signing/own.jks
+          else
+            file=.signing/ci.jks; STORE_PASSWORD=android; KEY_ALIAS=camera; KEY_PASSWORD=android
+            [ -f "$file" ] || keytool -genkeypair -keystore "$file" -storetype PKCS12 -storepass android -alias camera -keyalg RSA -keysize 3072 -validity 20000 -dname "CN=Yet Another Camera CI"
+          fi
+          printf 'storeFile=%s\nstorePassword=%s\nkeyAlias=%s\nkeyPassword=%s\n' "$file" "$STORE_PASSWORD" "$KEY_ALIAS" "$KEY_PASSWORD" > keystore.properties
+      - name: Test and build
+        run: |
+          (yes || true) | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "ndk;27.0.12077973" "cmake;3.22.1" > /dev/null
+          ./gradlew :app:testDebugUnitTest :app:assembleRelease --stacktrace
+      - name: Keep the signing key
+        if: github.event_name != 'pull_request' && steps.signing.outputs.cache-hit != 'true'
+        continue-on-error: true
+        uses: actions/cache/save@v4
+        with: { path: .signing, key: signing-v1 }
+      - name: Collect
+        id: apk
+        env: { GH_TOKEN: '${{ github.token }}' }
+        run: |
+          set -euo pipefail
+          rm -f .signing/own.jks keystore.properties
+          version="$(sed -n 's/^ *versionName = "\([^"]*\)".*/\1/p' app/build.gradle.kts)"
+          mkdir -p dist; cp app/build/outputs/apk/release/app-release.apk "dist/ya-camera-$version.apk"; cp app/build/outputs/apk/release/app-release.apk dist/ya-camera.apk
+          (cd dist && sha256sum *.apk | tee sha256.txt); "$(ls "$ANDROID_HOME"/build-tools/*/apksigner | sort -V | tail -1)" verify --print-certs dist/ya-camera.apk | head -3
+          if gh release view "v$version" --repo "$GITHUB_REPOSITORY" > /dev/null 2>&1; then new=false; else new=true; fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"; echo "new=$new" >> "$GITHUB_OUTPUT"
+          awk -v v="$version" '$0 ~ "^## " { on = ($2 == v) ; next } on' CHANGELOG.md > notes.md
+      - uses: actions/upload-artifact@v4
+        with: { name: ya-camera, path: 'dist/' }
+      - name: Refresh the latest build
+        if: github.event_name != 'pull_request' && github.ref_name == 'main'
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: latest-build
+          target_commitish: ${{ github.sha }}
+          name: Dernière compilation / latest build
+          body: "Version ${{ steps.apk.outputs.version }}, build ${{ github.run_number }}, commit ${{ github.sha }}"
+          prerelease: true
+          overwrite_files: true
+          files: dist/ya-camera.apk
+      - name: Publish the new version
+        if: github.event_name != 'pull_request' && github.ref_name == 'main' && steps.apk.outputs.new == 'true' && contains(github.event.head_commit.message, '[publier]')
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v${{ steps.apk.outputs.version }}
+          target_commitish: ${{ github.sha }}
+          name: YA Camera ${{ steps.apk.outputs.version }}
+          body_path: notes.md
+          files: |
+            dist/ya-camera-${{ steps.apk.outputs.version }}.apk
+            dist/sha256.txt
+
+  # Every mode, on an emulator with two pretend cameras. The pictures are in the "device-test" artifact.
+  device:
+    needs: apk
+    if: github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { name: ya-camera, path: dist }
+      - name: Let the emulator use the processor's virtualization
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
+      - uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 35
+          target: google_apis
+          arch: x86_64
+          profile: pixel_7
+          ram-size: 4096M
+          disk-size: 6G
+          force-avd-creation: true
+          emulator-options: -no-window -gpu swiftshader_indirect -no-audio -no-boot-anim -no-snapshot -camera-back virtualscene -camera-front emulated
+          disable-animations: false
+          script: python3 tools/device/run.py dist/ya-camera.apk device-test
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: device-test, path: device-test/ }

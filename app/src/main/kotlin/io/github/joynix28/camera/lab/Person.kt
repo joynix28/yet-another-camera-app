@@ -1,0 +1,38 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+package io.github.joynix28.camera.lab
+
+import android.content.Context
+import org.tensorflow.lite.Interpreter
+import java.io.FileInputStream
+import java.nio.ByteBuffer
+import java.nio.ByteOrder
+import java.nio.channels.FileChannel
+
+/** Tells the people from the rest. MediaPipe's selfie model, on the phone, nothing is sent anywhere. */
+internal class Person(private val ctx: Context) {
+    private val net by lazy {
+        val map = ctx.assets.openFd("person.tflite").use { a -> FileInputStream(a.fileDescriptor).use { it.channel.map(FileChannel.MapMode.READ_ONLY, a.startOffset, a.declaredLength) } }
+        Interpreter(map, Interpreter.Options().setNumThreads(4))
+    }
+
+    /** @return [N] by [N], 1 on a person, laid out like the picture: not turned */
+    @Synchronized fun mask(f: Frame, turn: Int): FloatArray {
+        val rgb = f.thumb(turn, N, N)
+        val i = ByteBuffer.allocateDirect(N * N * 3 * 4).order(ByteOrder.nativeOrder()); for (b in rgb) i.putFloat((b.toInt() and 255) / 255f); i.rewind()
+        val o = ByteBuffer.allocateDirect(N * N * 4).order(ByteOrder.nativeOrder()); net.run(i, o); o.rewind()
+        val up = FloatArray(N * N); o.asFloatBuffer().get(up)
+        return Turns.back(up, N, turn)
+    }
+
+    companion object { const val N = 256 }
+}
+
+/** Pure. */
+internal object Turns {
+    /** Undoes a clockwise turn of a square. */
+    fun back(a: FloatArray, n: Int, turn: Int): FloatArray = if (turn == 0) a else FloatArray(a.size) { i ->
+        val x = i % n; val y = i / n // where in the picture that was not turned
+        val (ux, uy) = when (turn) { 90 -> (n - 1 - y) to x; 180 -> (n - 1 - x) to (n - 1 - y); else -> y to (n - 1 - x) }
+        a[uy * n + ux]
+    }
+}

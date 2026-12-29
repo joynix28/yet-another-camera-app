@@ -1,0 +1,90 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+package io.github.joynix28.camera.core
+
+import android.content.Context
+import android.content.SharedPreferences
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+
+enum class Ratio(val w: Int, val h: Int) { R43(4, 3), R169(16, 9), R11(1, 1) }
+enum class PhotoFormat { JPEG, HEIC, ULTRA_HDR }
+enum class Grid { NONE, THIRDS, GOLDEN, CROSS }
+enum class VolumeKey { SHUTTER, ZOOM, SOUND }
+enum class Flash { OFF, AUTO, ON, TORCH }
+enum class Steady { OFF, NORMAL, STRONG }
+enum class DuoLook { INSET, STACKED, SIDE }
+enum class DuoFiles { ONE, TWO, ALL }
+enum class TrailStyle { WATER, LIGHTS }
+enum class NetUse { WIFI, ANY }
+
+/** One setting: read it, follow it, write it. */
+class Setting<T>(first: T, private val save: (T) -> Unit) {
+    private val f = MutableStateFlow(first)
+    val flow: StateFlow<T> get() = f
+    var value: T get() = f.value; set(v) { if (v != f.value) { f.value = v; save(v) } }
+}
+
+class Settings(ctx: Context) {
+    private val sp: SharedPreferences = ctx.getSharedPreferences("settings", Context.MODE_PRIVATE)
+    private fun flag(k: String, d: Boolean) = Setting(sp.getBoolean(k, d)) { sp.edit().putBoolean(k, it).apply() }
+    private fun number(k: String, d: Int) = Setting(sp.getInt(k, d)) { sp.edit().putInt(k, it).apply() }
+    private fun part(k: String, d: Float) = Setting(sp.getFloat(k, d)) { sp.edit().putFloat(k, it).apply() }
+    private fun text(k: String, d: String) = Setting(sp.getString(k, d) ?: d) { sp.edit().putString(k, it).apply() }
+    private fun names(k: String, d: Set<String>) = Setting(sp.getStringSet(k, d)?.toSet() ?: d) { sp.edit().putStringSet(k, it).apply() }
+    private inline fun <reified E : Enum<E>> one(k: String, d: E) = Setting(enumValues<E>().find { it.name == sp.getString(k, null) } ?: d) { sp.edit().putString(k, it.name).apply() }
+
+    // Photo
+    val ratio = one("ratio", Ratio.R43)
+    val format = one("format", PhotoFormat.JPEG)
+    val raw = flag("raw", false)
+    val quality = number("quality", 95)
+    val timer = number("timer", 0)
+    val flash = one("flash", Flash.OFF)
+    val mirror = flag("mirror", true)
+    val bokeh = part("bokeh", .55f)
+    val trailSeconds = number("trailSeconds", 8)
+    val trailStyle = one("trailStyle", TrailStyle.LIGHTS)
+    val sphereWidth = number("sphereWidth", 6144)
+
+    // Viewfinder
+    val grid = one("grid", Grid.THIRDS)
+    val level = flag("level", true)
+    val histogram = flag("histogram", false)
+    val peaking = flag("peaking", true)
+    val zebra = flag("zebra", false)
+    val smooth = flag("smooth", false)
+    val tips = flag("tips", true)
+    val codes = flag("codes", true)
+
+    // Film
+    val filmHeight = number("filmHeight", 2160)
+    val filmFps = number("filmFps", 30)
+    val hevc = flag("hevc", true)
+    val filmHdr = flag("filmHdr", false)
+    val steady = one("steady", Steady.NORMAL)
+    val lapse = number("lapse", 10)
+    val duoLook = one("duoLook", DuoLook.INSET)
+    val duoFiles = one("duoFiles", DuoFiles.ONE)
+    val duoPair = text("duoPair", "")
+
+    // Habits
+    val sound = flag("sound", true)
+    val volume = one("volume", VolumeKey.SHUTTER)
+    val place = flag("place", false)
+    val keepMode = flag("keepMode", false)
+    val lastMode = one("lastMode", Mode.AUTO)
+    val order = text("order", "")
+    val hidden = names("hidden", setOf(Mode.SCAN.name))
+    val welcomed = flag("welcomed", false)
+
+    // Gemini
+    val aiAgreed = flag("aiAgreed", false)
+    val aiNet = one("aiNet", NetUse.ANY)
+    val aiSeconds = number("aiSeconds", 6)
+    val modelText = text("modelText", "")
+    val modelLive = text("modelLive", "")
+    val modelImage = text("modelImage", "")
+
+    // Xiaomi's own switches, by name
+    val tags = names("tags", emptySet())
+}

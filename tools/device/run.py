@@ -1,0 +1,45 @@
+#!/usr/bin/env python3
+# SPDX-License-Identifier: GPL-3.0-or-later
+"""Drives the APK on an emulator with its two pretend cameras: every mode, a photo or a film in each, a picture of each step.
+
+    python3 tools/device/run.py app.apk out
+"""
+import pathlib, re, subprocess, sys, time
+
+APP = "io.github.joynix28.camera"; apk, out = sys.argv[1], pathlib.Path(sys.argv[2]); out.mkdir(parents=True, exist_ok=True); bad = []
+def adb(*a, **k): return subprocess.run(["adb", *a], capture_output=True, text=True, timeout=120, **k).stdout
+def sh(c): return adb("shell", c)
+def shot(n): (out / f"{n}.png").write_bytes(subprocess.run(["adb", "exec-out", "screencap", "-p"], capture_output=True, timeout=60).stdout)
+def alive(n):
+    crash = adb("logcat", "-d", "-b", "crash")
+    if APP in crash: bad.append(f"{n}: crash"); (out / f"crash-{n}.txt").write_text(crash); adb("logcat", "-b", "crash", "-c")
+def media(kind): return [l for l in sh(f"content query --uri content://media/external/{kind}/media --projection _display_name:_size:width:height:is_pending").splitlines() if "Row" in l]
+def start(*extra): sh(f"am start -W -n {APP}/.ui.MainActivity " + " ".join(extra))
+def tap(text):
+    for _ in range(4):
+        sh("uiautomator dump /sdcard/ui.xml"); x = sh("cat /sdcard/ui.xml")
+        m = re.search(r'(?:text|content-desc)="' + re.escape(text) + r'"[^>]*bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"', x)
+        if m: a = list(map(int, m.groups())); sh(f"input tap {(a[0] + a[2]) // 2} {(a[1] + a[3]) // 2}"); return True
+        time.sleep(1)
+    (out / f"missing-{re.sub('[^a-zA-Z]', '_', text)}.xml").write_text(x); bad.append(f"no button {text}"); return False
+
+adb("wait-for-device"); sh("settings put global window_animation_scale 1"); print(adb("install", "-r", "-g", apk)); sh("svc power stayon true"); adb("logcat", "-c"); adb("logcat", "-b", "crash", "-c")
+w, h = map(int, re.search(r"(\d+)x(\d+)", sh("wm size")).groups()); start("--es mode AUTO"); time.sleep(6); shot("00-photo"); alive("start")
+for mode, wait, kind in [("AUTO", 4, "images"), ("NIGHT", 14, "images"), ("BACKLIGHT", 12, "images"), ("ACTION", 10, "images"), ("PORTRAIT", 14, "images"), ("SCAN", 8, "images"), ("TRAILS", 16, "images"), ("PRO", 5, "images"), ("VIDEO", 6, "video"), ("LAPSE", 6, "video"), ("DUO", 6, "video"), ("SLOW", 4, "video")]:
+    start(f"--es mode {mode}"); time.sleep(4); shot(f"mode-{mode}"); n = len(media(kind))
+    sh("input keyevent KEYCODE_CAMERA"); time.sleep(wait)
+    if kind == "video": shot(f"mode-{mode}-filming"); sh("input keyevent KEYCODE_CAMERA"); time.sleep(4)
+    got = media(kind)[n:]; print(mode, got); alive(mode)
+    if not got and mode not in ("DUO", "SLOW"): bad.append(f"{mode}: nothing saved"); shot(f"mode-{mode}-nothing")
+start("--es mode SPHERE"); time.sleep(4); shot("mode-SPHERE"); sh("input keyevent KEYCODE_CAMERA"); time.sleep(5); shot("mode-SPHERE-running"); alive("SPHERE"); start("--es mode AUTO"); time.sleep(3)
+if tap("Switch camera"): time.sleep(4); shot("front"); sh("input keyevent KEYCODE_CAMERA"); time.sleep(4); alive("front"); tap("Switch camera"); time.sleep(2)
+sh(f"input tap {w // 2} {h // 3}"); time.sleep(1); shot("focus")
+if tap("Help me"): time.sleep(2); shot("ai"); sh("input keyevent KEYCODE_BACK"); time.sleep(1)
+start("--es page REVIEW"); time.sleep(4); shot("review"); alive("review"); start("--es page SETTINGS"); time.sleep(3); shot("settings-1")
+for i in range(2, 7): sh(f"input swipe {w // 2} {int(h * .8)} {w // 2} {int(h * .22)} 400"); time.sleep(1); shot(f"settings-{i}")
+if tap("Camera check-up"): time.sleep(3); shot("checkup")
+alive("settings"); sh(f"cmd locale set-app-locales {APP} --locales fr"); start("--es mode NIGHT --es page CAMERA"); time.sleep(5); shot("francais"); alive("fr")
+for i, l in enumerate(media("images")[-9:]):
+    n = re.search(r"_display_name=([^,]+)", l).group(1); adb("pull", f"/sdcard/DCIM/Camera/{n}", str(out / n))
+log = adb("logcat", "-d", "-v", "time"); (out / "log.txt").write_text("\n".join(l for l in log.splitlines() if re.search(r"Camera\s*\(|Duo\s*\(|Globe|AndroidRuntime|" + APP, l))[-400000:])
+(out / "result.txt").write_text("\n".join(bad) or "all good"); print("\n".join(bad) or "all good"); sys.exit(1 if bad else 0)

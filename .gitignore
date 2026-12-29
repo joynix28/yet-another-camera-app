@@ -1,0 +1,19 @@
+.gradle/
+.kotlin/
+build/
+local.properties
+.idea/
+*.iml
+.cxx/
+captures/
+
+# Signing: never commit
+*.jks
+*.keystore
+keystore.properties
+.signing/
+
+*.apk
+*.aab
+
+__pycache__/

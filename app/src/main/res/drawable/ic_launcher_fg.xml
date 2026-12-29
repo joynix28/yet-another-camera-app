@@ -1,0 +1,7 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="108dp" android:height="108dp" android:viewportWidth="108" android:viewportHeight="108">
+    <!-- An aperture that opens on a sun. -->
+    <path android:pathData="M54,32a22,22 0,1 1,0 44a22,22 0,1 1,0 -44z" android:fillColor="#FFB547"/>
+    <path android:pathData="M54,43a11,11 0,1 1,0 22a11,11 0,1 1,0 -22z" android:fillColor="#101114"/>
+    <path android:pathData="M54,43L68.5,37.2M63.5,48.5L75.6,58.3M63.5,59.5L61.2,74.8M54,65L39.5,70.8M44.5,59.5L32.4,49.7M44.5,48.5L46.8,33.2" android:strokeColor="#101114" android:strokeWidth="2.6" android:strokeLineCap="round"/>
+    <path android:pathData="M58.5,49.5a2,2 0,1 1,0 4a2,2 0,1 1,0 -4z" android:fillColor="#7CF5C4"/>
+</vector>
