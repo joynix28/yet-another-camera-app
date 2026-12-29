@@ -140,8 +140,13 @@ class Trial(private val deck: Deck) {
         o.inJustDecodeBounds = false; o.inSampleSize = (maxOf(w, h) / 320).coerceAtLeast(1); "${w}x$h" to r.openInputStream(u)!!.use { BitmapFactory.decodeStream(it, null, o) }?.let(::look)
     }.getOrElse { "$it" to null }
     private fun film(u: Uri): Pair<String, Seen?> = runCatching {
-        MediaMetadataRetriever().run { try { deck.ctx.contentResolver.openFileDescriptor(u, "r")!!.use { setDataSource(it.fileDescriptor) }; fun k(i: Int) = extractMetadata(i); val ms = k(MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull() ?: 0
-            "${k(MediaMetadataRetriever.METADATA_KEY_VIDEO_WIDTH)}x${k(MediaMetadataRetriever.METADATA_KEY_VIDEO_HEIGHT)}, $ms ms, ${k(MediaMetadataRetriever.METADATA_KEY_VIDEO_FRAME_COUNT)} pictures${if (k(MediaMetadataRetriever.METADATA_KEY_HAS_AUDIO) == "yes") ", sound" else ""}" to getScaledFrameAtTime(ms * 500, MediaMetadataRetriever.OPTION_CLOSEST, 320, 320)?.let(::look) } finally { release() } }
+        val m = MediaMetadataRetriever()
+        try {
+            deck.ctx.contentResolver.openFileDescriptor(u, "r")!!.use { m.setDataSource(it.fileDescriptor) }
+            fun k(i: Int): String? = m.extractMetadata(i)
+            val ms = k(MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull() ?: 0L
+            "${k(MediaMetadataRetriever.METADATA_KEY_VIDEO_WIDTH)}x${k(MediaMetadataRetriever.METADATA_KEY_VIDEO_HEIGHT)}, $ms ms, ${k(MediaMetadataRetriever.METADATA_KEY_VIDEO_FRAME_COUNT)} pictures${if (k(MediaMetadataRetriever.METADATA_KEY_HAS_AUDIO) == "yes") ", sound" else ""}" to m.getScaledFrameAtTime(ms * 500, MediaMetadataRetriever.OPTION_CLOSEST, 320, 320)?.let(::look)
+        } finally { m.release() }
     }.getOrElse { "$it" to null }
 
     private companion object { const val DARK = 9f }
