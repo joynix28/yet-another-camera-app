@@ -41,7 +41,7 @@ class Settings(ctx: Context) {
     val ratio = one("ratio", Ratio.R43)
     val format = one("format", PhotoFormat.JPEG)
     val raw = flag("raw", false)
-    val engine = one("engine", Quality.FUSION)
+    val engine = one("engine", Quality.RAW)
     val style = one("style", Style.NATURAL)
     /** Millions of points, 0: what the lens gives. */
     val points = number("points", 0)

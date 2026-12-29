@@ -4,7 +4,7 @@
 Appli caméra **libre**, en **français et en anglais**, sans pub, sans compte, sans mouchard. Pensée pour le **Xiaomi 15**, elle marche sur les autres Xiaomi, Redmi et POCO, et en principe sur tout Android 10 ou plus récent.
 
 > [!WARNING]
-> **Préversion.** Elle a été essayée sur émulateur, pas encore sur un vrai Xiaomi 15. La qualité des photos, la double caméra et les FPS réels dépendent du pilote du téléphone.
+> **Préversion.** Elle est testée sur émulateur à chaque changement, et les premiers essais sur un Xiaomi 15 sont en cours. La qualité des photos, la double caméra et les FPS réels dépendent du pilote du téléphone.
 
 ## Installer
 
@@ -15,19 +15,26 @@ Elle s'installe **à côté** de l'appli de Xiaomi et ne la modifie pas. Ni root
 
 ## Les modes
 
-| Mode | Pour quoi faire |
+Quatre sous le pouce : **Vidéo**, **Photo**, **Portrait**, **Nuit**. La Photo s'adapte seule au contre-jour, au mouvement et à l'obscurité ; appui long pour une rafale. Le reste est rangé dans **Plus** :
+
+- **Vidéo** : Deux caméras en même temps, Ralenti, Accéléré
+- **Tout autour** : 360°, Panorama
+- **Créer** : Pose longue, Macro, Document
+- **Précision** : Pro, Haute définition
+
+Un mode que le téléphone ne permet pas n'est pas affiché. Zoom continu jusqu'à 50× en photo, l'objectif actif est toujours affiché.
+
+## La qualité
+
+| Réglage | Ce qui se passe |
 |---|---|
-| **Photo** | Tout. Appui long sur le déclencheur : rafale. |
-| **Portrait** | Fond flou, détourage calculé sur le téléphone |
-| **Nuit** | 8 à 13 photos alignées et fusionnées en une seule, claire et propre |
-| **Contre-jour** | Garde le ciel *et* les visages |
-| **Mouvement** | Enfants, animaux : 8 photos rapides, garde la plus nette |
-| **Vidéo** | Jusqu'au maximum de l'objectif, photo pendant le film, pause |
-| **Double** | Deux caméras en même temps : incrustée, haut/bas, côte à côte. Un film, deux films séparés, ou les trois |
-| **360°** et **Panorama** | Suis les points, l'appli déclenche seule. Se regarde en tournant le téléphone |
-| **Pose longue** | Traînées de phares, eau soyeuse |
-| **Macro**, **Haute déf.**, **Ralenti**, **Accéléré**, **Document** | Affichés si le téléphone en est capable |
-| **Pro** | Chaque objectif au choix, ISO, durée, netteté, blancs, RAW |
+| **Rapide** | Une image, finie par le téléphone |
+| **Fusion** | 4 à 8 images du téléphone alignées et réunies |
+| **RAW** | 4 à 13 images prises directement au capteur, réunies au sous-pixel, puis développées avec la lumière et les couleurs du viseur |
+
+Une image seule, RAW fusionné, RAW avec le rendu final, et l'original. Mesuré sur de vraies photos passées dans un capteur simulé, pas sur un téléphone :
+
+![Comparaison du moteur RAW](docs/moteur-raw.jpg)
 
 ## L'aide
 
@@ -50,11 +57,11 @@ Rien ne quitte le téléphone, sauf vers Google et avec ta clé, quand tu utilis
 
 ## English
 
-Free camera app in **French and English**, no ads, no account, no tracking. Made with the **Xiaomi 15** in mind; other Xiaomi, Redmi and POCO phones, and in principle any phone on Android 10 or later, should work. **Preview**: tested on an emulator, not yet on a real Xiaomi 15.
+Free camera app in **French and English**, no ads, no account, no tracking. Made with the **Xiaomi 15** in mind; other Xiaomi, Redmi and POCO phones, and in principle any phone on Android 10 or later, should work. **Preview**: tested on an emulator at every change; first trials on a Xiaomi 15 are under way.
 
 Install `ya-camera.apk` from [the latest build](https://github.com/joynix28/yet-another-camera-app/releases/tag/latest-build). It sits beside the stock app. No root, no Shizuku.
 
-Modes: photo and bursts, portrait, night, backlight, action, video, two cameras at once, 360° and panorama, long exposure, macro, full size, slow motion, time-lapse, document, pro with RAW. Offline tips, and optional Gemini coaching, live voice, questions and editing with up to ten of your own keys.
+Video, photo, portrait and night in sight; two cameras at once, slow motion, time-lapse, 360°, panorama, long exposure, macro, document, pro and full size behind More. Photos join several frames, straight from the raw sensor when the phone allows it. Offline tips, and optional Gemini coaching, live voice, questions and editing with up to ten of your own keys.
 
 ## Compiler / Build
 

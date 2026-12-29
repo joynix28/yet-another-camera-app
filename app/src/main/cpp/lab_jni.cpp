@@ -29,10 +29,11 @@ FN(void, framePortrait)(JNIEnv* e, jclass, jlong f, jfloatArray mask, jint mw, j
 FN(jlong, stack)(JNIEnv*, jclass, jint w, jint h, jint mix) { return reinterpret_cast<jlong>(new Stack(w, h, (Mix)mix)); }
 FN(void, stackAdd)(JNIEnv*, jclass, jlong s, jlong f) { at<Stack>(s)->add(*at<Nv21>(f)); }
 FN(jfloat, stackKept)(JNIEnv*, jclass, jlong s) { return at<Stack>(s)->kept(); }
-// gain, shadows, highlights, sharpen, colour, chroma, clean, contrast
-static Tone tone(JNIEnv* e, jfloatArray a) { float v[8] = {1, 0, 0, 0, 1, 0, 0, 0}; e->GetFloatArrayRegion(a, 0, 8, v); return {v[0], v[1], v[2], v[3], v[4], v[5], v[6], v[7]}; }
+// gain, shadows, highlights, sharpen, colour, chroma, clean, contrast, relief
+static Tone tone(JNIEnv* e, jfloatArray a) { float v[9] = {1, 0, 0, 0, 1, 0, 0, 0, 0}; e->GetFloatArrayRegion(a, 0, 9, v); return {v[0], v[1], v[2], v[3], v[4], v[5], v[6], v[7], v[8]}; }
 FN(jlong, stackFinish)(JNIEnv* e, jclass, jlong s, jfloatArray t) { return reinterpret_cast<jlong>(new Nv21(at<Stack>(s)->finish(tone(e, t)))); }
 FN(jlong, frameCrop)(JNIEnv*, jclass, jlong f, jfloat zoom, jfloat ratio, jint side) { return reinterpret_cast<jlong>(new Nv21(crop(*at<Nv21>(f), zoom, ratio, side))); }
+FN(void, frameFollow)(JNIEnv*, jclass, jlong f, jlong seen, jfloat tone, jfloat colour) { follow(*at<Nv21>(f), *at<Nv21>(seen), tone, colour); }
 FN(void, frameStyle)(JNIEnv* e, jclass, jlong f, jfloatArray m) { float v[12]; e->GetFloatArrayRegion(m, 0, 12, v); style(*at<Nv21>(f), v); }
 struct RawJob { RawStack s; Sensor k; std::vector<float> shade; };
 FN(jlong, raw)(JNIEnv* e, jclass, jint w, jint h, jint cfa, jfloatArray black, jfloat white) { Sensor k; k.cfa = cfa; k.white = white; e->GetFloatArrayRegion(black, 0, 4, k.black); return reinterpret_cast<jlong>(new RawJob{RawStack(w, h, k), k, {}}); }

@@ -441,10 +441,12 @@ class Engine(private val ctx: Context, private val settings: Settings, private v
 
     // ---------------------------------------------------------------- several frames, one photo
 
-    private inner class Job(val mode: Mode, val recipe: Recipe, val facts: Facts, val name: String, val goal: Float, val k: Float) {
+    /** Waits for one small picture of the scene as the phone shows it. */
+    @Volatile private var model: Job? = null
+    private inner class Job(val mode: Mode, val recipe: Recipe, val facts: Facts, val name: String, val goal: Float, val k: Float, val cut: Float = 1f) {
         val shot get() = recipe.shot
-        var stack: Stack? = null; var raw: RawStack? = null; var got = 0; @Volatile var expected = shot.frames; @Volatile var over = false; @Volatile var result: TotalCaptureResult? = null; val until = SystemClock.uptimeMillis() + settings.trailSeconds.value * 1000L
-        fun free() { stack?.close(); stack = null; raw?.close(); raw = null }
+        var stack: Stack? = null; var raw: RawStack? = null; @Volatile var seen: Frame? = null; var got = 0; @Volatile var expected = shot.frames; @Volatile var over = false; @Volatile var result: TotalCaptureResult? = null; val until = SystemClock.uptimeMillis() + settings.trailSeconds.value * 1000L
+        fun free() { stack?.close(); stack = null; raw?.close(); raw = null; seen?.close(); seen = null }
     }
 
     private fun burst(p: Plan) {
@@ -452,13 +454,13 @@ class Engine(private val ctx: Context, private val settings: Settings, private v
         val time = r.time.takeIf { it > 0 } ?: 16_000_000L; val iso = r.iso.takeIf { it > 0 } ?: 200; val times = c.times?.let { it.lower..it.upper } ?: (100_000L..100_000_000L); val isos = c.isos?.let { it.lower..it.upper } ?: (100..1600)
         val l = _look.value?.d; val still = motion.shake < .35f; val go = if (motion.shake > 14f) 0f else moving
         val recipe = when (p.mode) {
-            Mode.NIGHT -> Recipes.night(time, iso, times, isos, still, l?.get(1) ?: .1f)
-            Mode.TRAILS -> Recipe(Exposure.trails(time, iso, times, isos), Tone(1f, .1f, .2f, .15f, 1.05f, .6f, .4f, .1f))
-            Mode.PORTRAIT -> Recipes.portrait(time, iso, times, isos, l?.get(2) ?: 0f)
-            Mode.SCAN -> Recipe(Shot(time, iso, 3, 1f), Tone(sharpen = .3f, chroma = .8f, clean = .4f))
+            Mode.NIGHT -> Recipes.night(time, iso, times, isos, still, l?.get(1) ?: .1f, bay != null)
+            Mode.TRAILS -> Recipe(Exposure.trails(time, iso, times, isos), Tone(1f, .1f, .2f, .2f, 1.05f, .2f, .06f, .1f, .15f))
+            Mode.PORTRAIT -> Recipes.portrait(time, iso, times, isos, l?.get(2) ?: 0f, bay != null)
+            Mode.SCAN -> Recipe(Shot(time, iso, 3, 1f), Tone(sharpen = .3f, chroma = .3f, clean = .1f))
             else -> Recipes.auto(time, iso, times, isos, l?.get(1) ?: .05f, l?.get(2) ?: 0f, go, still, bay != null)
         }
-        val j = Job(p.mode, recipe, facts(t, recipe.shot.iso, recipe.shot.time), store.name("IMG_", t, when (p.mode) { Mode.NIGHT -> "_NIGHT"; Mode.PORTRAIT -> "_PORTRAIT"; Mode.SCAN -> "_SCAN"; Mode.TRAILS -> "_LONG"; else -> "" }), ((l?.get(0) ?: .42f) * recipe.goal).coerceIn(.12f, .72f), if (bay != null) cut * rawZoom(c) else cut); job = j
+        val j = Job(p.mode, recipe, facts(t, recipe.shot.iso, recipe.shot.time), store.name("IMG_", t, when (p.mode) { Mode.NIGHT -> "_NIGHT"; Mode.PORTRAIT -> "_PORTRAIT"; Mode.SCAN -> "_SCAN"; Mode.TRAILS -> "_LONG"; else -> "" }), ((l?.get(0) ?: .42f) * recipe.goal).coerceIn(.12f, .72f), if (bay != null) cut * rawZoom(c) else cut, cut); if (bay != null) model = j; job = j
         shutter(); _state.update { it.copy(work = 0f, hold = recipe.night) }
         try {
             if (p.mode == Mode.TRAILS) { refresh(); handler.postDelayed({ if (job === j) endTrails(j) }, settings.trailSeconds.value * 1000L); return }
@@ -517,11 +519,15 @@ class Engine(private val ctx: Context, private val settings: Settings, private v
         save {
             try {
                 val tone = Taste(settings.sharp.value, settings.clean.value, settings.contrast.value).on(j.recipe.tone); val c = cam
-                val raw = j.raw; val first = if (raw != null && c != null) { var n = 0; while (j.result == null && n++ < 60) Thread.sleep(20); raw.finish(colours(c, j.result), j.goal, tone.copy(gain = 1f, contrast = tone.contrast + .12f)).also { raw.close(); j.raw = null } }
+                val raw = j.raw; val developed = if (raw != null && c != null) { var n = 0; while (j.result == null && n++ < 60) Thread.sleep(20); raw.finish(colours(c, j.result), j.goal, tone.copy(gain = 1f)).also { raw.close(); j.raw = null } }
                     else (j.stack ?: throw java.io.IOException("no frame")).finish(tone).also { j.stack?.close(); j.stack = null }
+                var first = developed; var k = j.k
+                j.seen?.let { like -> // the viewfinder shows what is left once the zoom is cut
+                    val zoomed = k / j.cut; if (zoomed > 1.02f) { first = first.use { it.crop(zoomed, 0f, maxOf(it.w, it.h)) }; k /= zoomed }
+                    first.follow(like, if (j.recipe.night) .45f else .75f, .9f) }
                 if (j.mode == Mode.PORTRAIT) { val m = person.mask(first, j.facts.turn); if (m.average() < .02) trouble.value = Trouble.NOBODY else first.portrait(m, io.github.joynix28.camera.lab.Person.N, io.github.joynix28.camera.lab.Person.N, settings.bokeh.value) }
                 if (j.mode == Mode.SCAN) first.scan()
-                last(first, j.k).use { store.frame(it, j.name, settings.quality.value, j.facts) }
+                last(first, k).use { store.frame(it, j.name, settings.quality.value, j.facts) }
             } finally { j.free() }
         }
         _state.update { if (job == null) it.copy(work = null) else it }
@@ -573,9 +579,10 @@ class Engine(private val ctx: Context, private val settings: Settings, private v
     private fun seen(r: ImageReader) {
         val i = runCatching { r.acquireLatestImage() }.getOrNull() ?: return
         i.use {
-            val now = SystemClock.uptimeMillis(); val w = wanted
+            val now = SystemClock.uptimeMillis(); val w = wanted; if (model != null) looked = 0L
             if (w != null) { wanted = null; w.complete(runCatching { Frame.of(i).use { f -> val t = turnNow(); val side = t % 180 != 0; val k = minOf(1f, 1024f / maxOf(f.w, f.h)); val bw = ((if (side) f.h else f.w) * k).toInt(); val bh = ((if (side) f.w else f.h) * k).toInt(); val o = ByteArrayOutputStream(); f.bitmap(t, bw, bh).compress(Bitmap.CompressFormat.JPEG, 78, o); o.toByteArray() } }.getOrNull()) }
             if (now - looked < 100) return; looked = now; val y = i.planes[0]; val p = plan ?: return
+            model?.let { j -> model = null; if (!j.over) j.seen = runCatching { Frame.of(i) }.getOrNull() }
             // Does the scene move, when the phone does not?
             run { val g = IntArray(24 * 18) { k -> val x = (k % 24 * 2 + 1) * i.width / 48; val yy = (k / 24 * 2 + 1) * i.height / 36; y.buffer.get(yy * y.rowStride + x).toInt() and 255 }; seenBefore?.let { b -> val d = IntArray(g.size) { g[it] - b[it] }; val m = d.average(); var n = 0; for (v in d) if (kotlin.math.abs(v - m) > 14) n++; val now2 = (n / g.size.toFloat() * 3.2f).coerceAtMost(1f); moving = moving * .6f + now2 * .4f }; seenBefore = g }
             val edges = settings.peaking.value && p.mode == Mode.PRO && hand.focus != null; val burnt = settings.zebra.value; var o: Bitmap? = null

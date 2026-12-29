@@ -16,6 +16,7 @@ struct Tone {
     float chroma = 0;      // cleaning of colour noise, 1 usual
     float clean = 0;       // cleaning of the grain, 1 usual
     float contrast = 0;    // 0..1
+    float relief = 0;      // 0..1, contrast inside each area
 };
 
 constexpr int TILE = 64;
@@ -64,30 +65,60 @@ inline std::vector<Shift> field(const uint8_t* ref, const Gray& r2, const Gray& 
     }
 
 
+// To a fraction of a point: where the light changes, how much must the square still move? (Lucas and Kanade)
+inline void subpixel(const uint8_t* ref, const uint8_t* f, int w, int h, std::vector<Shift>& fld, int gw, int gh) {
+    parallel(gh, [&](int a, int b) { for (int ty = a; ty < b; ty++) for (int tx = 0; tx < gw; tx++) {
+        Shift& s = fld[(size_t)ty * gw + tx]; const Shift was = s; int px = std::clamp(tx * TILE - 8, 1, w - TILE - 18), py = std::clamp(ty * TILE - 8, 1, h - TILE - 18); if (px < 1 || py < 1) continue;
+        for (int turn = 0; turn < 3; turn++) {
+            double xx = 0, xy = 0, yy = 0, ex = 0, ey = 0; int ix = (int)std::floor(s.x), iy = (int)std::floor(s.y); float fx = s.x - ix, fy = s.y - iy;
+            if (px + ix < 0 || py + iy < 0 || px + ix + TILE + 18 > w || py + iy + TILE + 18 > h) break;
+            for (int y = 0; y < TILE + 16; y += 2) { const uint8_t *r = ref + (size_t)(py + y) * w + px, *u = f + (size_t)(py + y + iy) * w + px + ix, *v = u + w; for (int x = 0; x < TILE + 16; x++) { float gx = (r[x + 1] - r[x - 1]) * .5f, gy = (r[x + w] - r[x - w]) * .5f, e = (u[x] * (1 - fx) + u[x + 1] * fx) * (1 - fy) + (v[x] * (1 - fx) + v[x + 1] * fx) * fy - r[x]; if (std::abs(e) > 40) continue; xx += gx * gx; xy += gx * gy; yy += gy * gy; ex += gx * e; ey += gy * e; } }
+            double n = (TILE + 16) * (TILE + 16) / 2, k = 4 * n; xx += k; yy += k; double d = xx * yy - xy * xy; if (d < 1) break; // k: a plain wall does not move
+            float mx = (float)(-(yy * ex - xy * ey) / d), my = (float)(-(xx * ey - xy * ex) / d); s.x += std::clamp(mx, -1.f, 1.f); s.y += std::clamp(my, -1.f, 1.f); if (std::abs(mx) + std::abs(my) < .02f) break;
+        }
+        if (std::abs(s.x - was.x) > 1.6f || std::abs(s.y - was.y) > 1.6f) s = was;
+    } }, 1);
+}
+
 // Wavelets "with holes": splits the picture in details of growing size, forgets those too weak to be anything but noise.
-// The noise is measured on the picture itself. keep: 0 nothing is touched, 1 usual, 2 strong.
-inline void calm(std::vector<float>& p, int w, int h, float amount, int levels) {
+// The noise is measured on the picture itself, and apart for the dark and for the light, since a sensor is noisier in one than in the other.
+inline void calm(std::vector<float>& p, int w, int h, float amount, int levels, const std::vector<float>* light = nullptr) {
     if (amount <= 0) return;
-    size_t n = p.size(); std::vector<float> cur(p), next(n), tmp(n), out(n, 0.f);
+    const int BINS = 12; size_t n = p.size(); std::vector<float> cur(p), next(n), tmp(n), out(n, 0.f);
     for (int l = 0; l < levels; l++) {
         int d = 1 << l; auto X = [&](int x) { return x < 0 ? -x : x >= w ? 2 * w - 2 - x : x; }; auto Yy = [&](int y) { return y < 0 ? -y : y >= h ? 2 * h - 2 - y : y; };
         if (2 * d >= w || 2 * d >= h) break;
         parallel(h, [&](int a, int b) { for (int y = a; y < b; y++) { const float* s = &cur[(size_t)y * w]; float* t = &tmp[(size_t)y * w]; int x = 0; for (; x < 2 * d; x++) t[x] = .375f * s[x] + .25f * (s[X(x - d)] + s[X(x + d)]) + .0625f * (s[X(x - 2 * d)] + s[X(x + 2 * d)]); for (; x < w - 2 * d; x++) t[x] = .375f * s[x] + .25f * (s[x - d] + s[x + d]) + .0625f * (s[x - 2 * d] + s[x + 2 * d]); for (; x < w; x++) t[x] = .375f * s[x] + .25f * (s[X(x - d)] + s[X(x + d)]) + .0625f * (s[X(x - 2 * d)] + s[X(x + 2 * d)]); } });
         parallel(h, [&](int a, int b) { for (int y = a; y < b; y++) { const float *c = &tmp[(size_t)y * w], *u = &tmp[(size_t)Yy(y - d) * w], *v = &tmp[(size_t)Yy(y + d) * w], *uu = &tmp[(size_t)Yy(y - 2 * d) * w], *vv = &tmp[(size_t)Yy(y + 2 * d) * w]; float* t = &next[(size_t)y * w]; for (int x = 0; x < w; x++) t[x] = .375f * c[x] + .25f * (u[x] + v[x]) + .0625f * (uu[x] + vv[x]); } });
-        // Most of a picture is plain: the middle value of its details is the noise.
-        std::vector<float> m; m.reserve(n / 97 + 1); for (size_t i = 0; i < n; i += 97) m.push_back(std::abs(cur[i] - next[i])); std::nth_element(m.begin(), m.begin() + m.size() * 2 / 5, m.end());
-        float t = m[m.size() * 2 / 5] / .524f * amount * (l == 0 ? 2.6f : l == 1 ? 1.7f : 1.1f);
-        parallel(h, [&](int a, int b) { for (size_t i = (size_t)a * w; i < (size_t)b * w; i++) { float e = cur[i] - next[i], q = std::abs(e); out[i] += q <= t * .5f ? e * .12f : q >= t * 1.6f ? e : e * (.12f + .88f * (q - t * .5f) / (t * 1.1f)); } });
+        const std::vector<float>& by = light ? *light : next; auto bin = [&](size_t i) { return std::clamp(by[i] * (BINS / 256.f) - .5f, 0.f, BINS - 1.001f); };
+        // Most of a picture is plain: the lower half of its details is the noise.
+        std::vector<std::vector<float>> m(BINS); size_t step = std::max<size_t>(1, n / 150000) | 1; for (size_t i = 0; i < n; i += step) m[(int)(bin(i) + .5f)].push_back(std::abs(cur[i] - next[i]));
+        float t[BINS]; float all = 0; double some = 0, total = 0; for (auto& q : m) total += q.size(); for (int k = 0; k < BINS; k++) { if (m[k].size() < 200) { t[k] = -1; continue; } auto q = m[k].begin() + m[k].size() * 2 / 5; std::nth_element(m[k].begin(), q, m[k].end()); t[k] = *q / .524f; all += t[k] * m[k].size(); some += m[k].size(); }
+        all = some ? (float)(all / some) : 0;
+        // A level of light found only on edges tells about the edges, not about the noise.
+        for (int k = 0; k < BINS; k++) if (t[k] > all) t[k] = all + (t[k] - all) * std::clamp((float)(m[k].size() / total) * 14 - .6f, 0.f, 1.f);
+        for (int k = 0; k < BINS; k++) if (t[k] < 0) { int lo = k, hi = k; while (lo >= 0 && t[lo] < 0) lo--; while (hi < BINS && t[hi] < 0) hi++; t[k] = -2 - (lo >= 0 ? t[lo] : hi < BINS ? t[hi] : all); } for (float& v : t) if (v < 0) v = -2 - v;
+        for (float& v : t) v *= amount * (l == 0 ? 2.9f : l == 1 ? 1.9f : 1.2f);
+        // A detail is judged with its neighbours: a line survives, a lone speck does not.
+        parallel(h, [&](int a, int b) { for (int y = a; y < b; y++) for (int x = 0; x < w; x++) {
+            size_t i = (size_t)y * w + x; float e = cur[i] - next[i], q = 0; for (int j = -1; j <= 1; j++) { size_t r = (size_t)Yy(y + j * d) * w; for (int k = -1; k <= 1; k++) { size_t z = r + X(x + k * d); float g = cur[z] - next[z]; q += g * g; } }
+            float bb = bin(i); int k = (int)bb; float T = t[k] + (t[k + 1] - t[k]) * (bb - k); T *= T * .62f; q /= 9; out[i] += e * (q <= T ? .10f * q / (T + 1e-9f) : std::max(.10f, (q - T) / (q + 1e-9f)));
+        } });
         std::swap(cur, next);
     }
     for (size_t i = 0; i < n; i++) p[i] = out[i] + cur[i];
+}
+
+// A point brighter or darker than everything around it is an accident of the sensor.
+inline void lone(std::vector<float>& p, int w, int h) {
+    std::vector<float> o(p); parallel(h - 2, [&](int a, int b) { for (int y = a + 1; y < b + 1; y++) for (int x = 1; x < w - 1; x++) { const float* c = &p[(size_t)y * w + x]; float n[8] = {c[-w - 1], c[-w], c[-w + 1], c[-1], c[1], c[w - 1], c[w], c[w + 1]}, lo = 1e9f, lo2 = 1e9f, hi = -1e9f, hi2 = -1e9f; for (float v : n) { if (v < lo) { lo2 = lo; lo = v; } else if (v < lo2) lo2 = v; if (v > hi) { hi2 = hi; hi = v; } else if (v > hi2) hi2 = v; } float m = (hi2 - lo2) * .5f + 2; o[(size_t)y * w + x] = std::clamp(*c, lo2 - m, hi2 + m); } }); p.swap(o);
 }
 
 // Light, contrast and sharpness, by area. Y is 0..255 and may go beyond; C holds V and U around zero, at half size.
 inline Nv21 render(std::vector<float>& Y, std::vector<float>& C, int w, int h, const Tone& t) {
     Nv21 o(w, h); size_t py = (size_t)w * h;
         calm(Y, w, h, t.clean, 3);
-        if (t.chroma > 0) { std::vector<float> p(py / 4); for (int k = 0; k < 2; k++) { for (size_t i = 0; i < p.size(); i++) p[i] = C[2 * i + k]; calm(p, w / 2, h / 2, t.chroma * .9f, 5); for (size_t i = 0; i < p.size(); i++) C[2 * i + k] = p[i]; } }
+        if (t.chroma > 0) { std::vector<float> p(py / 4), half(py / 4); parallel(h / 2, [&](int a, int b) { for (int y = a; y < b; y++) for (int x = 0; x < w / 2; x++) half[(size_t)y * (w / 2) + x] = (Y[(size_t)(2 * y) * w + 2 * x] + Y[(size_t)(2 * y + 1) * w + 2 * x + 1]) * .5f; }); for (int k = 0; k < 2; k++) { for (size_t i = 0; i < p.size(); i++) p[i] = C[2 * i + k]; calm(p, w / 2, h / 2, t.chroma * 1.25f, 5, &half); for (size_t i = 0; i < p.size(); i++) C[2 * i + k] = p[i]; } }
         // The light of each area, following its edges so that no halo shows.
         const int K = 16; int lw = std::max(1, w / K), lh = std::max(1, h / K); std::vector<float> base((size_t)lw * lh);
         parallel(lh, [&](int a, int b) { for (int y = a; y < b; y++) for (int x = 0; x < lw; x++) { float s = 0; for (int j = 0; j < K; j += 2) for (int i = 0; i < K; i += 2) s += Y[(size_t)(y * K + j) * w + x * K + i]; base[(size_t)y * lw + x] = s / (K * K / 4) / 255.f; } });
@@ -107,7 +138,7 @@ inline Nv21 render(std::vector<float>& Y, std::vector<float>& C, int w, int h, c
             for (int y = a; y < b; y++) for (int x = 0; x < w; x++) {
                 size_t i = (size_t)y * w + x; float v = Y[i];
                 if (t.sharpen > 0 && x > 0 && y > 0 && x < w - 1 && y < h - 1) { float m = (Y[i - 1] + Y[i + 1] + Y[i - w] + Y[i + w]) * .25f, d = v - m; v += std::clamp(d * t.sharpen * 1.6f, -14.f, 14.f); }
-                v *= lift(Y[i], x + .5f, y + .5f);
+                { float X = (x + .5f) / K - .5f, Q = (y + .5f) / K - .5f, under = sample(fa, lw, lh, X, Q) * Y[i] + sample(fb, lw, lh, X, Q) * 255.f, k = lut[(int)(std::clamp(under / 255.f, 0.f, 1.f) * 1024)]; v = v * k + (Y[i] - under) * k * t.relief; }
                 if (v > 218) v = 255 - 37 * std::exp(-(v - 218) / 37);       // a soft shoulder instead of a burnt edge
                 static const float D[16] = {0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5};
                 v += (D[(y & 3) * 4 + (x & 3)] / 16.f - .47f);              // hides the steps of eight bits

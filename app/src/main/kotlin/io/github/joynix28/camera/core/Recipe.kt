@@ -7,14 +7,14 @@ import kotlin.math.roundToInt
 import kotlin.math.roundToLong
 
 /** How a photo is finished. Zero: left as it is. */
-data class Tone(val gain: Float = 1f, val shadows: Float = 0f, val highlights: Float = 0f, val sharpen: Float = 0f, val colour: Float = 1f, val chroma: Float = 0f, val clean: Float = 0f, val contrast: Float = 0f)
+data class Tone(val gain: Float = 1f, val shadows: Float = 0f, val highlights: Float = 0f, val sharpen: Float = 0f, val colour: Float = 1f, val chroma: Float = 0f, val clean: Float = 0f, val contrast: Float = 0f, val relief: Float = 0f)
 
 /** How the photo is taken, and how it is finished. [night]: worth telling the user to hold still. */
 data class Recipe(val shot: Shot, val tone: Tone, val night: Boolean = false, val goal: Float = 1f)
 
 /** The user's taste, applied on top of every recipe. */
 data class Taste(val sharp: Level = Level.MID, val clean: Level = Level.MID, val contrast: Level = Level.MID) {
-    fun on(t: Tone) = t.copy(sharpen = t.sharpen * k(sharp, .3f, 2f), clean = t.clean * k(clean, .25f, 1.9f), chroma = t.chroma * k(clean, .5f, 1.6f), contrast = t.contrast * k(contrast, 0f, 2.2f))
+    fun on(t: Tone) = t.copy(sharpen = t.sharpen * k(sharp, .3f, 2f), clean = t.clean * k(clean, .25f, 1.9f), chroma = t.chroma * k(clean, .5f, 1.6f), contrast = t.contrast * k(contrast, 0f, 2.2f), relief = t.relief * k(contrast, .3f, 1.8f))
     private fun k(l: Level, low: Float, high: Float) = when (l) { Level.LOW -> low; Level.MID -> 1f; Level.HIGH -> high }
 }
 enum class Level { LOW, MID, HIGH }
@@ -31,7 +31,7 @@ object Recipes {
      */
     fun auto(time: Long, iso: Int, times: LongRange, isos: IntRange, black: Float, white: Float, motion: Float, still: Boolean, raw: Boolean): Recipe {
         val light = time.toDouble() * iso; val dark = ln(light / (S / 30 * 400)) / ln(2.0)
-        if (dark > 1.4 && motion < .5f) return night(time, iso, times, isos, still, black)
+        if (dark > 1.4 && motion < .5f) return night(time, iso, times, isos, still, black, raw)
         val burnt = ((white - .008f) / .05f).coerceIn(0f, 1f); val cut = 1 / (1 + 1.5 * burnt + if (raw) .5 else .0)
         // Something moves: a fast shutter first. Nothing moves: as much light as a hand allows.
         val longest = if (motion > .12f) (S / 60 + (S / 400 - S / 60) * ((motion - .12) / .3).coerceIn(0.0, 1.0)) else if (still) S / 12 else S / 40
@@ -40,16 +40,19 @@ object Recipes {
         if (light * cut / (t * i) > 1.6 && motion < .3f) { t = min(light * cut / i, S / 20).coerceIn(times.first.toDouble(), times.last.toDouble()) } // too dark for that shutter after all
         val gain = (light / (t * i)).coerceIn(1.0, 5.0).toFloat(); val n = when { i < 120 -> 4; i < 500 -> 6; else -> 8 }
         val open = (black / .25f).coerceIn(0f, 1f)
-        return Recipe(Shot(t.roundToLong(), i.roundToInt(), n, gain), Tone(gain, .10f + .45f * maxOf(burnt, open * .7f), .15f + .5f * burnt, .32f, 1.05f, grain(i), grain(i) * .55f, .30f - .15f * burnt))
+        return Recipe(Shot(t.roundToLong(), i.roundToInt(), n, gain), finish(Tone(gain, .06f + .45f * maxOf(burnt, open * .6f), .15f + .5f * burnt, 0f, 1.06f, contrast = .34f - .16f * burnt, relief = .28f), i, raw))
     }
 
-    fun night(time: Long, iso: Int, times: LongRange, isos: IntRange, still: Boolean, black: Float): Recipe {
-        val s = Exposure.night(time, iso, still, times, isos); return Recipe(s, Tone(s.gain, .30f + .2f * black.coerceIn(0f, 1f), .5f, .30f, 1.06f, grain(s.iso.toDouble()) * 1.2f, grain(s.iso.toDouble()) * .75f, .22f), true, 1.15f)
+    fun night(time: Long, iso: Int, times: LongRange, isos: IntRange, still: Boolean, black: Float, raw: Boolean = false): Recipe {
+        val s = Exposure.night(time, iso, still, times, isos); return Recipe(s, finish(Tone(s.gain, .22f + .2f * black.coerceIn(0f, 1f), .5f, 0f, 1.08f, contrast = .28f, relief = .25f), s.iso.toDouble(), raw), true, 1.12f)
     }
-    fun portrait(time: Long, iso: Int, times: LongRange, isos: IntRange, white: Float): Recipe = auto(time, iso, times, isos, .05f, white, .14f, false, false).let { it.copy(tone = it.tone.copy(sharpen = .2f, contrast = .2f)) }
+    fun portrait(time: Long, iso: Int, times: LongRange, isos: IntRange, white: Float, raw: Boolean = false): Recipe = auto(time, iso, times, isos, .05f, white, .14f, false, raw).let { it.copy(tone = it.tone.copy(sharpen = it.tone.sharpen * .7f, contrast = .24f, relief = .14f)) }
 
-    /** The less light, the more the grain. */
-    private fun grain(iso: Double) = (.55 + ln(iso / 100.0).coerceAtLeast(0.0) * .22).toFloat().coerceIn(.5f, 1.6f)
+    /**
+     * Grain and sharpness. The numbers come from measures on real photos put through a pretend sensor: beyond them the picture
+     * looks painted. The phone has already cleaned the frames of FUSION, hardly anything is left to do there.
+     */
+    private fun finish(t: Tone, iso: Double, raw: Boolean): Tone { val g = ln(iso / 100.0).coerceIn(0.0, 4.6).toFloat(); return if (raw) t.copy(clean = .02f + .078f * g, chroma = .18f + .09f * g, sharpen = (.50f - .05f * g)) else t.copy(clean = .02f + .035f * g, chroma = .10f + .07f * g, sharpen = .30f - .03f * g) }
 }
 
 /** Colour styles: three rows of four numbers, red green blue and what is added, on 0..255. The same in the viewfinder and in the photo. Pure. */
