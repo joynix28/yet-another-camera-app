@@ -31,14 +31,14 @@ class Setting<T>(first: T, private val save: (T) -> Unit) {
 }
 
 /** All that is painted on a picture, whether it is being taken or was taken long ago. */
-class Dress(val style: Setting<Style>, val strength: Setting<Float>, val shadows: Setting<Float>, val lights: Setting<Float>, val punch: Setting<Float>, val colour: Setting<Float>, val warm: Setting<Float>, val smooth: Setting<Float>, val glow: Setting<Float>, val even: Setting<Float>, val stop: Setting<Float>, val bokeh: Setting<Bokeh>, val trick: Setting<Trick>) {
-    val all: List<Setting<*>> get() = listOf(style, strength, shadows, lights, punch, colour, warm, smooth, glow, even, stop, bokeh, trick)
+class Dress(val style: Setting<Style>, val strength: Setting<Float>, val shadows: Setting<Float>, val lights: Setting<Float>, val punch: Setting<Float>, val colour: Setting<Float>, val warm: Setting<Float>, val smooth: Setting<Float>, val glow: Setting<Float>, val even: Setting<Float>, val stop: Setting<Float>, val bokeh: Setting<Bokeh>, val trick: Setting<Trick>, val border: Setting<Border>) {
+    val all: List<Setting<*>> get() = listOf(style, strength, shadows, lights, punch, colour, warm, smooth, glow, even, stop, bokeh, trick, border)
     val light get() = Adjust(shadows.value, lights.value, punch.value, colour.value, warm.value)
-    val bare get() = !Looks.changes(style.value, strength.value, light) && smooth.value == 0f && glow.value == 0f && even.value == 0f && stop.value >= 16f && trick.value == Trick.NONE
+    val bare get() = !Looks.changes(style.value, strength.value, light) && smooth.value == 0f && glow.value == 0f && even.value == 0f && stop.value >= 16f && trick.value == Trick.NONE && border.value == Border.NONE
     /** One of the user's looks, as [Settings.keep] wrote it. */
-    fun wear(o: org.json.JSONObject) { fun n(k: String, s: Setting<Float>) { if (o.has(k)) s.value = o.getDouble(k).toFloat() }; Style.entries.find { it.name == o.optString("style") }?.let { style.value = it }; Trick.entries.find { it.name == o.optString("trick") }?.let { trick.value = it }; Bokeh.entries.find { it.name == o.optString("bokehShape") }?.let { bokeh.value = it }
+    fun wear(o: org.json.JSONObject) { fun n(k: String, s: Setting<Float>) { if (o.has(k)) s.value = o.getDouble(k).toFloat() }; Style.entries.find { it.name == o.optString("style") }?.let { style.value = it }; Trick.entries.find { it.name == o.optString("trick") }?.let { trick.value = it }; Bokeh.entries.find { it.name == o.optString("bokehShape") }?.let { bokeh.value = it }; Border.entries.find { it.name == o.optString("border") }?.let { border.value = it }
         n("strength", strength); n("shadows", shadows); n("lights", lights); n("punch", punch); n("colour", colour); n("warm", warm); n("faceSmooth", smooth); n("faceGlow", glow); n("faceEven", even) }
-    companion object { private fun <T> s(v: T) = Setting(v) { }; fun fresh() = Dress(s(Style.NATURAL), s(1f), s(0f), s(0f), s(0f), s(0f), s(0f), s(0f), s(0f), s(0f), s(16f), s(Bokeh.ROUND), s(Trick.NONE)) }
+    companion object { private fun <T> s(v: T) = Setting(v) { }; fun fresh() = Dress(s(Style.NATURAL), s(1f), s(0f), s(0f), s(0f), s(0f), s(0f), s(0f), s(0f), s(0f), s(16f), s(Bokeh.ROUND), s(Trick.NONE), s(Border.NONE)) }
 }
 
 class Settings(ctx: Context) {
@@ -94,6 +94,9 @@ class Settings(ctx: Context) {
     val flash = one("flash", Flash.OFF)
     val mirror = flag("mirror", true)
     val trick = one("trick", Trick.NONE)
+    val border = one("border", Border.NONE)
+    /** What the caption says on the left. Empty: the name of the phone. */
+    val signature = text("signature", "")
     val fstop = part("fstop", 2f)
     val bokeh = one("bokehShape", Bokeh.ROUND)
     val trailSeconds = number("trailSeconds", 8)
@@ -128,12 +131,12 @@ class Settings(ctx: Context) {
     val duoPair = text("duoPair", "")
 
     /** What this mode paints with: films in cinema mode keep a style and an aperture of their own. */
-    fun dress(m: Mode) = Dress(if (m == Mode.CINEMA) cineStyle else style, strength, shadows, lights, punch, colour, warm, smooth2, glow, even, if (m == Mode.CINEMA) cineStop else fstop, bokeh, trick)
+    fun dress(m: Mode) = Dress(if (m == Mode.CINEMA) cineStyle else style, strength, shadows, lights, punch, colour, warm, smooth2, glow, even, if (m == Mode.CINEMA) cineStop else fstop, bokeh, trick, border)
     /** All that is painted over the picture. */
     val taste: List<Setting<*>> get() = listOf(style, strength, shadows, lights, punch, colour, warm, smooth2, glow, even, fstop, bokeh, cineStyle, cineStop, cineBars, falseColour, trick)
 
     // A look: the style, the light, the face, the aperture and the finish, under one name.
-    private val words get() = listOf("style" to style, "bokehShape" to bokeh, "cineStyle" to cineStyle, "trick" to trick, "sharp" to sharp, "clean" to clean, "contrast" to contrast, "hdrPhoto" to hdr, "engine3" to engine, "ratio" to ratio)
+    private val words get() = listOf("style" to style, "bokehShape" to bokeh, "cineStyle" to cineStyle, "trick" to trick, "border" to border, "sharp" to sharp, "clean" to clean, "contrast" to contrast, "hdrPhoto" to hdr, "engine3" to engine, "ratio" to ratio)
     private val parts get() = listOf("strength" to strength, "shadows" to shadows, "lights" to lights, "punch" to punch, "colour" to colour, "warm" to warm, "faceSmooth" to smooth2, "faceGlow" to glow, "faceEven" to even, "fstop" to fstop, "cineStop" to cineStop)
     fun looks(): List<Pair<String, org.json.JSONObject>> = runCatching { val a = org.json.JSONArray(saved.value); List(a.length()) { a.getJSONObject(it) }.map { it.getString("name") to it } }.getOrDefault(emptyList())
     fun keep(name: String) { val o = org.json.JSONObject().put("name", name); for ((k, s) in words) o.put(k, (s.value as Enum<*>).name); for ((k, s) in parts) o.put(k, s.value.toDouble()); write(looks().filter { it.first != name }.map { it.second } + o) }

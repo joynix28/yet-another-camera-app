@@ -52,6 +52,7 @@ import io.github.joynix28.camera.R
 import io.github.joynix28.camera.core.Adjust
 import io.github.joynix28.camera.core.Aperture
 import io.github.joynix28.camera.core.Bokeh
+import io.github.joynix28.camera.core.Border
 import io.github.joynix28.camera.core.Cube
 import io.github.joynix28.camera.core.Dress
 import io.github.joynix28.camera.core.Kind
@@ -82,13 +83,13 @@ internal fun EffectsButton(deck: Deck, mode: Mode, open: Boolean, modifier: Modi
     }
 }
 
-internal enum class Tab(val title: Int, val icon: Int) { STYLE(R.string.s_style, R.drawable.ic_palette), FACE(R.string.fx_face, R.drawable.ic_face), FUN(R.string.fx_fun, R.drawable.ic_wand), BLUR(R.string.fx_aperture, R.drawable.ic_aperture), LIGHT(R.string.fx_light, R.drawable.ic_sun), MINE(R.string.fx_mine, R.drawable.ic_star) }
+internal enum class Tab(val title: Int, val icon: Int) { STYLE(R.string.s_style, R.drawable.ic_palette), FACE(R.string.fx_face, R.drawable.ic_face), FUN(R.string.fx_fun, R.drawable.ic_wand), BLUR(R.string.fx_aperture, R.drawable.ic_aperture), LIGHT(R.string.fx_light, R.drawable.ic_sun), FRAME(R.string.fx_frame, R.drawable.ic_photo), MINE(R.string.fx_mine, R.drawable.ic_star) }
 
 /** Styles, face, aperture, light. What is moved shows at once in the viewfinder above. */
 @Composable
 internal fun Effects(deck: Deck, mode: Mode, close: () -> Unit) {
     val d = remember(mode) { deck.settings.dress(mode) }; val base by produceState<Bitmap?>(null) { value = (if (mode == Mode.DUO) deck.duo.sample() else deck.engine.sample()) ?: deck.grab()?.let { Bitmap.createScaledBitmap(it, 96, 128, true) } }
-    val tabs = Tab.entries.filter { if (coloursOnly(mode)) it == Tab.STYLE || it == Tab.LIGHT || it == Tab.MINE else it != Tab.BLUR || blurs(mode) }; var tab by remember { mutableStateOf(if (mode == Mode.PORTRAIT) Tab.BLUR else Tab.STYLE) }
+    val tabs = Tab.entries.filter { if (coloursOnly(mode)) it == Tab.STYLE || it == Tab.LIGHT || it == Tab.MINE else (it != Tab.BLUR || blurs(mode)) && (it != Tab.FRAME || !mode.films) }; var tab by remember { mutableStateOf(if (mode == Mode.PORTRAIT) Tab.BLUR else Tab.STYLE) }
     Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)).background(Color(0xF2101114)).tap {}.navigationBarsPadding().padding(top = 14.dp, bottom = 14.dp), Arrangement.spacedBy(14.dp)) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp), Arrangement.spacedBy(6.dp), Alignment.CenterVertically) { Tabs(tabs, tab, Modifier.weight(1f)) { tab = it }; RoundButton(R.drawable.ic_check, stringResource(R.string.close), size = 38.dp, tint = Ink.black, back = Ink.sun, turns = false, onClick = close) }
         if (mode == Mode.SLOW) Say(stringResource(R.string.fx_slow), Modifier.padding(horizontal = 20.dp), 12, Ink.soft)
@@ -101,7 +102,7 @@ internal fun Tabs(tabs: List<Tab>, tab: Tab, modifier: Modifier, pick: (Tab) -> 
 
 /** One drawer of choices. @param mode null for a picture that was already taken */
 @Composable
-internal fun Wardrobe(deck: Deck, d: Dress, tab: Tab, base: Bitmap?, mode: Mode?) = when (tab) { Tab.STYLE -> Styles(deck, d, base); Tab.FACE -> Face(d); Tab.FUN -> Fun(d); Tab.BLUR -> Blur(deck, d, mode); Tab.LIGHT -> Light(deck, d, mode); Tab.MINE -> Mine(deck, d, mode) }
+internal fun Wardrobe(deck: Deck, d: Dress, tab: Tab, base: Bitmap?, mode: Mode?) = when (tab) { Tab.STYLE -> Styles(deck, d, base); Tab.FACE -> Face(d); Tab.FUN -> Fun(d); Tab.BLUR -> Blur(deck, d, mode); Tab.LIGHT -> Light(deck, d, mode); Tab.FRAME -> Frames(deck, d); Tab.MINE -> Mine(deck, d, mode) }
 
 @Composable
 private fun Styles(deck: Deck, d: Dress, base: Bitmap?) {
@@ -143,6 +144,13 @@ private fun Blur(deck: Deck, d: Dress, mode: Mode?) {
         Say(stringResource(R.string.fx_aperture_text), Modifier.padding(horizontal = 20.dp), 12, Ink.faint, style = TextStyle(textAlign = TextAlign.Center))
     }
 }
+
+/** What goes around the photo, and what it says. */
+@Composable
+private fun Frames(deck: Deck, d: Dress) = Column(verticalArrangement = Arrangement.spacedBy(12.dp)) { val now by d.border.flow.collectAsStateWithLifecycle(); val name by deck.settings.signature.flow.collectAsStateWithLifecycle()
+    Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp), Arrangement.spacedBy(8.dp)) { for ((x, t) in listOf(Border.NONE to R.string.off, Border.CAPTION to R.string.fr_caption, Border.INSTANT to R.string.fr_instant, Border.WHITE to R.string.fr_white, Border.DATE to R.string.fr_date)) Chip(stringResource(t), x == now) { d.border.value = x } }
+    if (now == Border.CAPTION) androidx.compose.material3.OutlinedTextField(name, { deck.settings.signature.value = it.take(32) }, Modifier.fillMaxWidth().padding(horizontal = 16.dp), placeholder = { Say(io.github.joynix28.camera.save.Borders.phone, color = Ink.faint) }, label = { Say(stringResource(R.string.fr_name), size = 13, color = Ink.soft) }, singleLine = true, shape = RoundedCornerShape(18.dp))
+    Say(stringResource(R.string.fr_text), Modifier.padding(horizontal = 20.dp), 12, Ink.faint) }
 
 /** Looks the user made: the style, the light, the face, the aperture, the finish and the quality, all at once. */
 @Composable

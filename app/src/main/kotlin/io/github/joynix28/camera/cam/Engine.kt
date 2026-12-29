@@ -71,7 +71,7 @@ data class Plan(val mode: Mode, val camera: String, val ratio: Ratio, val format
 }
 
 /** What a photo was taken with. It is finished later, when the camera may already be doing something else. */
-internal class Dish(val cam: Cam, val eye: Cam, val plan: Plan, val brush: Brush, val ratio: Ratio, val points: Int, val shines: Boolean)
+internal class Dish(val cam: Cam, val eye: Cam, val plan: Plan, val brush: Brush, val ratio: Ratio, val points: Int, val shines: Boolean, val border: io.github.joynix28.camera.core.Border = io.github.joynix28.camera.core.Border.NONE)
 
 /** The wheels of the Pro mode. Null: the camera decides. */
 data class Hand(val iso: Int? = null, val time: Long? = null, val focus: Float? = null, val white: Int? = null)
@@ -488,7 +488,7 @@ class Engine(private val ctx: Context, private val settings: Settings, private v
         } catch (_: Exception) { waiting = null; go() }
     }
 
-    private fun dish(p: Plan) = Dish(cam!!, p.lens?.let(rig::cam) ?: cam!!, p, brush, settings.ratio.value, settings.points.value, settings.format.value == PhotoFormat.ULTRA_HDR && rewind == null)
+    private fun dish(p: Plan) = Dish(cam!!, p.lens?.let(rig::cam) ?: cam!!, p, brush, settings.ratio.value, settings.points.value, settings.format.value == PhotoFormat.ULTRA_HDR && rewind == null, if (p.mode.films || p.mode == Mode.SCAN) io.github.joynix28.camera.core.Border.NONE else settings.border.value)
     private fun turnNow(): Int { val c = cam ?: return 0; val d = if (c.front) -motion.turn.value else motion.turn.value; return (c.turn + d + 720) % 360 }
     private fun facts(t: Long, iso: Int = 0, time: Long = 0, turn: Int = turnNow()) = Facts(t, turn, cam?.front == true && settings.mirror.value, iso, time, seeing()?.aperture ?: 0f, seeing()?.focal ?: 0f, ((cam?.mm ?: 0f) * zoom * cut).toInt(), if (settings.place.value) place() else null)
 
@@ -537,7 +537,7 @@ class Engine(private val ctx: Context, private val settings: Settings, private v
         if (photos?.imageFormat != ImageFormat.YUV_420_888) { _state.update { it.copy(row = n) }; still(p, "_BURST%02d".format(n)) { next(p) }; return }
         // Frames straight from the stream: quicker than waiting for the phone to finish each one.
         val s = session ?: return; val k = cut; val dish = dish(p); val f = facts(rowStart + n, _reading.value.iso, _reading.value.time); val name = store.name("IMG_", rowStart, "_BURST%02d".format(n))
-        rowTake = { i -> i.use { x -> save { last(x, k, f.turn, dish).use { store.frame(it, name, 92, f) } } }; handler.post { next(p) } }
+        rowTake = { i -> i.use { x -> save { last(x, k, f.turn, dish).use { store.frame(it, name, 92, f, false, dish.border, settings.signature.value) } } }; handler.post { next(p) } }
         try { val b = base(CameraDevice.TEMPLATE_PREVIEW); targets(b, true); s.capture(b.build(), null, handler); shutter(); _state.update { it.copy(row = n) } } catch (_: Exception) { pressing = false; rowTake = null }
     }
 
@@ -550,11 +550,11 @@ class Engine(private val ctx: Context, private val settings: Settings, private v
         val i = runCatching { r.acquireNextImage() }.getOrNull() ?: return; val bytes = i.use { val b = it.planes[0].buffer; ByteArray(b.remaining()).also(b::get) }
         val p = pendings.poll() ?: return; val x = p.dish; if (maker != null) { Journal.note("maker photo here, ${bytes.size / 1024} KB"); settings.makerLost.value = 0 }
         if (maker != null) _state.update { it.copy(hold = false, work = .95f) }
-        save(at = p.at) { if (fmt != ImageFormat.HEIC && if (x.plan.mode.films) x.brush.colours || x.brush.face || p.portrait else (needsWork(p.k, x) || p.portrait || x.brush.face || x.shines && p.at == 0L && !p.name.contains("_BURST"))) worked(bytes, p) else if (fmt == ImageFormat.HEIC) store.file(bytes, p.name, "heic", "image/heic", p.facts, false) else store.file(bytes, p.name, "jpg", "image/jpeg", p.facts, false) }
+        save(at = p.at) { if (if (x.plan.mode.films) x.brush.colours || x.brush.face || p.portrait else (needsWork(p.k, x) || p.portrait || x.brush.face || x.shines && p.at == 0L && !p.name.contains("_BURST"))) worked(bytes, p) else if (fmt == ImageFormat.HEIC) store.file(bytes, p.name, "heic", "image/heic", p.facts, false) else store.file(bytes, p.name, "jpg", "image/jpeg", p.facts, false) }
         if (job == null) _state.update { it.copy(work = null) }
     }
     private fun shape(d: Dish): Float { val r = d.ratio; val p = d.plan; return if (p.mode.films || r == Ratio.R43 || r == Ratio.R169 && !p.bayer) 0f else r.long }
-    private fun needsWork(k: Float, d: Dish) = k > 1.01f || shape(d) > 0 || d.points > 0 && d.plan.mode != Mode.HIRES || d.brush.colours
+    private fun needsWork(k: Float, d: Dish) = k > 1.01f || shape(d) > 0 || d.points > 0 && d.plan.mode != Mode.HIRES || d.brush.colours || d.border != io.github.joynix28.camera.core.Border.NONE
     /** Length of the long side for the size asked, 0: as it comes. @param full what one frame has, when the zoom has already been cut */
     private fun side(w: Int, h: Int, k: Float, d: Dish, full: Int = 0): Int { val r = shape(d).takeIf { it > 0 } ?: (maxOf(w, h).toFloat() / minOf(w, h)); val mp = if (d.plan.mode == Mode.HIRES) (if (wholeSensor) 0 else if (d.points == 25) 25 else 50) else d.points
         return if (mp > 0) kotlin.math.sqrt(mp * 1_000_000.0 * r).toInt() else if (full > 0) full else if (k > 1.01f) maxOf(w, h) else 0 }
@@ -564,7 +564,7 @@ class Engine(private val ctx: Context, private val settings: Settings, private v
     private fun people(f: Frame, turn: Int, blur: Boolean, b: Brush, say: Boolean = true) { if (!person.dress(f, turn, b, blur) && blur && say) trouble.value = Trouble.NOBODY }
     private fun worked(bytes: ByteArray, p: Pending): Uri {
         val was = androidx.exifinterface.media.ExifInterface(bytes.inputStream()); val b = android.graphics.BitmapFactory.decodeByteArray(bytes, 0, bytes.size); val f = Frame.of(b); b.recycle()
-        people(f, was.rotationDegrees, p.portrait, p.dish.brush, !p.dish.plan.mode.films); return last(f, p.k, was.rotationDegrees, p.dish).use { store.frame(it, p.name, settings.quality.value, p.facts.copy(turn = was.rotationDegrees, iso = was.getAttributeInt(androidx.exifinterface.media.ExifInterface.TAG_PHOTOGRAPHIC_SENSITIVITY, 0), exposure = (was.getAttributeDouble(androidx.exifinterface.media.ExifInterface.TAG_EXPOSURE_TIME, 0.0) * 1e9).toLong()), p.dish.shines) }
+        people(f, was.rotationDegrees, p.portrait, p.dish.brush, !p.dish.plan.mode.films); return last(f, p.k, was.rotationDegrees, p.dish).use { store.frame(it, p.name, settings.quality.value, p.facts.copy(turn = was.rotationDegrees, iso = was.getAttributeInt(androidx.exifinterface.media.ExifInterface.TAG_PHOTOGRAPHIC_SENSITIVITY, 0), exposure = (was.getAttributeDouble(androidx.exifinterface.media.ExifInterface.TAG_EXPOSURE_TIME, 0.0) * 1e9).toLong()), p.dish.shines, p.dish.border, settings.signature.value) }
     }
 
     /** What the sensor gave, untouched, for those who finish their photos on a computer. */
@@ -675,7 +675,7 @@ class Engine(private val ctx: Context, private val settings: Settings, private v
                 if (j.mode != Mode.SCAN && j.mode != Mode.TRAILS) first.quiet(when (settings.clean.value) { io.github.joynix28.camera.core.Level.LOW -> .4f; io.github.joynix28.camera.core.Level.MID -> 1f; io.github.joynix28.camera.core.Level.HIGH -> 1.7f }, if (j.recipe.night) .1f else .25f)
                 if (j.mode != Mode.SCAN && j.mode != Mode.TRAILS) people(first, j.facts.turn, j.mode == Mode.PORTRAIT, d.brush)
                 if (j.mode == Mode.SCAN) first.scan()
-                last(first, k, j.facts.turn, d, full).use { Journal.note("photo of ${j.got} frames, zoom ${j.k}, ${it.w}x${it.h}, ${SystemClock.uptimeMillis() - from} ms"); store.frame(it, j.name, settings.quality.value, j.facts, d.shines && j.mode != Mode.SCAN) }
+                last(first, k, j.facts.turn, d, full).use { Journal.note("photo of ${j.got} frames, zoom ${j.k}, ${it.w}x${it.h}, ${SystemClock.uptimeMillis() - from} ms"); store.frame(it, j.name, settings.quality.value, j.facts, d.shines && j.mode != Mode.SCAN, d.border, settings.signature.value) }
             } finally { j.free() }
         }
         _state.update { if (job == null) it.copy(work = null) else it }

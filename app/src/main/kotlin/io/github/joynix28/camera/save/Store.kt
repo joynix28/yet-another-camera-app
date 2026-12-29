@@ -58,7 +58,11 @@ class Store(private val ctx: Context) {
     }
 
     /** @param hdr also writes how much the lights may shine: a screen that can shows them brighter, the others see the same photo as before */
-    internal fun frame(p: Frame, name: String, quality: Int, f: Facts, hdr: Boolean = false): Uri {
+    internal fun frame(p: Frame, name: String, quality: Int, f: Facts, hdr: Boolean = false, border: io.github.joynix28.camera.core.Border = io.github.joynix28.camera.core.Border.NONE, signature: String = ""): Uri {
+        if (border != io.github.joynix28.camera.core.Border.NONE && p.w.toLong() * p.h < 30_000_000) { // around the photo as one looks at it: stood up first
+            val b = p.bitmap(); val up = if (f.turn == 0 && !f.flip) b else Bitmap.createBitmap(b, 0, 0, b.width, b.height, android.graphics.Matrix().apply { postRotate(f.turn.toFloat()); if (f.flip) postScale(-1f, 1f) }, true).also { if (it !== b) b.recycle() }
+            val o = Borders.draw(up, border, f, signature.ifBlank { Borders.phone }); return bitmap(o, name, quality, f.copy(turn = 0, flip = false)).also { o.recycle() }
+        }
         if (hdr && Build.VERSION.SDK_INT >= 34 && p.w.toLong() * p.h < 27_000_000) runCatching { shining(p, quality) }.onSuccess { return file(it, name, "jpg", "image/jpeg", f, true) }.onFailure { android.util.Log.w("Store", "hdr", it) }
         val o = ByteArrayOutputStream(p.w * p.h / 3)
         check(YuvImage(p.bytes(), ImageFormat.NV21, p.w, p.h, null).compressToJpeg(android.graphics.Rect(0, 0, p.w, p.h), quality, o))

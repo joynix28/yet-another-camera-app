@@ -17,6 +17,8 @@ import androidx.exifinterface.media.ExifInterface
 import io.github.joynix28.camera.cam.Brush
 import io.github.joynix28.camera.cam.Journal
 import io.github.joynix28.camera.cam.Painter
+import io.github.joynix28.camera.core.Border
+import io.github.joynix28.camera.save.Borders
 import io.github.joynix28.camera.save.Facts
 import io.github.joynix28.camera.save.Store
 import java.nio.ByteBuffer
@@ -28,13 +30,15 @@ internal class Redo(private val ctx: Context, private val store: Store, private 
     private fun read(u: Uri, most: Int): Bitmap = ImageDecoder.decodeBitmap(ImageDecoder.createSource(ctx.contentResolver, u)) { d, i, _ -> d.allocator = ImageDecoder.ALLOCATOR_SOFTWARE; val m = maxOf(i.size.width, i.size.height); if (m > most) { val k = most / m.toFloat(); d.setTargetSize((i.size.width * k).toInt(), (i.size.height * k).toInt()) } }
 
     /** What the photo would become, small. */
-    fun taste(b: Bitmap, brush: Brush): Bitmap = Frame.of(b).use { f -> person.dress(f, 0, brush, true); f.dress(brush, 0); f.bitmap() }
+    fun taste(b: Bitmap, brush: Brush, border: Border, facts: Facts, name: String): Bitmap = Frame.of(b).use { f -> person.dress(f, 0, brush, true); f.dress(brush, 0); Borders.draw(f.bitmap(), border, facts, name.ifBlank { Borders.phone }) }
+    /** What was written beside a photo when it was taken. */
+    fun facts(u: Uri, time: Long): Facts { val was = runCatching { ctx.contentResolver.openInputStream(u)!!.use { ExifInterface(it) } }.getOrNull(); fun n(t: String) = was?.getAttributeDouble(t, 0.0) ?: 0.0
+        return Facts(time, 0, false, n(ExifInterface.TAG_PHOTOGRAPHIC_SENSITIVITY).toInt(), (n(ExifInterface.TAG_EXPOSURE_TIME) * 1e9).toLong(), n(ExifInterface.TAG_F_NUMBER).toFloat(), n(ExifInterface.TAG_FOCAL_LENGTH).toFloat(), n(ExifInterface.TAG_FOCAL_LENGTH_IN_35MM_FILM).toInt()) }
 
-    fun photo(u: Uri, brush: Brush, quality: Int, shines: Boolean): Uri {
+    fun photo(u: Uri, brush: Brush, quality: Int, shines: Boolean, border: Border = Border.NONE, name: String = ""): Uri {
         val f = read(u, 9000).let { b -> Frame.of(b).also { b.recycle() } }; val now = System.currentTimeMillis()
-        val was = runCatching { ctx.contentResolver.openInputStream(u)!!.use { ExifInterface(it) } }.getOrNull(); fun n(t: String) = was?.getAttributeDouble(t, 0.0) ?: 0.0
-        val facts = Facts(now, 0, false, n(ExifInterface.TAG_PHOTOGRAPHIC_SENSITIVITY).toInt(), (n(ExifInterface.TAG_EXPOSURE_TIME) * 1e9).toLong(), n(ExifInterface.TAG_F_NUMBER).toFloat(), n(ExifInterface.TAG_FOCAL_LENGTH).toFloat(), n(ExifInterface.TAG_FOCAL_LENGTH_IN_35MM_FILM).toInt())
-        return f.use { person.dress(it, 0, brush, true); it.dress(brush, 0); store.frame(it, store.name("IMG_", now, "_EDIT"), quality, facts, shines) }
+        val facts = facts(u, now)
+        return f.use { person.dress(it, 0, brush, true); it.dress(brush, 0); store.frame(it, store.name("IMG_", now, "_EDIT"), quality, facts, shines, border, name) }
     }
 
     /** One picture of a film, to choose by. */

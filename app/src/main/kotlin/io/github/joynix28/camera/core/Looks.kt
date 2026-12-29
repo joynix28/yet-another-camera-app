@@ -76,6 +76,9 @@ enum class Bokeh { ROUND, HEXAGON, CINEMA, SWIRL }
 /** Pictures bent or redrawn, for fun. The order is that of the shader and of tricks.hpp. */
 enum class Trick { NONE, MIRROR, FOUR, KALEIDO, FISHEYE, MOSAIC, GLITCH, SKETCH }
 
+/** What goes around the photo, or on its corner, once it is finished. */
+enum class Border { NONE, CAPTION, INSTANT, WHITE, DATE }
+
 /** Ready-made choices for the face; each can be adjusted afterwards. */
 enum class Skin(val smooth: Float, val glow: Float, val even: Float) { NONE(0f, 0f, 0f), NATURAL(.35f, .15f, .2f), LUMINOUS(.45f, .7f, .35f), DEWY(.6f, .45f, .15f), MATTE(.7f, .1f, .75f) }
 

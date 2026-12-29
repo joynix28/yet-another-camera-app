@@ -386,4 +386,11 @@
     <string name="rt_film">One picture of the film. The whole film is painted when you save, and the first one stays.</string>
     <string name="rt_going">Painting the film: %1$d %%</string>
     <string name="rt_other">Open another</string>
+    <string name="fx_frame">Frame</string>
+    <string name="fr_caption">Caption</string>
+    <string name="fr_instant">Instant</string>
+    <string name="fr_white">White edge</string>
+    <string name="fr_date">Date</string>
+    <string name="fr_name">Signature</string>
+    <string name="fr_text">Added to the photo when it is saved, not to films.</string>
 </resources>

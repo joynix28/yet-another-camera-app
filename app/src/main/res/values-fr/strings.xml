@@ -385,4 +385,11 @@
     <string name="rt_film">Une image de la vidéo. Elle est peinte en entier à l’enregistrement, et l’originale reste.</string>
     <string name="rt_going">Effet sur la vidéo : %1$d %%</string>
     <string name="rt_other">En ouvrir une autre</string>
+    <string name="fx_frame">Cadre</string>
+    <string name="fr_caption">Légende</string>
+    <string name="fr_instant">Instantané</string>
+    <string name="fr_white">Bord blanc</string>
+    <string name="fr_date">Date</string>
+    <string name="fr_name">Signature</string>
+    <string name="fr_text">Ajouté à la photo à l’enregistrement, pas aux vidéos.</string>
 </resources>
