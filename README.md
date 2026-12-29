@@ -22,7 +22,11 @@ Quatre sous le pouce : **Vidéo**, **Photo**, **Portrait**, **Nuit**. La Photo s
 - **Créer** : Pose longue, Macro, Document
 - **Précision** : Pro, Ultra HD (50 millions de points reconstruits)
 
-Un mode que le téléphone ne permet pas n'est pas affiché. Zoom continu jusqu'à 50× en photo, l'objectif actif est toujours affiché.
+Un mode que le téléphone ne permet pas n'est pas affiché. La barre se compose à ton goût dans les réglages, jusqu'à sept modes.
+
+## Les objectifs et le zoom
+
+Zoom continu jusqu'à 50× en photo. L'objectif actif est toujours affiché ; on peut en imposer un, avec ses mégapixels, depuis le panneau du haut : il reste alors choisi quels que soient le zoom et le mode. En RAW, les images viennent de l'objectif qui voit le mieux, demandé par son nom, et la partie zoomée est dessinée sur une grille jusqu'à deux fois plus fine que le capteur.
 
 ## Les effets
 
@@ -32,6 +36,7 @@ Le bouton palette, sur l'image, ouvre tout ce qui se voit en direct, en photo co
 - **Visage** : peau lissée, éclat, teint uni, avec des réglages prêts à l'emploi
 - **Ouverture** (Portrait et Cinéma) : de f/1 à f/16, flou rond, hexagonal, ovale ou en tourbillon
 - **Jeu** : miroir, kaléidoscope, bulle, mosaïque, vieille cassette, croquis
+- **Mes looks** : tes propres réglages, gardés sous un nom
 - **Lumière** : exposition, ombres, clairs, contraste, saturation, chaleur
 
 Ce que font les autres appareils photo est comparé dans [docs/COMPARATIF.md](docs/COMPARATIF.md).

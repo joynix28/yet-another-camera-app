@@ -608,7 +608,7 @@ class Engine(private val ctx: Context, private val settings: Settings, private v
             if (p.mode == Mode.TRAILS) { refresh(); handler.postDelayed({ if (job === j) endTrails(j) }, settings.trailSeconds.value * 1000L); return }
             val shot = recipe.shot; val b = base(CameraDevice.TEMPLATE_STILL_CAPTURE); b.addTarget(reader.surface); if (c.manual && p.mode != Mode.SCAN) manual(b, shot.time, shot.iso)
             s.captureBurst(List(shot.frames) { b.build() }, object : CameraCaptureSession.CaptureCallback() {
-                override fun onCaptureCompleted(s: CameraCaptureSession, q: CaptureRequest, r: TotalCaptureResult) { if (j.result == null) j.result = r }
+                override fun onCaptureCompleted(s: CameraCaptureSession, q: CaptureRequest, r: TotalCaptureResult) { if (j.result == null) { j.result = r; if (p.lens != null) part(r, p.lens).let { x -> Journal.note("lens ${p.lens}: own result ${x !== r}, iso ${x[CaptureResult.SENSOR_SENSITIVITY]} time ${x[CaptureResult.SENSOR_EXPOSURE_TIME]} focal ${x[CaptureResult.LENS_FOCAL_LENGTH]}, seen by ${r[CaptureResult.LOGICAL_MULTI_CAMERA_ACTIVE_PHYSICAL_ID]}") } } }
                 override fun onCaptureFailed(s: CameraCaptureSession, q: CaptureRequest, e: CaptureFailure) { Journal.note("! frame failed ${e.reason}"); lab.post { j.expected--; if (j.got >= j.expected) finish(j) } }
             }, handler)
             // A frame may be lost without a word. The others are still worth a photo.
@@ -635,7 +635,7 @@ class Engine(private val ctx: Context, private val settings: Settings, private v
 
     private fun copy(x: android.media.Image): java.nio.ByteBuffer? = runCatching { val p = x.planes[0]; val row = x.width * 2; val o = java.nio.ByteBuffer.allocateDirect(row * x.height); val b = p.buffer; for (y in 0 until x.height) { b.limit(y * p.rowStride + row); b.position(y * p.rowStride); o.put(b) }; b.clear(); o.rewind(); o }.getOrNull()
     /** Raw frames at once: each takes 50 MB while it is worked on. */
-    private val most by lazy { val m = android.app.ActivityManager.MemoryInfo().also { ctx.getSystemService(android.app.ActivityManager::class.java).getMemoryInfo(it) }; if (m.totalMem > 10_000_000_000) 14 else if (m.totalMem > 5_000_000_000) 10 else 6 }
+    private val most by lazy { val m = android.app.ActivityManager.MemoryInfo().also { ctx.getSystemService(android.app.ActivityManager::class.java).getMemoryInfo(it) }; if (m.totalMem > 10_000_000_000) 12 else if (m.totalMem > 5_000_000_000) 10 else 6 }
 
     /** The sensor gives all it sees, whatever the zoom: the rest is cut here. */
     private fun rawZoom(d: Dish): Float { val a = d.cam.mm; val b = d.eye.mm; if (d.cam.id != rig.door(d.cam.id)) return 1f; return (if (a <= 0 || b <= 0) zoom else zoom * a / b).coerceAtLeast(1f).let { if (it < 1.04f) 1f else it } }
@@ -667,7 +667,7 @@ class Engine(private val ctx: Context, private val settings: Settings, private v
                 val tone = Taste(settings.sharp.value, settings.clean.value, settings.contrast.value).on(j.recipe.tone); val d = j.dish; val from = SystemClock.uptimeMillis(); var full = 0; var k = j.k
                 val raw = j.raw; val developed = if (raw != null) { var n = 0; while (j.result == null && n++ < 60) Thread.sleep(20); val res = j.result?.let { part(it, d.eye.id.takeIf { id -> id != rig.door(id) }) }
                     j.plain?.let { b -> j.plain = null; if (res != null) runCatching { negative(d.eye, res, j.facts, j.name) { g, o -> g.writeByteBuffer(o, Size(raw.w, raw.h), b, 0) } }.onFailure { Journal.note("! negative", it) } }
-                    full = raw.w; raw.finish(colours(d.eye, res), j.goal, tone.copy(gain = 1f), k, side(raw.w, raw.h, 1f, d)).also { raw.close(); j.raw = null } }
+                    full = raw.w; raw.finish(colours(d.eye, res), j.goal, tone.copy(gain = 1f), k, side(raw.w, raw.h, 1f, d).coerceAtMost(if (most < 12) raw.w * 3 / 2 else raw.w * 2)).also { raw.close(); j.raw = null } }
                     else (j.stack ?: throw java.io.IOException("no frame")).finish(tone).also { j.stack?.close(); j.stack = null }
                 val first = developed; if (raw != null) { if (k <= 1.01f && side(full, full * 3 / 4, 1f, d) == 0) full = 0; k = 1f } // already cut to the zoom
                 j.seen?.let { like -> // the viewfinder shows what the lens zoomed; what was cut beyond is cut there too

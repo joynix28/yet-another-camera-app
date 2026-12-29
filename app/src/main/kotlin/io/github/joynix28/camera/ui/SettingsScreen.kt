@@ -173,7 +173,7 @@ fun KeyBox(deck: Deck) {
 /** What the driver of this phone really offers. The file helps to add what is missing. */
 @Composable
 private fun Checkup(deck: Deck) {
-    val ctx = LocalContext.current; val scope = rememberCoroutineScope(); val text = remember { Report.text(ctx, deck.rig) }; var saved by remember { mutableStateOf(false) }
+    val ctx = LocalContext.current; val scope = rememberCoroutineScope(); val text = remember { Report.text(ctx, deck.rig, deck.settings.run { "lens way ${lensWay.value}, maker lost ${makerLost.value} silent ${makerSilent.value.isNotEmpty()}, quality ${engine.value}, points ${points.value}, format ${format.value}, bar ${bar.value}" }) }; var saved by remember { mutableStateOf(false) }
     Column(Modifier.fillMaxSize().padding(horizontal = 16.dp), Arrangement.spacedBy(12.dp)) {
         Say(stringResource(R.string.report_text), color = Ink.soft)
         BigButton(stringResource(R.string.report_share), Modifier.fillMaxWidth(), R.drawable.ic_share) { scope.launch { val u: Uri? = withContext(Dispatchers.IO) { Report.save(ctx, text) }; saved = u != null; if (u != null) ctx.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_STREAM, u).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION), null)) } }

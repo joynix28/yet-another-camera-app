@@ -13,8 +13,8 @@ import io.github.joynix28.camera.core.Lenses
 
 /** Everything the phone says about its cameras, in a file the user can read and send. Nothing in it is about the user. */
 object Report {
-    fun text(ctx: Context, rig: Rig): String = buildString {
-        appendLine("${Build.MANUFACTURER} ${Build.MODEL} (${Build.DEVICE}), Android ${Build.VERSION.RELEASE}, SDK ${Build.VERSION.SDK_INT}"); appendLine(Build.DISPLAY)
+    fun text(ctx: Context, rig: Rig, learnt: String): String = buildString {
+        appendLine("${Build.MANUFACTURER} ${Build.MODEL} (${Build.DEVICE}), Android ${Build.VERSION.RELEASE}, SDK ${Build.VERSION.SDK_INT}"); appendLine(Build.DISPLAY); appendLine("app ${io.github.joynix28.camera.BuildConfig.VERSION_NAME}, $learnt")
         appendLine("listed: ${rig.listed}   answering: ${rig.all.map { it.id }}   together: ${rig.together}"); appendLine("steps: ${rig.steps}")
         val common = rig.all.map { it.keys }.reduceOrNull { a, b -> a intersect b }.orEmpty()
         for (c in rig.all) runCatching {

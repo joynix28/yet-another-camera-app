@@ -94,7 +94,7 @@ for q in ("RAW", "FAST"):
     if not fresh("images", n): bad.append(f"{q}: nothing saved")
 start("--es quality FUSION --es zoom 14 --es style FILM"); time.sleep(5); shot("zoom-style"); sh("input keyevent KEYCODE_CAMERA"); time.sleep(9); alive("zoom"); start("--es zoom 1 --es style NATURAL")
 start("--es page REVIEW"); time.sleep(4); shot("review"); alive("review"); start("--es page SETTINGS"); time.sleep(3); shot("settings-1")
-for i in range(2, 7): sh(f"input swipe {w // 2} {int(h * .8)} {w // 2} {int(h * .22)} 400"); time.sleep(1); shot(f"settings-{i}")
+for i in range(2, 10): sh(f"input swipe {w // 2} {int(h * .8)} {w // 2} {int(h * .22)} 400"); time.sleep(1); shot(f"settings-{i}")
 if tap("Camera check-up"): time.sleep(3); shot("checkup")
 alive("settings"); sh(f"cmd locale set-app-locales {APP} --locales fr"); start("--es mode NIGHT --es page CAMERA"); time.sleep(5); shot("francais"); alive("fr")
 for i, l in enumerate(media("images")[-18:]):
