@@ -372,4 +372,12 @@
     <string name="s_bar">Modes under the thumb</string>
     <string name="s_bar_text">Touch them in the order you want, seven at most. The others stay in More.</string>
     <string name="s_accent">Colour</string>
+    <string name="e_effects">This phone’s graphics chip will not show this effect live. It is still in the photo.</string>
+    <string name="trial_title">Try everything</string>
+    <string name="trial_text">Three to five minutes: the app tries every mode, effect and lens, takes photos and films, then erases them</string>
+    <string name="trial_hold">Hold the phone in front of something bright.</string>
+    <string name="trial_dark">The camera sees almost nothing. Uncover the lens or turn a light on, then start again.</string>
+    <string name="trial_good">All good: %1$d checks out of %1$d.</string>
+    <string name="trial_bad">%1$d work, %2$d do not. Send the file so that they can be repaired.</string>
+    <string name="trial_hurry">Quick changes of mode</string>
 </resources>

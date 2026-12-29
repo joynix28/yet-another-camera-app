@@ -82,6 +82,7 @@ class Duo(private val ctx: Context, private val settings: Settings, private val 
         try { graphics(); screen = Sheet(window(s), w, hh, -1, false); current(screen!!.egl); shaders(); eyes = listOf(pair.first, pair.second).map { eye(rig.cam(it)!!) }; cameras(pair, mine) }
         catch (e: Exception) { android.util.Log.w("Duo", "start", e); refused(mine) }
     }
+    fun forget() { _last.value = null }
     fun stop() = h.post { halt() }
     suspend fun stopped() { val d = CompletableDeferred<Unit>(); h.post { halt(); d.complete(Unit) }; withTimeoutOrNull(2500) { d.await() } }
     fun swap() = _s.update { it.copy(swapped = !it.swapped) }

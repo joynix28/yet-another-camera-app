@@ -53,6 +53,12 @@ internal class Painter(private val people: (ByteBuffer) -> FloatArray) {
     @Volatile var frozen = false
     /** The first picture of the camera that was just opened is on the screen. */
     @Volatile var began: (() -> Unit)? = null
+    /** The chip would not draw: an error, or black where the camera sees something. By itself it says nothing, and the screen stays black. */
+    @Volatile var refused: ((String) -> Unit)? = null
+    /** Light of the last picture that was checked, 0..255: as painted, and as the camera gave it. */
+    @Volatile var shown = -1; private set
+    @Volatile var given = -1; private set
+    private val proved = HashSet<Int>(); private var doubts = 0; private var proveAt = 0; private var misses = 0; private var tiny: Pad? = null
 
     private var dpy: EGLDisplay = EGL14.EGL_NO_DISPLAY; private var glc: EGLContext = EGL14.EGL_NO_CONTEXT; private var conf: EGLConfig? = null; private var idle: EGLSurface = EGL14.EGL_NO_SURFACE
     private var all = 0; private var small = 0; private var spread = 0; private var luma = 0
@@ -72,7 +78,7 @@ internal class Painter(private val people: (ByteBuffer) -> FloatArray) {
     fun tape(s: Surface?, w: Int = 0, hh: Int = 0) = wait { tape = drop(tape); if (s != null) { gl(); tape = Sheet(s, window(s), w, hh) } }
     /** Where the camera must write. [w] by [hh] lying, like every camera. */
     fun open(w: Int, hh: Int, turn: Int, front: Boolean): Surface = wait {
-        gl(); shutHere(); count = 0; this.turn = turn; this.front = front; iw = w; ih = hh; hasMask = false; maskNew = null; lost = 0
+        gl(); shutHere(); count = 0; proved.clear(); doubts = 0; proveAt = 0; misses = 0; shown = -1; given = -1; this.turn = turn; this.front = front; iw = w; ih = hh; hasMask = false; maskNew = null; lost = 0
         val t = IntArray(1); GLES20.glGenTextures(1, t, 0); tex = t[0]; GLES20.glBindTexture(GLES11Ext.GL_TEXTURE_EXTERNAL_OES, tex); soft(GLES11Ext.GL_TEXTURE_EXTERNAL_OES)
         val x = SurfaceTexture(tex).apply { setDefaultBufferSize(w, hh) }; st = x; x.setOnFrameAvailableListener({ if (it === st) frame() }, h); Surface(x).also { input = it }
     }.getOrThrow()
@@ -116,7 +122,9 @@ internal class Painter(private val people: (ByteBuffer) -> FloatArray) {
             val raw = x.timestamp; val slept = SystemClock.elapsedRealtimeNanos() - System.nanoTime(); now = if (slept > 50_000_000 && kotlin.math.abs(SystemClock.elapsedRealtimeNanos() - raw) < kotlin.math.abs(System.nanoTime() - raw)) raw - slept else raw
             val br = brush; table(br.table); if (br.people) look() else hasMask = false
             val blurred = br.blur > 0 && hasMask && !nobody; if (blurred) blur(br); if (br.bloom > 0) halo()
-            screen?.let { sheet(it, br, UP, blurred, beyond, 0, br.falseColour) }; film?.let { sheet(it, br, lying(false), blurred, 1f, now) }; tape?.let { sheet(it, br, UP, blurred, 1f, now) }
+            // Each kind of paint is looked at once, before it is shown.
+            val kind = (if (br.table != null) 1 else 0) or (if (blurred) 2 else 0) or (if (hasMask && br.face) 4 else 0) or (if (br.bloom > 0) 8 else 0) or (br.trick shl 4) or (if (br.falseColour) 256 else 0)
+            screen?.let { sheet(it, br, UP, blurred, beyond, 0, br.falseColour, if (kind !in proved && count >= proveAt) kind else -1) }; film?.let { sheet(it, br, lying(false), blurred, 1f, now) }; tape?.let { sheet(it, br, UP, blurred, 1f, now) }
             EGL14.eglMakeCurrent(dpy, idle, idle, glc); val t = SystemClock.uptimeMillis(); val p = peek; if (p != null && t - peeked > 95) { peeked = t; peekNow(p) }; snap?.let { snap = null; it.done(snapNow(it)) }; lost = 0; if (count++ == 0) { Journal.note("first picture painted"); began?.invoke() }
         } catch (e: RuntimeException) { if (lost++ < 3) Journal.note("! picture", e) }
     }
@@ -152,11 +160,22 @@ internal class Painter(private val people: (ByteBuffer) -> FloatArray) {
     }
     private var d: Pad? = null
 
-    private fun sheet(o: Sheet, br: Brush, corners: FloatArray, blurred: Boolean, k: Float, time: Long, alarm: Boolean = false) {
+    private fun sheet(o: Sheet, br: Brush, corners: FloatArray, blurred: Boolean, k: Float, time: Long, alarm: Boolean = false, proof: Int = -1) {
         if (!EGL14.eglMakeCurrent(dpy, o.egl, o.egl, glc)) return; GLES20.glUseProgram(all); camera(all); val people = hasMask && br.people
         if (lut != 0) bind("lut", GLES20.GL_TEXTURE_2D, lut); if (blurred) bind("far", GLES20.GL_TEXTURE_2D, b!!.tex); masked(all); if (br.bloom > 0) bind("halo", GLES20.GL_TEXTURE_2D, c!!.tex); uni(all, "more", br.bloom, br.trick.toFloat(), if (alarm) 1f else 0f)
         uni(all, "k", k); uni(all, "tone", if (br.table != null) 1f else 0f); uni(all, "blur", if (blurred) 1f else 0f); uni(all, "face", if (people) br.smooth else 0f, if (people) br.glow else 0f, if (people) br.even else 0f); uni(all, "last", br.vignette, br.grain, if (br.bars) 1f else 0f); uni(all, "size", ih.toFloat(), iw.toFloat()); uni(all, "time", (now / 1_000_000 % 9973) / 9973f)
-        GLES20.glViewport(0, 0, o.w, o.h); quad(all, corners); if (time != 0L) EGLExt.eglPresentationTimeANDROID(dpy, o.egl, time); EGL14.eglSwapBuffers(dpy, o.egl)
+        GLES20.glViewport(0, 0, o.w, o.h); if (proof >= 0) for (i in 0 until 8) if (GLES20.glGetError() == GLES20.GL_NO_ERROR) break; quad(all, corners); if (proof >= 0) prove(o, proof)
+        if (time != 0L) EGLExt.eglPresentationTimeANDROID(dpy, o.egl, time); if (!EGL14.eglSwapBuffers(dpy, o.egl) && misses++ < 3) Journal.note("! shown nowhere: ${EGL14.eglGetError()}")
+    }
+
+    /** Sixteen points of what was just drawn, against what the camera sees. */
+    private fun prove(o: Sheet, kind: Int) {
+        val e = GLES20.glGetError(); val p = ByteBuffer.allocateDirect(4); var most = 0; var sum = 0; fun top(b: ByteBuffer, i: Int) = maxOf(b.get(i).toInt() and 255, b.get(i + 1).toInt() and 255, b.get(i + 2).toInt() and 255)
+        for (y in 0 until 4) for (x in 0 until 4) { GLES20.glReadPixels((o.w * (.2f + x * .2f)).toInt(), (o.h * (.14f + y * .24f)).toInt(), 1, 1, GLES20.GL_RGBA, GLES20.GL_UNSIGNED_BYTE, p); val l = top(p, 0); most = maxOf(most, l); sum += l }
+        val t = pad(tiny, 8, 8).also { tiny = it }; plain(t, UP); val q = ByteBuffer.allocateDirect(256); GLES20.glBindFramebuffer(GLES20.GL_FRAMEBUFFER, t.fbo); GLES20.glReadPixels(0, 0, 8, 8, GLES20.GL_RGBA, GLES20.GL_UNSIGNED_BYTE, q); GLES20.glBindFramebuffer(GLES20.GL_FRAMEBUFFER, 0); val e2 = GLES20.glGetError(); var real = 0; for (i in 0 until 64) real += top(q, i * 4); real /= 64
+        shown = sum / 16; given = real
+        if (e != 0 || e2 != 0 || most < 3 && real > 24) { proveAt = count + 3; if (++doubts >= 3) { doubts = 0; proved += kind; refused?.invoke("error ${e.toString(16)} ${e2.toString(16)}, shown $shown, camera $real, paint $kind") } }
+        else { doubts = 0; if (real > 10) proved += kind else proveAt = count + 30 } // in the dark nothing is proved
     }
 
     private fun peekNow(f: (ByteBuffer, Int, Int) -> Unit) {

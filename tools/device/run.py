@@ -53,6 +53,15 @@ for f, extra in [("painter", "--es quality FUSION --es style VIVID"), ("maker", 
     if comes(f"silent {f}", n, 60): time.sleep(2); k = len(media("images")); sh("input keyevent KEYCODE_CAMERA"); (fresh("images", k) or bad.append(f"silent {f}: no photo"))
     alive(f); start("--es fault none --es quality RAW --es style NATURAL --es mode PRO"); time.sleep(5)
 sh(f"am force-stop {APP}"); start("--es mode AUTO"); time.sleep(6)
+# The app tries itself, as on a phone: every mode, effect and lens, looked at on the screen and in the file.
+start("--es quality FUSION --es trial all"); done = None
+for i in range(160):
+    time.sleep(4); done = re.search(r"trial: done, (\d+) bad of (\d+)", adb("logcat", "-d", "-s", "Journal:I"))
+    if i in (6, 25): shot(f"trial-{i}")
+    if done: break
+time.sleep(2); shot("trial"); alive("trial"); print("trial", done and done.group(0)); [bad.append(l.split("trial: ", 1)[1]) for l in adb("logcat", "-d", "-s", "Journal:I").splitlines() if "trial: BAD" in l]
+if not done: bad.append("trial: never ends")
+sh("input keyevent KEYCODE_BACK"); time.sleep(1)
 # Somebody in a hurry: modes and qualities one after the other, without waiting for a picture. The last one must show, and take its photo.
 HURRY = [("VIDEO", "RAW"), ("PRO", "FAST"), ("AUTO", "FAST"), ("AUTO", "RAW"), ("HIRES", "RAW"), ("NIGHT", "FUSION"), ("PRO", "RAW"), ("CINEMA", "RAW"), ("AUTO", "FUSION")]
 for i in range(4):

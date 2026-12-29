@@ -90,12 +90,12 @@ fun SettingsScreen(deck: Deck, back: () -> Unit) {
     var sub by remember { mutableStateOf(Sub.MAIN) }; androidx.activity.compose.BackHandler(sub != Sub.MAIN) { sub = Sub.MAIN }
     Column(Modifier.fillMaxSize().background(Ink.black).tap {}.statusBarsPadding().imePadding()) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) { RoundButton(R.drawable.ic_back, stringResource(R.string.back), back = Ink.black, turns = false) { if (sub == Sub.MAIN) back() else sub = Sub.MAIN }; Say(stringResource(when (sub) { Sub.MAIN -> R.string.settings; Sub.REPORT -> R.string.s_report }), Modifier.padding(start = 6.dp), 24, weight = FontWeight.Bold) }
-        when (sub) { Sub.MAIN -> Main(deck) { sub = it }; Sub.REPORT -> Checkup(deck) }
+        when (sub) { Sub.MAIN -> Main(deck, back) { sub = it }; Sub.REPORT -> Checkup(deck) }
     }
 }
 
 @Composable
-private fun Main(deck: Deck, open: (Sub) -> Unit) {
+private fun Main(deck: Deck, back: () -> Unit, open: (Sub) -> Unit) {
     val s = deck.settings; val uri = LocalUriHandler.current; val on = stringResource(R.string.on); val off = stringResource(R.string.off); val count by deck.keys.count.collectAsStateWithLifecycle(); val main = deck.rig.main
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).navigationBarsPadding().padding(bottom = 30.dp)) {
         Part(R.string.s_mine) {
@@ -140,6 +140,7 @@ private fun Main(deck: Deck, open: (Sub) -> Unit) {
             for (t in tags) Switchable(t.name.removePrefix("com.").removePrefix("xiaomi.").removePrefix("org.codeaurora.qcamera3."), if (t.name in st.dropped) stringResource(R.string.s_xiaomi_refused) else null, t.name in now) { s.tags.value = if (it) now + t.name else now - t.name }
         }
         Part(R.string.s_about) {
+            Go(stringResource(R.string.trial_title), stringResource(R.string.trial_text), R.drawable.ic_check) { back(); deck.trial.start() }
             Go(stringResource(R.string.s_report), stringResource(R.string.s_report_text), R.drawable.ic_scope) { open(Sub.REPORT) }
             Go(stringResource(R.string.s_code), HOME.removePrefix("https://"), R.drawable.ic_open) { uri.openUri(HOME) }
             Say("Yet Another Camera ${BuildConfig.VERSION_NAME}\n" + stringResource(R.string.s_license), size = 13, color = Ink.faint)
@@ -170,13 +171,17 @@ fun KeyBox(deck: Deck) {
     }
 }
 
+private fun report(ctx: android.content.Context, deck: Deck) = Report.text(ctx, deck.rig, deck.settings.run { "lens way ${lensWay.value}, maker lost ${makerLost.value} silent ${makerSilent.value.isNotEmpty()}, quality ${engine.value}, points ${points.value}, format ${format.value}, bar ${bar.value}" } + "\n\n=== trial\n" + deck.trial.text())
+/** Into the downloads, then to whoever the user chooses. */
+internal suspend fun sendReport(ctx: android.content.Context, deck: Deck, text: String = report(ctx, deck)): Boolean { val u: Uri? = withContext(Dispatchers.IO) { Report.save(ctx, text) }; if (u != null) ctx.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_STREAM, u).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION), null)); return u != null }
+
 /** What the driver of this phone really offers. The file helps to add what is missing. */
 @Composable
 private fun Checkup(deck: Deck) {
-    val ctx = LocalContext.current; val scope = rememberCoroutineScope(); val text = remember { Report.text(ctx, deck.rig, deck.settings.run { "lens way ${lensWay.value}, maker lost ${makerLost.value} silent ${makerSilent.value.isNotEmpty()}, quality ${engine.value}, points ${points.value}, format ${format.value}, bar ${bar.value}" }) }; var saved by remember { mutableStateOf(false) }
+    val ctx = LocalContext.current; val scope = rememberCoroutineScope(); val text = remember { report(ctx, deck) }; var saved by remember { mutableStateOf(false) }
     Column(Modifier.fillMaxSize().padding(horizontal = 16.dp), Arrangement.spacedBy(12.dp)) {
         Say(stringResource(R.string.report_text), color = Ink.soft)
-        BigButton(stringResource(R.string.report_share), Modifier.fillMaxWidth(), R.drawable.ic_share) { scope.launch { val u: Uri? = withContext(Dispatchers.IO) { Report.save(ctx, text) }; saved = u != null; if (u != null) ctx.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_STREAM, u).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION), null)) } }
+        BigButton(stringResource(R.string.report_share), Modifier.fillMaxWidth(), R.drawable.ic_share) { scope.launch { saved = sendReport(ctx, deck, text) } }
         if (saved) Say(stringResource(R.string.report_saved), size = 14, color = Ink.mint)
         Box(Modifier.weight(1f).fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(Ink.panel)) { SelectionContainer { Say(text, Modifier.verticalScroll(rememberScrollState()).padding(14.dp), 11, Ink.soft, style = androidx.compose.ui.text.TextStyle(fontFamily = FontFamily.Monospace)) } }
         Spacer(Modifier.navigationBarsPadding().height(4.dp))

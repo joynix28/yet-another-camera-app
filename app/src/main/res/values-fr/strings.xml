@@ -371,4 +371,12 @@
     <string name="s_bar">Modes sous le pouce</string>
     <string name="s_bar_text">Touchez-les dans l’ordre voulu, sept au plus. Les autres restent dans Plus.</string>
     <string name="s_accent">Couleur</string>
+    <string name="e_effects">La puce graphique de ce téléphone refuse d’afficher cet effet en direct. Il sera quand même sur la photo.</string>
+    <string name="trial_title">Tout essayer</string>
+    <string name="trial_text">Trois à cinq minutes : l’appli essaie chaque mode, effet et objectif, prend des photos et des vidéos, puis les efface</string>
+    <string name="trial_hold">Tiens le téléphone face à quelque chose d’éclairé.</string>
+    <string name="trial_dark">La caméra ne voit presque rien. Dégage l’objectif ou allume une lumière, puis recommence.</string>
+    <string name="trial_good">Tout va bien : %1$d essais sur %1$d.</string>
+    <string name="trial_bad">%1$d marchent, %2$d non. Envoie le fichier pour qu’on puisse les réparer.</string>
+    <string name="trial_hurry">Changements de mode rapides</string>
 </resources>

@@ -98,7 +98,7 @@ internal fun Effects(deck: Deck, mode: Mode, close: () -> Unit) {
 private fun Styles(deck: Deck, mode: Mode) {
     val set = deck.style(mode); val now by set.flow.collectAsStateWithLifecycle(); var shelf by remember { mutableStateOf(now.shelf) }; val view = LocalView.current
     // The scene itself, once in each style: a name says little, a picture says it all.
-    val base by produceState<Bitmap?>(null) { value = deck.engine.sample() }
+    val base by produceState<Bitmap?>(null) { value = deck.engine.sample() ?: deck.grab()?.let { Bitmap.createScaledBitmap(it, 96, 128, true) } }
     val ctx = LocalContext.current; val scope = rememberCoroutineScope(); val wrong = stringResource(R.string.lut_wrong); var mine by remember { mutableStateOf(deck.own) }
     val ask = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { u -> if (u != null) scope.launch { if (deck.bring(u, mode)) mine = deck.own else android.widget.Toast.makeText(ctx, wrong, android.widget.Toast.LENGTH_LONG).show() } }
     val all by produceState<Map<Style, ImageBitmap>>(emptyMap(), base, mine) { val b = base; if (b != null) value = withContext(Dispatchers.Default) { val w = b.width; val h = b.height; val px = IntArray(w * h).also { b.getPixels(it, 0, w, 0, 0, w, h) }; val c = FloatArray(3)
@@ -123,7 +123,7 @@ private fun Face(deck: Deck) = Column(verticalArrangement = Arrangement.spacedBy
 private fun Fun(deck: Deck) = Column(verticalArrangement = Arrangement.spacedBy(12.dp)) { val now by deck.settings.trick.flow.collectAsStateWithLifecycle()
     for (l in Trick.entries.chunked(4)) Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), Arrangement.spacedBy(8.dp)) { for (x in l) { val on = x == now; val n = stringResource(x.title); Box(Modifier.weight(1f).height(56.dp).springy(.05f).clip(RoundedCornerShape(16.dp)).background(if (on) Ink.sun else Ink.raised).tap(n) { deck.settings.trick.value = x }, Alignment.Center) { Say(n, size = 12, color = if (on) Ink.black else Ink.white, weight = FontWeight.SemiBold, lines = 1) } } }
     Say(stringResource(R.string.fx_fun_text), Modifier.padding(horizontal = 20.dp), 12, Ink.faint) }
-private val Trick.title: Int get() = when (this) { Trick.NONE -> R.string.off; Trick.MIRROR -> R.string.tr_mirror; Trick.FOUR -> R.string.tr_four; Trick.KALEIDO -> R.string.tr_kaleido; Trick.FISHEYE -> R.string.tr_fisheye; Trick.MOSAIC -> R.string.tr_mosaic; Trick.GLITCH -> R.string.tr_glitch; Trick.SKETCH -> R.string.tr_sketch }
+internal val Trick.title: Int get() = when (this) { Trick.NONE -> R.string.off; Trick.MIRROR -> R.string.tr_mirror; Trick.FOUR -> R.string.tr_four; Trick.KALEIDO -> R.string.tr_kaleido; Trick.FISHEYE -> R.string.tr_fisheye; Trick.MOSAIC -> R.string.tr_mosaic; Trick.GLITCH -> R.string.tr_glitch; Trick.SKETCH -> R.string.tr_sketch }
 
 @Composable
 private fun Blur(deck: Deck, mode: Mode) {

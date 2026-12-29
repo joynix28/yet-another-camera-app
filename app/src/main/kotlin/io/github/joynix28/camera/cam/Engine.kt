@@ -81,10 +81,10 @@ data class Reading(val iso: Int = 0, val time: Long = 0, val focus: Float = 0f, 
 /** The small picture used to look at the scene. [d]: mean, black, white, sharpness, then 64 columns. */
 class Look(val d: FloatArray, val overlay: Bitmap?)
 
-enum class Trouble { MAKER, NO_CAMERA, BUSY, SESSION, SAVE, FILM, MEMORY, NOBODY }
+enum class Trouble { EFFECTS, MAKER, NO_CAMERA, BUSY, SESSION, SAVE, FILM, MEMORY, NOBODY }
 
 data class State(
-    val ready: Boolean = false, /** A picture has come since the last change. */ val seen: Boolean = false, val camera: Cam? = null, val view: Size = Size(4, 3), /** The picture reaches the screen head up, through the painter. */ val painted: Boolean = false, /** The maker's own processing is at work. */ val lent: Boolean = false, val filming: Boolean = false, val paused: Boolean = false, val filmedSince: Long = 0, val filmedBefore: Long = 0,
+    val ready: Boolean = false, /** A picture has come since the last change. */ val seen: Boolean = false, /** What was asked when that picture came. */ val of: Plan? = null, val camera: Cam? = null, val view: Size = Size(4, 3), /** The picture reaches the screen head up, through the painter. */ val painted: Boolean = false, /** The maker's own processing is at work. */ val lent: Boolean = false, val filming: Boolean = false, val paused: Boolean = false, val filmedSince: Long = 0, val filmedBefore: Long = 0,
     /** The lens that really takes the picture, when several stand behind one camera. */ val lens: String? = null, /** The photo is being taken: hold still. */ val hold: Boolean = false, /** Work on a photo: 0..1, or null. */ val work: Float? = null, /** Photos of the burst being taken. */ val row: Int = 0, val holding: Boolean = false, val shots: Int = 0, val dropped: List<String> = emptyList(),
 )
 
@@ -106,7 +106,7 @@ class Engine(private val ctx: Context, private val settings: Settings, private v
     /** Where the phone is, when the user wants it in the photo. */
     @Volatile var place: () -> Location? = { null }
 
-    private val painter by lazy { painting = true; Painter(person::live) }; @Volatile private var painting = false; private var noPaint = false
+    private val painter by lazy { painting = true; Painter(person::live) }; @Volatile private var painting = false; /** 1: not for this session; 2: this phone's graphics chip will not. */ private var noPaint = 0; private var unpaints = 0
     private var front: Surface? = null // where the camera writes what is seen: the screen, or the painter
     private var maker: Maker? = null; private var ext: Int? = null; private var rewind: Rewind? = null
     /** Style, face, blur: the same on the screen and in the photo. */
@@ -148,25 +148,27 @@ class Engine(private val ctx: Context, private val settings: Settings, private v
     /** Once the photo being taken is safe. */
     private fun freely(f: () -> Unit) { if (!shooting()) f() else { runCatching { session?.stopRepeating() }; handler.postDelayed({ freely(f) }, 50) } }
     private fun change() {
-        val w = want ?: return; if (w.p == asked && (device != null || opening != null) && plan != null) { want = null; cut = w.k; if (painting) painter.beyond = w.k; zoom = w.z; refresh(); _state.update { it.copy(ready = session != null || maker != null, seen = seenAge == age) }; return }
+        val w = want ?: return; if (w.p == asked && (device != null || opening != null) && plan != null) { want = null; cut = w.k; if (painting) painter.beyond = w.k; zoom = w.z; refresh(); _state.update { it.copy(ready = session != null || maker != null, seen = seenAge == age, of = w.p) }; return }
         if (_state.value.ready || _state.value.seen) _state.update { it.copy(ready = false, seen = false) }
         if (waking() || shooting()) { handler.removeCallbacks(turning); handler.postDelayed(turning, 40); return }
         want = null; begin(w.p, w.z, w.k)
     }
     /** The first picture of a session: from here on it can be trusted, and changed. */
     private fun first() {
-        if (seenAge == age) return; seenAge = age; tries = 0; Journal.note("first picture"); if (want == null) _state.update { it.copy(seen = true) }
+        if (seenAge == age) return; seenAge = age; tries = 0; Journal.note("first picture"); if (want == null) _state.update { it.copy(seen = true, of = asked) }
         // The button was pressed while the camera was turning: the photo is taken now rather than forgotten.
         if (want == null && SystemClock.uptimeMillis() - eager < 4000) { val mine = age; handler.postDelayed({ if (mine == age) { if (plan?.mode?.films == true) filmStart() else shoot() } }, 260) }; if (want == null) eager = 0
     }
     private fun begin(p: Plan, z: Float, k: Float) {
         cut = k; if (painting) painter.beyond = k
         val same = device != null && device?.id == rig.door(p.camera) && ext == null && lent(p, rig.cam(p.camera)) == null // the maker's processing and ours do not share an open camera
-        if (_state.value.filming) endFilm()
+        if (_state.value.filming) endFilm(); if (noPaint == 1) noPaint = 0; unpaints = 0
         asked = p; plan = real(p); stucks = 0; Journal.note("start ${p.mode} camera ${p.camera}${p.lens?.let { " lens $it" } ?: ""} zoom $z cut $k ${plan?.quality} paint ${p.paint} moving ${p.moving} film ${p.film}"); zoom = z; single = false; spot = null; held = false; ev = 0; sphereLock = false; tries = 0
         dropSession()
         if (!same) { closeDevice(); open(p.camera) } else { cam = rig.cam(p.camera) ?: rig.main; size() }
     }
+    /** What is really done, which may be less than what was asked. For the check-up. */
+    fun how(): String = plan?.let { p -> "${p.quality}${p.lens?.let { " lens $it" } ?: ""}${if (_state.value.lent) " maker" else ""}${if (_state.value.painted) " painted ${painter.shown}/${painter.given}" else ""}" } ?: "nothing"
     /** The same camera, another way. */
     private fun anew() { val p = plan ?: return; val apart = ext != null || lent(p, cam) != null; dropSession(); if (apart) { closeDevice(); open(p.camera) } else size() }
     /** A small picture of the scene without any style, to show what each would do. */
@@ -209,7 +211,7 @@ class Engine(private val ctx: Context, private val settings: Settings, private v
     fun enough() = handler.post { job?.let { endTrails(it) } }
 
     /** A small upright JPEG of what is seen now. Null when the viewfinder is off. */
-    suspend fun glance(): ByteArray? { if (maker != null) { val b = CompletableDeferred<Bitmap?>(); val t = motion.turn.value; val z = _state.value.view; val long = 1024; val short = long * z.height / z.width; painter.snap(if (t % 180 == 0) short else long, if (t % 180 == 0) long else short, t) { b.complete(it) }; return withTimeoutOrNull(1500) { b.await() }?.let { x -> ByteArrayOutputStream().also { x.compress(Bitmap.CompressFormat.JPEG, 78, it) }.toByteArray() } }; val d = CompletableDeferred<ByteArray?>(); wanted = d; return withTimeoutOrNull(1500) { d.await() }.also { if (wanted === d) wanted = null } }
+    suspend fun glance(): ByteArray? { if (maker != null && !_state.value.painted) return null; if (maker != null) { val b = CompletableDeferred<Bitmap?>(); val t = motion.turn.value; val z = _state.value.view; val long = 1024; val short = long * z.height / z.width; painter.snap(if (t % 180 == 0) short else long, if (t % 180 == 0) long else short, t) { b.complete(it) }; return withTimeoutOrNull(1500) { b.await() }?.let { x -> ByteArrayOutputStream().also { x.compress(Bitmap.CompressFormat.JPEG, 78, it) }.toByteArray() } }; val d = CompletableDeferred<ByteArray?>(); wanted = d; return withTimeoutOrNull(1500) { d.await() }.also { if (wanted === d) wanted = null } }
     @Volatile private var wanted: CompletableDeferred<ByteArray?>? = null
     fun codeSeen() { _code.value = null }
 
@@ -243,13 +245,15 @@ class Engine(private val ctx: Context, private val settings: Settings, private v
     private fun stuck() {
         val p = plan ?: return; stucks++; Journal.note("! no picture: ${p.mode} ${p.quality} ext $ext painted ${_state.value.painted} device ${device != null} opening $opening building $building session ${session != null} maker ${maker != null} screen $screenSize view ${_state.value.view} valid ${screen?.isValid} times $stucks")
         if (stucks > 6) { trouble.value = Trouble.BUSY; return }
-        if (ext != null) noMaker(p)
+        if (ext != null) { if (_state.value.painted) noPaint = maxOf(noPaint, 1) else noMaker(p) } // shown as it is first, given up afterwards
         else if (byName(p) && settings.lensWay.value < 2) { dropSession(); closeDevice(); asked = null; settings.lensWay.value++; return } // the deck asks again, another way
-        else if (_state.value.painted) noPaint = true
+        else if (_state.value.painted) noPaint = maxOf(noPaint, 1)
         else if (stucks > 1 && !p.mode.films) when (p.quality) { Quality.RAW -> plan = p.copy(quality = Quality.FUSION); Quality.FUSION -> if (p.mode.kind == Kind.STILL) plan = p.copy(quality = Quality.FAST); else -> Unit }
         dropSession(); val c = plan!!.camera; closeDevice(); open(c)
     }
 
+    /** The graphics chip refuses the paint: a plain viewfinder is better than a black one. The photo is not made by that chip and keeps its effect. */
+    private fun unpainted(why: String) { Journal.note("! painting refused: $why"); if (_state.value.filming) endFilm(); noPaint = 2; trouble.value = Trouble.EFFECTS; anew() }
     private fun noMaker(p: Plan) { settings.makerSilent.value = Build.DISPLAY; trouble.value = Trouble.MAKER; plan = p.copy(quality = Quality.RAW) }
     /** Asks a lens hidden behind another camera by its own name. Not every driver takes it. */
     private fun byName(p: Plan) = p.lens != null || rig.door(p.camera) != p.camera
@@ -263,7 +267,7 @@ class Engine(private val ctx: Context, private val settings: Settings, private v
     private fun size() {
         val p = plan ?: return; val c = cam ?: return
         ext = lent(p, c); val v = ext?.let { if (Build.VERSION.SDK_INT >= 31) Maker.view(rig.cm, c.id, it, ratio(p)) else null } ?: if (p.mode == Mode.SLOW && p.film != null) Size(p.film.w, p.film.h).let { if (it.width > 1920) Size(1920, 1080) else it } else c.preview(ratio(p))
-        _state.update { it.copy(camera = c, view = v, painted = !noPaint && (p.paint || ext != null || p.moving), lent = ext != null, ready = false, holding = false) }
+        _state.update { it.copy(camera = c, view = v, painted = noPaint == 0 && (p.paint || ext != null || p.moving), lent = ext != null, ready = false, holding = false) }
         guard(); build()
     }
 
@@ -275,8 +279,8 @@ class Engine(private val ctx: Context, private val settings: Settings, private v
         val p = plan ?: return; val c = cam ?: return; val d = device ?: return; val s = screen ?: return
         val painted = _state.value.painted; if (building || session != null || maker != null || !s.isValid || screenSize != _state.value.view.let { if (painted) Size(it.height, it.width) else it }) return
         building = true; begun = SystemClock.uptimeMillis(); guard(); Journal.note("build ${p.mode} ${p.quality} painted $painted ext $ext"); val mine = ++age; val outs = ArrayList<Out>(); val r = ratio(p); front = s
-        if (painted) try { val v = _state.value.view; val z = if (p.mode.films && p.film != null) c.painted(p.film.w, p.film.h) else v; painter.brush = shown(); painter.beyond = cut; painter.screen(s, v.height, v.width).getOrThrow(); front = painter.open(z.width, z.height, c.turn, c.front); painter.frozen = fault == "painter"; painter.began = { handler.post { if (mine == age) first() } }; painter.peek = if (ext != null) { y, w, h -> eye.post { study(y, w, h, w) } } else null }
-        catch (e: Exception) { Journal.note("! painter", e); noPaint = true; building = false; painter.screen(null, 0, 0); if (ext != null) plan = p.copy(quality = Quality.RAW); size(); return }
+        if (painted) try { val v = _state.value.view; val z = if (p.mode.films && p.film != null) c.painted(p.film.w, p.film.h) else v; painter.brush = shown(); painter.beyond = cut; painter.screen(s, v.height, v.width).getOrThrow(); front = painter.open(z.width, z.height, c.turn, c.front); painter.frozen = fault == "painter"; painter.began = { handler.post { if (mine == age) first() } }; painter.refused = { why -> handler.post { if (mine == age) unpainted(why) } }; painter.peek = if (ext != null) { y, w, h -> eye.post { study(y, w, h, w) } } else null }
+        catch (e: Exception) { Journal.note("! painter", e); building = false; painter.screen(null, 0, 0); if (++unpaints < 4) handler.postDelayed({ if (mine == age) build() }, 150L * unpaints) else { noPaint = 1; size() }; return } // the screen may still be in somebody's hands
         ext?.let { x -> if (Build.VERSION.SDK_INT >= 31) try { lend(p, c, d, x, mine); return } catch (e: Exception) { Journal.note("! maker", e); building = false; dropSession(); if (!easier()) trouble.value = Trouble.SESSION; return } }
         try {
             outs += Out(OutputConfiguration(front!!), false) {}
@@ -446,7 +450,7 @@ class Engine(private val ctx: Context, private val settings: Settings, private v
     @androidx.annotation.RequiresApi(31)
     private fun lend(p: Plan, c: Cam, d: CameraDevice, x: Int, mine: Int) {
         if (fault == "maker") return; val r = ratio(p); val shining = p.format == PhotoFormat.ULTRA_HDR && !p.moving; val best = if (shining) Maker.photo(rig.cm, c.id, x, r, ImageFormat.JPEG_R) else null; val fmt = if (best != null) ImageFormat.JPEG_R else ImageFormat.JPEG
-        val z = best ?: Maker.photo(rig.cm, c.id, x, r, ImageFormat.JPEG) ?: throw IllegalStateException("no size"); photos = jpegs(z, fmt); if (p.moving) rewinds(); Journal.note("maker $x, photo $z, format $fmt, view ${_state.value.view}")
+        val z = best ?: Maker.photo(rig.cm, c.id, x, r, ImageFormat.JPEG) ?: throw IllegalStateException("no size"); photos = jpegs(z, fmt); if (p.moving && _state.value.painted) rewinds(); Journal.note("maker $x, photo $z, format $fmt, view ${_state.value.view}")
         maker = Maker(d, rig.cm, x, front!!, photos!!.surface, exec, { m -> if (mine == age && maker === m) { building = false; tries = 0; Journal.note("maker ready"); refresh(); _state.update { it.copy(ready = true) } } }, { if (mine == age) { Journal.note("! maker refused"); building = false; dropSession(); easier() } }, ::heard)
     }
     private fun rewinds() { runCatching { val v = _state.value.view; val w = 1080; Rewind(w, (w * v.width / v.height + 15) / 16 * 16).also { rewind = it; painter.tape(it.input, it.w, it.h).getOrThrow() } }.onFailure { android.util.Log.w(TAG, "moving photo", it); rewind?.close(); rewind = null } }
@@ -696,6 +700,7 @@ class Engine(private val ctx: Context, private val settings: Settings, private v
     fun sphereOver() = handler.post { sphereLock = false; sphereWait = null; refresh() }
     fun inLab(f: () -> Unit) = lab.post(f)
     fun saved(u: Uri) { _last.value = u }
+    fun forget() { _last.value = null }
 
     // ---------------------------------------------------------------- films
 

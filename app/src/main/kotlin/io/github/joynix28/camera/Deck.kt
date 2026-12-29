@@ -74,6 +74,7 @@ class Deck(val ctx: Context) {
     val engine by lazy { Engine(ctx, settings, store, rig, motion, handler).also { it.place = ::where } }
     val globe by lazy { Globe(engine, motion, settings, store) }
     val duo by lazy { Duo(ctx, settings, store, rig, motion) }
+    val trial by lazy { Trial(this) }
     val keys = Keys(ctx); val net = Net(ctx, settings); val gemini = Gemini(keys, settings, net); val coach = Coach(gemini); val live = Live(ctx, keys, gemini, net, scope)
 
     private val _mode = MutableStateFlow(if (settings.keepMode.value) settings.lastMode.value else Mode.AUTO); val mode: StateFlow<Mode> = _mode
@@ -142,7 +143,7 @@ class Deck(val ctx: Context) {
             launch { coaching.collectLatest { on -> if (on) watchOver() else coach.clear() } }
         }
     }
-    fun sleep() { if (!awake) return; awake = false; cancelCount(); watch?.cancel(); live.stop(); globe.cancel(); motion.stop(); engine.stop(); io.github.joynix28.camera.cam.Journal.save(); if (_double.value) duo.stop() }
+    fun sleep() { if (!awake) return; awake = false; trial.stop(); cancelCount(); watch?.cancel(); live.stop(); globe.cancel(); motion.stop(); engine.stop(); io.github.joynix28.camera.cam.Journal.save(); if (_double.value) duo.stop() }
 
     private suspend fun apply() { turns.withLock {
         if (!awake) return; val m = _mode.value
@@ -207,10 +208,21 @@ class Deck(val ctx: Context) {
         cancelCount(); globe.cancel(); _tip.value = null; _mode.value = m; settings.lastMode.value = m; _ev.value = 0; hand(Hand()); val kept = _eye.value.takeIf { chosen && _pinned.value && !_front.value && !fixed(m) && m != Mode.DUO }
         // A sphere is made with the main lens: its field is the one that is known best.
         if (fixed(m)) _front.value = false
-        if (kept != null) { val r = range(); _zoom.value = _zoom.value.coerceIn(r.start, r.endInclusive) } else if (!_front.value) { chosen = false; _pinned.value = false; val near = if (m == Mode.MACRO) macro() else null; _eye.value = near?.id; _zoom.value = near?.let { it.mm / (rig.main?.mm ?: it.mm) } ?: 1f; if (near != null) _pinned.value = true
-            if (m == Mode.PORTRAIT) rig.steps.map { it.factor }.filter { it in 1.8f..3.4f }.minOrNull()?.let { z -> _zoom.value = z; _eye.value = Lenses.route(z, reaches, null).id } }
+        if (kept != null) { val r = range(); _zoom.value = _zoom.value.coerceIn(r.start, r.endInclusive) } else if (!_front.value) aim(m)
         scope.launch { apply() }
     }
+    /** The lens each mode begins with. */
+    private fun aim(m: Mode) { chosen = false; _pinned.value = false; val near = if (m == Mode.MACRO) macro() else null; _eye.value = near?.id; _zoom.value = near?.let { it.mm / (rig.main?.mm ?: it.mm) } ?: 1f; if (near != null) _pinned.value = true
+        if (m == Mode.PORTRAIT) rig.steps.map { it.factor }.filter { it in 1.8f..3.4f }.minOrNull()?.let { z -> _zoom.value = z; _eye.value = Lenses.route(z, reaches, null).id } }
+
+    /** Goes there at once and waits for the picture. For [Trial]. @return milliseconds, or -1 when nothing came */
+    internal suspend fun go(m: Mode, eye: Cam? = null, front: Boolean = false, z: Float = 1f, most: Long = 10_000): Long {
+        val from = SystemClock.uptimeMillis(); changing?.cancel(); globe.cancel(); _tip.value = null; _mode.value = m; _ev.value = 0; hand(Hand()); _front.value = front; if (front) { _eye.value = null; _pinned.value = false; chosen = false; _zoom.value = 1f } else aim(m)
+        if (eye != null) { _eye.value = eye.id; _pinned.value = true; _zoom.value = eye.mm / (rig.main?.mm ?: eye.mm) } else if (z != 1f) { val r = range(); _zoom.value = z.coerceIn(r.start, r.endInclusive); if (!front) _eye.value = Lenses.route(_zoom.value, reaches, null).id }
+        apply(); return if (settled(from + most)) SystemClock.uptimeMillis() - from else -1
+    }
+    internal suspend fun settled(until: Long): Boolean { while (SystemClock.uptimeMillis() < until) { if (if (_mode.value == Mode.DUO) duo.state.value.ready else engine.state.value.let { it.seen && it.of == plan }) return true; delay(20) }; return false }
+    internal fun press() = fire()
     /** The lens that sees nearest: on most phones, the widest. */
     private fun macro(): Cam? = rig.lenses.filter { it.back && it.nearest > 0 }.maxByOrNull { it.nearest }?.takeIf { it.id != rig.main?.id && it.mm > 0 }
     /** This phone can do it. */

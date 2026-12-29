@@ -44,6 +44,7 @@ import io.github.joynix28.camera.Deck
 import io.github.joynix28.camera.R
 import io.github.joynix28.camera.core.Mode
 import io.github.joynix28.camera.core.VolumeKey
+import kotlinx.coroutines.launch
 
 enum class Page { CAMERA, REVIEW, SETTINGS }
 
@@ -64,6 +65,7 @@ class MainActivity : ComponentActivity() {
         val secure = i?.action == MediaStore.INTENT_ACTION_STILL_IMAGE_CAMERA_SECURE; setShowWhenLocked(secure); locked = secure && getSystemService(KeyguardManager::class.java).isKeyguardLocked
         if (i?.action == MediaStore.INTENT_ACTION_VIDEO_CAMERA) deck.mode(Mode.VIDEO)
         i?.getStringExtra("mode")?.let { m -> Mode.entries.find { it.name == m } }?.let(deck::mode); i?.getStringExtra("quality")?.let { q -> io.github.joynix28.camera.core.Quality.entries.find { it.name == q } }?.let { deck.settings.engine.value = it }; i?.getStringExtra("style")?.let { q -> io.github.joynix28.camera.core.Style.entries.find { it.name == q } }?.let { deck.settings.style.value = it }; i?.getStringExtra("fault")?.let { deck.engine.fault = it; if (it == "maker") deck.settings.makerSilent.value = "" }; i?.getStringExtra("trick")?.let { q -> io.github.joynix28.camera.core.Trick.entries.find { it.name == q } }?.let { deck.settings.trick.value = it }; i?.getStringExtra("fstop")?.toFloatOrNull()?.let { deck.settings.fstop.value = it; deck.settings.cineStop.value = it }; i?.getStringExtra("face")?.toFloatOrNull()?.let { deck.settings.smooth2.value = it; deck.settings.glow.value = it * .5f }; i?.getStringExtra("moving")?.let { deck.settings.moving.value = it == "on" }; i?.getStringExtra("points")?.toIntOrNull()?.let { deck.settings.points.value = it }; i?.getStringExtra("zoom")?.toFloatOrNull()?.let(deck::zoom)
+        if (i?.getStringExtra("trial") != null) deck.trial.start()
         i?.getStringExtra("page")?.let { p -> Page.entries.find { it.name == p } }?.let { page = it }
     }
     override fun onResume() { super.onResume(); seeing = deck.canSee; if (locked && !getSystemService(KeyguardManager::class.java).isKeyguardLocked) locked = false; if (page == Page.CAMERA) deck.wake() }
@@ -87,6 +89,7 @@ class MainActivity : ComponentActivity() {
         CameraScreen(deck, page == Page.CAMERA, locked, { go(Page.REVIEW) }, { go(Page.SETTINGS) })
         AnimatedVisibility(page == Page.REVIEW, enter = fadeIn() + scaleIn(initialScale = .94f), exit = fadeOut() + scaleOut(targetScale = .94f)) { ReviewScreen(deck) { go(Page.CAMERA) } }
         AnimatedVisibility(page == Page.SETTINGS, enter = slideInHorizontally { it } + fadeIn(), exit = slideOutHorizontally { it } + fadeOut()) { SettingsScreen(deck) { go(Page.CAMERA) } }
+        if (page == Page.CAMERA) { val scope = androidx.compose.runtime.rememberCoroutineScope(); TrialCard(deck) { scope.launch { sendReport(this@MainActivity, deck) } } }
     }
 
     @Composable

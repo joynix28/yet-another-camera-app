@@ -26,6 +26,8 @@ class Setting<T>(first: T, private val save: (T) -> Unit) {
     private val f = MutableStateFlow(first)
     val flow: StateFlow<T> get() = f
     var value: T get() = f.value; set(v) { if (v != f.value) { f.value = v; save(v) } }
+    /** For a moment only: nothing is written. */
+    fun lend(v: T) { f.value = v }
 }
 
 class Settings(ctx: Context) {

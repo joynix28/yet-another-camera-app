@@ -28,6 +28,10 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
       - name: Try the photo lab
         run: tools/native/run.sh
+      - name: Try the effects on a strict graphics driver
+        run: |
+          sudo apt-get update -qq; sudo apt-get install -y -qq libegl-dev libgles-dev libegl-mesa0 libgl1-mesa-dri > /dev/null
+          tools/gl/run.sh
 
       # Android only accepts an update signed with the same key as the installed app.
       # With the SIGNING_* secrets the key is yours for good. Without them one is made once and kept in the Actions cache.
@@ -103,7 +107,7 @@ jobs:
     needs: apk
     if: github.event_name != 'pull_request'
     runs-on: ubuntu-latest
-    timeout-minutes: 40
+    timeout-minutes: 60
     permissions:
       contents: write # keeps the pictures on the "device-test" branch
     steps:
