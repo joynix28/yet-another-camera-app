@@ -453,7 +453,7 @@ class Engine(private val ctx: Context, private val settings: Settings, private v
 
     @Volatile private var sphereWait: ((Frame) -> Unit)? = null
     /** [take] runs on the lab's thread and must close the frame. */
-    fun sphereShot(take: (Frame) -> Unit, failed: () -> Unit) = handler.post {
+    internal fun sphereShot(take: (Frame) -> Unit, failed: () -> Unit) = handler.post {
         val s = session; val r = photos; if (s == null || r == null || sphereWait != null) { failed(); return@post }
         sphereWait = take
         try {

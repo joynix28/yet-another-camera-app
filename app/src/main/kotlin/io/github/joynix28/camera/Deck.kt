@@ -101,12 +101,12 @@ class Deck(val ctx: Context) {
     }
     fun sleep() { if (!awake) return; awake = false; cancelCount(); watch?.cancel(); live.stop(); globe.cancel(); motion.stop(); engine.stop(); if (_double.value) duo.stop() }
 
-    private suspend fun apply() = turns.withLock {
+    private suspend fun apply() { turns.withLock {
         if (!awake) return; val m = _mode.value
         if (m == Mode.DUO) { engine.stopped(); motion.spin(false); _double.value = true; return }
         if (_double.value) { duo.stopped(); duoSurface = null; _double.value = false }
         val c = cam ?: return; motion.spin(m.kind == Kind.SPHERE)
-        engine.start(Plan(m, c.id, settings.ratio.value, settings.format.value, settings.raw.value, film(c, m), settings.hevc.value, settings.filmHdr.value && m == Mode.VIDEO, settings.steady.value, settings.lapse.value, settings.smooth.value, settings.tags.value), inside())
+        engine.start(Plan(m, c.id, settings.ratio.value, settings.format.value, settings.raw.value, film(c, m), settings.hevc.value, settings.filmHdr.value && m == Mode.VIDEO, settings.steady.value, settings.lapse.value, settings.smooth.value, settings.tags.value), inside()) }
     }
     /** The zoom of the camera itself, from the one on the screen. */
     private fun inside(): Float { val s = _step.value; return if (s == null || s.camera == rig.main?.id) _zoom.value else _zoom.value / s.factor }
