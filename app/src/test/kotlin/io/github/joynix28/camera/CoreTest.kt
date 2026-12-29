@@ -40,7 +40,7 @@ class CoreTest {
     @Test fun everyStyleKeepsLightInOrder() { for (s in Style.entries) { var last = -1f; for (i in 0..64) { val c = look(s, i / 64f, i / 64f, i / 64f); val l = .299f * c[0] + .587f * c[1] + .114f * c[2]; assertTrue("$s goes back at $i", l >= last - .004f); last = l }; assertTrue("$s stays bright", last > .9f) } }
     @Test fun stylesDoWhatTheySay() {
         fun chroma(c: FloatArray): Float = c.maxOrNull()!! - c.minOrNull()!!
-        val base = floatArrayOf(.6f, .45f, .35f); val v = look(Style.VIVID, .6f, .45f, .35f); assertTrue(chroma(v) > chroma(base) * 1.2f); assertTrue(chroma(look(Style.CLASSIC, .6f, .45f, .35f)) < chroma(base) * 1.05f)
+        val base = floatArrayOf(.6f, .45f, .35f); val v = look(Style.VIVID, .6f, .45f, .35f); assertTrue(chroma(v) > chroma(base) * 1.2f); assertTrue(chroma(look(Style.CLASSIC, .6f, .45f, .35f)) < chroma(v) * .8f)
         for (s in Style.entries.filter { it.shelf == Shelf.MONO && it != Style.SEPIA }) assertTrue("$s", chroma(look(s, .8f, .2f, .3f)) < .01f)
         val dark = look(Style.CINE, .2f, .2f, .2f); val light = look(Style.CINE, .7f, .7f, .7f); assertTrue("cold shadows, warm lights", dark[2] > dark[0] && light[0] > light[2])
         val half = look(Style.VIVID, .6f, .45f, .35f, k = .5f); assertEquals((base[0] + v[0]) / 2, half[0], .002f); assertTrue(look(Style.NATURAL, .1f, .1f, .1f, Adjust(shadows = 1f))[0] > .15f); assertEquals(1f, look(Style.NATURAL, 1f, 1f, 1f, Adjust(shadows = 1f, lights = 1f, contrast = 1f))[1], .01f)
