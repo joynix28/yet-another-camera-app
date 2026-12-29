@@ -15,7 +15,7 @@ import java.nio.ByteBuffer
 /** Films all the time and forgets all but the last seconds: what a moving photo needs, since it begins before the button is pressed. */
 internal class Rewind(val w: Int, val h: Int) {
     private class Bit(val d: ByteArray, val at: Long, val key: Boolean)
-    private val thread = HandlerThread("rewind").apply { start() }; private val bits = ArrayDeque<Bit>(); private var format: MediaFormat? = null
+    private val thread = HandlerThread("rewind").apply { start() }; private val bits = ArrayDeque<Bit>(); private var format: MediaFormat? = null; private var keyAt = 0L
     private val codec: MediaCodec = MediaCodec.createEncoderByType(MediaFormat.MIMETYPE_VIDEO_AVC); val input: Surface
 
     init {
@@ -23,7 +23,9 @@ internal class Rewind(val w: Int, val h: Int) {
         codec.setCallback(object : MediaCodec.Callback() {
             override fun onInputBufferAvailable(c: MediaCodec, i: Int) = Unit
             override fun onOutputBufferAvailable(c: MediaCodec, i: Int, x: MediaCodec.BufferInfo) {
-                try { val b = c.getOutputBuffer(i); if (b != null && x.size > 0 && x.flags and MediaCodec.BUFFER_FLAG_CODEC_CONFIG == 0) { val d = ByteArray(x.size); b.position(x.offset); b.get(d); synchronized(bits) { bits.addLast(Bit(d, x.presentationTimeUs, x.flags and MediaCodec.BUFFER_FLAG_KEY_FRAME != 0)); while (bits.size > 2 && x.presentationTimeUs - bits.first().at > KEPT) bits.removeFirst() } }; c.releaseOutputBuffer(i, false) } catch (_: IllegalStateException) { }
+                try { val b = c.getOutputBuffer(i); if (b != null && x.size > 0 && x.flags and MediaCodec.BUFFER_FLAG_CODEC_CONFIG == 0) { val d = ByteArray(x.size); b.position(x.offset); b.get(d); synchronized(bits) { bits.addLast(Bit(d, x.presentationTimeUs, x.flags and MediaCodec.BUFFER_FLAG_KEY_FRAME != 0)); while (bits.size > 2 && x.presentationTimeUs - bits.first().at > KEPT) bits.removeFirst() } }; c.releaseOutputBuffer(i, false)
+                    // The encoder counts pictures, not time: when they come slowly, it must be asked for one that stands alone.
+                    if (x.flags and MediaCodec.BUFFER_FLAG_KEY_FRAME != 0) keyAt = x.presentationTimeUs else if (x.presentationTimeUs - keyAt > 600_000) { keyAt = x.presentationTimeUs; c.setParameters(android.os.Bundle().apply { putInt(MediaCodec.PARAMETER_KEY_REQUEST_SYNC_FRAME, 0) }) } } catch (_: IllegalStateException) { }
             }
             override fun onError(c: MediaCodec, e: MediaCodec.CodecException) { Log.w("Rewind", e) }
             override fun onOutputFormatChanged(c: MediaCodec, f: MediaFormat) { synchronized(bits) { format = f } }

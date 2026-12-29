@@ -14,6 +14,13 @@ def alive(n):
     crash = adb("logcat", "-d", "-b", "crash")
     if APP in crash: bad.append(f"{n}: crash"); (out / f"crash-{n}.txt").write_text(crash); adb("logcat", "-b", "crash", "-c")
 def media(kind): return [l for l in sh(f"content query --uri content://media/external/{kind}/media --projection _display_name:_size:width:height:is_pending").splitlines() if "Row" in l]
+def fresh(kind, n):
+    # The emulator is sometimes three times slower than the day before: what counts is that the photo comes.
+    for _ in range(12):
+        got = media(kind)[n:]
+        if got: return got
+        time.sleep(2)
+    return []
 def start(*extra): sh(f"am start -W -n {APP}/.ui.MainActivity " + " ".join(extra))
 def tap(text):
     for _ in range(4):
@@ -29,14 +36,14 @@ for mode, wait, kind in [("DUO", 8, "video"), ("AUTO", 4, "images"), ("NIGHT", 1
     start(f"--es mode {mode}"); time.sleep(4); shot(f"mode-{mode}"); n = len(media(kind))
     sh("input keyevent KEYCODE_CAMERA"); time.sleep(wait)
     if kind == "video": shot(f"mode-{mode}-filming"); sh("input keyevent KEYCODE_CAMERA"); time.sleep(4)
-    got = media(kind)[n:]; print(mode, got); alive(mode)
+    got = media(kind)[n:] if mode in ("HIRES", "SLOW") else fresh(kind, n); print(mode, got); alive(mode)
     if not got and mode not in ("HIRES", "SLOW"): bad.append(f"{mode}: nothing saved"); shot(f"mode-{mode}-nothing")
 # Styles, face, aperture and moving photos, by the painter.
 for name, extra, wait in [("classic", "--es mode AUTO --es style CLASSIC", 9), ("mono", "--es mode AUTO --es style MONO_HARD --es quality FAST", 6), ("face", "--es mode PORTRAIT --es style NATURAL --es quality FUSION --es fstop 1.4 --es face 1", 14), ("kaleido", "--es mode AUTO --es style TOKYO --es face 0 --es trick KALEIDO", 9), ("sketch", "--es mode AUTO --es style NATURAL --es trick SKETCH", 9), ("dreamy", "--es mode AUTO --es style DREAMY --es trick NONE", 9), ("moving", "--es mode AUTO --es style NATURAL --es face 0 --es quality FUSION --es moving on", 14)]:
-    start(extra); time.sleep(5); shot(f"fx-{name}"); n = len(media("images")); sh("input keyevent KEYCODE_CAMERA"); time.sleep(wait); got = media("images")[n:]; print(name, got); alive(name)
+    start(extra); time.sleep(5); shot(f"fx-{name}"); n = len(media("images")); sh("input keyevent KEYCODE_CAMERA"); time.sleep(wait); got = fresh("images", n); print(name, got); alive(name)
     if not got: bad.append(f"{name}: nothing saved")
 start("--es mode VIDEO --es moving off --es style CINE"); time.sleep(5); shot("fx-film"); n = len(media("video")); sh("input keyevent KEYCODE_CAMERA"); time.sleep(5); sh("input keyevent KEYCODE_CAMERA"); time.sleep(4); alive("styled film")
-if len(media("video")) == n: bad.append("styled film: nothing saved")
+if not fresh("video", n): bad.append("styled film: nothing saved")
 start("--es mode AUTO --es style NATURAL --es quality MAKER"); time.sleep(5); alive("back to plain")
 if tap("Effects"): time.sleep(3); shot("fx-panel"); tap("Cinema"); time.sleep(1); shot("fx-panel-cinema"); tap("Light"); time.sleep(1); shot("fx-panel-light"); tap("Face"); time.sleep(1); shot("fx-panel-face"); tap("Fun"); time.sleep(1); shot("fx-panel-fun"); sh("input keyevent KEYCODE_BACK"); time.sleep(1)
 start("--es mode CINEMA --es fstop 2"); time.sleep(5)
@@ -56,7 +63,7 @@ if tap("More"): time.sleep(2); shot("drawer"); sh("input keyevent KEYCODE_BACK")
 if tap("Help me"): time.sleep(2); shot("ai"); sh("input keyevent KEYCODE_BACK"); time.sleep(1)
 for q in ("RAW", "FAST"):
     start(f"--es quality {q} --es mode AUTO"); time.sleep(5); n = len(media("images")); sh("input keyevent KEYCODE_CAMERA"); time.sleep(14); shot(f"quality-{q}"); alive(q); print(q, media("images")[n:])
-    if len(media("images")) == n: bad.append(f"{q}: nothing saved")
+    if not fresh("images", n): bad.append(f"{q}: nothing saved")
 start("--es quality FUSION --es zoom 14 --es style FILM"); time.sleep(5); shot("zoom-style"); sh("input keyevent KEYCODE_CAMERA"); time.sleep(9); alive("zoom"); start("--es zoom 1 --es style NATURAL")
 start("--es page REVIEW"); time.sleep(4); shot("review"); alive("review"); start("--es page SETTINGS"); time.sleep(3); shot("settings-1")
 for i in range(2, 7): sh(f"input swipe {w // 2} {int(h * .8)} {w // 2} {int(h * .22)} 400"); time.sleep(1); shot(f"settings-{i}")
