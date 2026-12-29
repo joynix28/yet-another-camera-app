@@ -24,10 +24,14 @@ data class Tape(val w: Int, val h: Int, val fps: Int, val capture: Double? = nul
 }
 
 /** One recorder for one film. [input] outlives it: the camera keeps writing to the same surface from one film to the next. */
-class Film(private val ctx: Context, private val tape: Tape, private val input: Surface) {
+class Film(private val ctx: Context, first: Tape, private val input: Surface) {
+    private var tape = first
     private var r: MediaRecorder? = null
 
-    private fun make(turn: Int, out: MediaRecorder.() -> Unit): MediaRecorder {
+    /** Not every encoder takes every size: the older format is tried before giving up. */
+    private fun make(turn: Int, out: MediaRecorder.() -> Unit): MediaRecorder = try { attempt(turn, out) } catch (e: Exception) { if (!tape.hevc) throw e; tape = tape.copy(hevc = false, hdr = false); attempt(turn, out) }
+
+    private fun attempt(turn: Int, out: MediaRecorder.() -> Unit): MediaRecorder {
         @Suppress("DEPRECATION") val m = if (Build.VERSION.SDK_INT >= 31) MediaRecorder(ctx) else MediaRecorder()
         val sound = tape.mic != Mic.NONE && tape.capture == null && ctx.checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
         try {

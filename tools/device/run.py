@@ -30,7 +30,7 @@ for mode, wait, kind in [("AUTO", 4, "images"), ("NIGHT", 14, "images"), ("BACKL
     sh("input keyevent KEYCODE_CAMERA"); time.sleep(wait)
     if kind == "video": shot(f"mode-{mode}-filming"); sh("input keyevent KEYCODE_CAMERA"); time.sleep(4)
     got = media(kind)[n:]; print(mode, got); alive(mode)
-    if not got and mode not in ("DUO", "SLOW"): bad.append(f"{mode}: nothing saved"); shot(f"mode-{mode}-nothing")
+    if not got and mode not in ("MACRO", "SLOW"): bad.append(f"{mode}: nothing saved"); shot(f"mode-{mode}-nothing")
 start("--es mode SPHERE"); time.sleep(4); shot("mode-SPHERE"); sh("input keyevent KEYCODE_CAMERA"); time.sleep(5); shot("mode-SPHERE-running"); alive("SPHERE"); start("--es mode AUTO"); time.sleep(3)
 if tap("Switch camera"): time.sleep(4); shot("front"); sh("input keyevent KEYCODE_CAMERA"); time.sleep(4); alive("front"); tap("Switch camera"); time.sleep(2)
 sh(f"input tap {w // 2} {h // 3}"); time.sleep(1); shot("focus")

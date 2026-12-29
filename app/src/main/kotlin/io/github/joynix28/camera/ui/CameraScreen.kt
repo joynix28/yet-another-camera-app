@@ -85,6 +85,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.StrokeCap
@@ -147,6 +148,7 @@ fun CameraScreen(deck: Deck, here: Boolean, locked: Boolean, onReview: () -> Uni
                 Finder(deck, double, mode); if (!double) Marks(deck, mode, here); if (globe.running) Dots(deck); if (double) Inset(deck)
                 Blink(state.shots + duo.shots)
             }
+            if (tall) { Box(Modifier.fillMaxWidth().height(top + 96.dp).background(Brush.verticalGradient(listOf(Color(0x99000000), Color.Transparent)))); Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(300.dp).background(Brush.verticalGradient(listOf(Color.Transparent, Color(0xB3000000), Ink.black)))) }
             // ---- top
             Row(Modifier.padding(top = top).height(58.dp).fillMaxWidth().padding(horizontal = 14.dp), Arrangement.SpaceBetween, Alignment.CenterVertically) {
                 if (filming) FilmClock(state.filmedSince.takeIf { state.filming } ?: duo.since, state.filmedBefore, state.paused)
@@ -261,7 +263,7 @@ private fun Marks(deck: Deck, mode: Mode, here: Boolean) {
 
 @Composable
 private fun Level(deck: Deck) {
-    val roll by deck.motion.roll.collectAsStateWithLifecycle(); val turn = LocalTurn.current; val good = abs(roll) < .6f; val near = abs(roll) < 12f && !(roll == 0f); val a by animateFloatAsState(if (near || good) 1f else 0f, label = "level")
+    val roll by deck.motion.roll.collectAsStateWithLifecycle(); val turn = LocalTurn.current; val good = abs(roll) < .6f; val near = abs(roll) < 12f && !(roll == 0f); var proud by remember { mutableStateOf(false) }; LaunchedEffect(good) { proud = good; if (good) { delay(1200); proud = false } }; val a by animateFloatAsState(if (near && !good || proud) 1f else 0f, label = "level") // straight: says so, then leaves
     Canvas(Modifier.fillMaxSize().graphicsLayer { alpha = a }) { val l = size.width * .17f; val c = if (good) Ink.sun else Ink.white; drawContext.transform.rotate(roll - turn, center); drawLine(c, center - Offset(l, 0f), center + Offset(l, 0f), 2.dp.toPx(), StrokeCap.Round) }
 }
 

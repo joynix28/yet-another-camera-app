@@ -1,0 +1,14 @@
+# Yet Another Camera
+
+Android camera: Kotlin, Compose, Camera2, a photo lab in C++. No CameraX, no Hilt, no Room.
+
+- `core/` pure logic, tested, no Android (except `Settings`). `cam/` Camera2 and OpenGL. `lab/` + `cpp/` pictures. `save/` MediaStore. `ai/` Gemini. `ui/` Compose. `Deck` holds everything and is what the buttons call.
+- Every call to Camera2 is made on the "camera" thread, every heavy work on "lab", every look at the viewfinder on "eye".
+- A session is asked with its spare streams last: `Engine.ask` drops them one by one until the driver accepts.
+- A frame (`Frame`) lives outside Java's memory: whoever takes it closes it.
+- Models of Gemini are never written in stone: `ai/Models` picks from the list Google gives.
+- Xiaomi's private switches: only from `cam/XiaomiTags`, off by default, only when the driver announces them. Nothing may require Shizuku or root.
+- Never copy code, assets, names or layouts from Xiaomi. `docs/XIAOMI.md` describes interfaces only.
+- Every text goes in `values/` and `values-fr/`. Icons come from `tools/icons/phosphor.py`.
+- `tools/native/run.sh` tries the lab, `tools/device/run.py` drives the APK on an emulator; its pictures are on the `device-test` branch. Look at them.
+- `[publier]` in a commit message publishes a `versionName` that is new. Without it only `latest-build` moves.

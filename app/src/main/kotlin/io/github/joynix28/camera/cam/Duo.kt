@@ -43,7 +43,7 @@ import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import java.util.concurrent.Executor
 
-data class DuoState(val running: Boolean = false, val ready: Boolean = false, val refused: Boolean = false, val filming: Boolean = false, val since: Long = 0, val swapped: Boolean = false, val pair: Pair<String, String>? = null, val shots: Int = 0, val insetX: Float = .96f, val insetY: Float = .04f)
+data class DuoState(val running: Boolean = false, val ready: Boolean = false, val refused: Boolean = false, val filming: Boolean = false, val since: Long = 0, val swapped: Boolean = false, val pair: Pair<String, String>? = null, val shots: Int = 0, val insetX: Float = .96f, val insetY: Float = .14f)
 
 /** Two cameras at once, drawn in one picture by the graphics chip, and filmed as one film, two, or all three. */
 class Duo(private val ctx: Context, private val settings: Settings, private val store: Store, private val rig: Rig, private val motion: Motion) {
@@ -133,15 +133,20 @@ class Duo(private val ctx: Context, private val settings: Settings, private val 
     }
 
     // ---- films
+    /** Upright, the largest the encoder takes. */
+    private val filmSize: Size by lazy {
+        val all = runCatching { android.media.MediaCodecList(android.media.MediaCodecList.REGULAR_CODECS).codecInfos.filter { it.isEncoder }.flatMap { c -> listOf("video/hevc", "video/avc").mapNotNull { runCatching { c.getCapabilitiesForType(it).videoCapabilities }.getOrNull() } } }.getOrDefault(emptyList())
+        listOf(Size(1080, 1920), Size(1088, 1920), Size(720, 1280), Size(480, 854)).firstOrNull { z -> all.any { runCatching { it.areSizeAndRateSupported(z.width, z.height, 30.0) }.getOrDefault(false) } } ?: Size(720, 1280)
+    }
     fun filmStart() = h.post {
         if (_s.value.filming || !_s.value.ready) return@post
         val turn = motion.turn.value
         try {
-            val which = when (settings.duoFiles.value) { DuoFiles.ONE -> listOf(-1); DuoFiles.TWO -> listOf(0, 1); DuoFiles.ALL -> listOf(-1, 0, 1) }
+            val size = filmSize; val which = when (settings.duoFiles.value) { DuoFiles.ONE -> listOf(-1); DuoFiles.TWO -> listOf(0, 1); DuoFiles.ALL -> listOf(-1, 0, 1) }
             which.forEachIndexed { i, who ->
-                val t = Tape(1080, 1920, 30, null, settings.hevc.value, mic = if (i == 0) settings.mic.value else io.github.joynix28.camera.core.Mic.NONE); val input = MediaCodec.createPersistentInputSurface(); val film = Film(ctx, t, input); val reel = store.reel(when (who) { 0 -> "_DUO_1"; 1 -> "_DUO_2"; else -> "_DUO" })
+                val t = Tape(size.width, size.height, 30, null, settings.hevc.value, mic = if (i == 0) settings.mic.value else io.github.joynix28.camera.core.Mic.NONE); val input = MediaCodec.createPersistentInputSurface(); val film = Film(ctx, t, input); val reel = store.reel(when (who) { 0 -> "_DUO_1"; 1 -> "_DUO_2"; else -> "_DUO" })
                 try { film.begin(reel.fd.fileDescriptor, turn) { filmStop() }; film.start() } catch (e: Exception) { film.stop(); store.drop(reel); input.release(); throw e }
-                tapes += Tape1(Sheet(window(input), 1080, 1920, who, true), film, reel, input)
+                tapes += Tape1(Sheet(window(input), size.width, size.height, who, true), film, reel, input)
             }
             if (settings.sound.value) sounds.play(MediaActionSound.START_VIDEO_RECORDING); _s.update { it.copy(filming = true, since = SystemClock.elapsedRealtime()) }
         } catch (e: Exception) { android.util.Log.w("Duo", "film", e); endFilm(); trouble.value = Trouble.FILM }
