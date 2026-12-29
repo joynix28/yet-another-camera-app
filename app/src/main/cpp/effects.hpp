@@ -52,6 +52,28 @@ inline void beauty(Nv21& s, const float* mask, int mw, int mh, float smooth, flo
     } });
 }
 
+// The last of the grain. In each small neighbourhood, what moves no more than the grain of the flat parts of the same light is grain, and goes;
+// what moves more is cloth, skin or hair, and stays. k: 0 nothing, 1 usual. black: how much the darkest tones are deepened, 0..1.
+inline void quiet(Nv21& s, float k, float black) {
+    auto calm = [&](std::vector<float>& a, const std::vector<float>& light, int w, int h, int r, float force) { // light: 0..255, says which grain to expect
+        const size_t n = (size_t)w * h; std::vector<float> m(n), d(n), e(n), E(n); box(a, m, w, h, r); parallel(h, [&](int p, int q) { for (size_t i = (size_t)p * w; i < (size_t)q * w; i++) { d[i] = a[i] - m[i]; e[i] = d[i] * d[i]; } }); box(e, E, w, h, r * 3 + 1);
+        // The calmest tenth of the places of each light shows the grain alone.
+        const int B = 12; std::vector<float> of[B]; for (int y = 2; y < h; y += 5) for (int x = 2; x < w; x += 5) { size_t i = (size_t)y * w + x; of[std::min(B - 1, (int)(light[i] * B / 256))].push_back(E[i]); } float g[B + 1]; float all = -1;
+        for (int b = 0; b < B; b++) { if (of[b].size() < 300) { g[b] = -1; continue; } auto t = of[b].begin() + of[b].size() / 10; std::nth_element(of[b].begin(), t, of[b].end()); g[b] = *t; if (all < 0 || g[b] < all) all = g[b]; }
+        if (all < 0) return; for (int b = 0; b < B; b++) if (g[b] < 0) g[b] = all; g[B] = g[B - 1]; for (int b = 1; b < B; b++) g[b] = std::min(g[b], 2.2f * g[b - 1] + .3f); for (int b = B - 2; b >= 0; b--) g[b] = std::min(g[b], 2.2f * g[b + 1] + .3f); // one light cannot be much worse than the next
+        parallel(h, [&](int p, int q) { for (size_t i = (size_t)p * w; i < (size_t)q * w; i++) { float l = std::clamp(light[i] * B / 256 - .5f, 0.f, B - 1.f); int b = (int)l; float N = (g[b] + (g[b + 1] - g[b]) * (l - b)) * force, keep = std::clamp((E[i] - N) / (E[i] + 1e-4f), 0.f, 1.f), own = e[i] / (N * 11 + 1e-4f); keep = std::max(keep, std::min(1.f, own * own)); a[i] = m[i] + d[i] * keep; } });
+    };
+    const int w = s.w, h = s.h; const size_t n = (size_t)w * h;
+    if (k > 0) {
+        std::vector<float> Y(n), L(n); for (size_t i = 0; i < n; i++) Y[i] = s.d[i]; box(Y, L, w, h, 4); calm(Y, L, w, h, 1, 1.8f * k); calm(Y, L, w, h, 3, 1.5f * k);
+        const int cw = w / 2, ch = h / 2; std::vector<float> l((size_t)cw * ch); parallel(ch, [&](int p, int q) { for (int y = p; y < q; y++) for (int x = 0; x < cw; x++) l[(size_t)y * cw + x] = L[(size_t)2 * y * w + 2 * x]; });
+        for (int c = 0; c < 2; c++) { std::vector<float> C((size_t)cw * ch); for (size_t i = 0; i < C.size(); i++) C[i] = s.d[n + 2 * i + c]; calm(C, l, cw, ch, 2, 2.4f * k); calm(C, l, cw, ch, 5, 2.f * k); for (size_t i = 0; i < C.size(); i++) s.d[n + 2 * i + c] = u8(C[i]); }
+        // Between two whole numbers, a pattern instead of a step: a wall that became smooth must not show stairs.
+        parallel(h, [&](int p, int q) { static const float D[4] = {-.375f, .125f, .375f, -.125f}; for (int y = p; y < q; y++) for (int x = 0; x < w; x++) s.y(y)[x] = u8(Y[(size_t)y * w + x] + D[(y & 1) * 2 + (x & 1)]); });
+    }
+    if (black > 0) { uint8_t t[256]; for (int i = 0; i < 256; i++) t[i] = i < 72 ? u8(i * (1 - black * (1 - i / 72.f))) : (uint8_t)i; for (size_t i = 0; i < n; i++) s.d[i] = t[s.d[i]]; }
+}
+
 // How much brighter than paper each part may shine on a screen that can: the map that goes with the photo. One byte a point, four times smaller.
 inline std::vector<uint8_t> shine(const Nv21& s) {
     const int w = s.w / 4, h = s.h / 4; const size_t n = (size_t)w * h; std::vector<float> g(n), m(n);

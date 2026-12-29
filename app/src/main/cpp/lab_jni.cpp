@@ -38,6 +38,7 @@ FN(jlong, frameCrop)(JNIEnv*, jclass, jlong f, jfloat zoom, jfloat ratio, jint s
 FN(void, frameFollow)(JNIEnv*, jclass, jlong f, jlong seen, jfloat tone, jfloat colour) { follow(*at<Nv21>(f), *at<Nv21>(seen), tone, colour); }
 FN(void, framePaint)(JNIEnv* e, jclass, jlong f, jbyteArray t, jint n) { if (e->GetArrayLength(t) < n * n * n * 3) return; jbyte* p = e->GetByteArrayElements(t, nullptr); paint(*at<Nv21>(f), reinterpret_cast<uint8_t*>(p), n); e->ReleaseByteArrayElements(t, p, JNI_ABORT); }
 FN(void, frameFinishing)(JNIEnv*, jclass, jlong f, jfloat vignette, jfloat grain) { finishing(*at<Nv21>(f), vignette, grain); }
+FN(void, frameQuiet)(JNIEnv*, jclass, jlong f, jfloat k, jfloat black) { quiet(*at<Nv21>(f), k, black); }
 FN(void, frameBloom)(JNIEnv*, jclass, jlong f, jfloat k) { bloom(*at<Nv21>(f), k); }
 FN(void, frameTrick)(JNIEnv*, jclass, jlong f, jint kind, jint turn) { trick(*at<Nv21>(f), kind, turn); }
 FN(void, frameBeauty)(JNIEnv* e, jclass, jlong f, jfloatArray mask, jint mw, jint mh, jfloat smooth, jfloat glow, jfloat even) { jfloat* m = e->GetFloatArrayElements(mask, nullptr); beauty(*at<Nv21>(f), m, mw, mh, smooth, glow, even); e->ReleaseFloatArrayElements(mask, m, JNI_ABORT); }

@@ -84,6 +84,12 @@ int main(int argc, char** argv) {
         std::fill(g.d.begin(), g.d.begin() + w * h, 60); for (int y = 0; y < 800; y++) std::fill(g.y(y), g.y(y) + w, 250); auto q = shine(g); check(q[(size_t)60 * (w / 4) + 100] > 220 && q[(size_t)400 * (w / 4) + 100] < 8, "hdr map: the sky shines, the ground does not", q[(size_t)60 * (w / 4) + 100], q[(size_t)400 * (w / 4) + 100]);
         for (int k = 1; k < 5; k++) { Nv21 z = s; portrait(z, m.data(), 256, 256, .8f, k); double a = 0, b = 0; for (int x = 20; x < 180; x++) { a += std::abs(z.y(100)[x] - z.y(100)[x - 1]); b += std::abs(s.y(100)[x] - s.y(100)[x - 1]); } check(a < b * .35, "portrait: other shapes of light", a, b); }
     }
+    { // What is left of the grain goes from a wall, a cloth keeps its threads.
+        const int w = 1200, h = 900; std::mt19937 rng(8); std::normal_distribution<float> N(0, 3); Nv21 s(w, h), t(w, h); auto thread = [](int x, int y) { return ((x / 3 + y / 3) & 1) ? 14.f : -14.f; };
+        for (int y = 0; y < h; y++) for (int x = 0; x < w; x++) { float v = x < w / 2 ? 60 + 100.f * y / h : 110 + thread(x, y); t.y(y)[x] = u8(v); s.y(y)[x] = u8(v + N(rng)); } for (int i = 0; i < w * h / 2; i++) { t.vu(0)[i] = 128; s.vu(0)[i] = u8(128 + N(rng)); }
+        auto dev = [&](const Nv21& a, int x0) { double e = 0; for (int y = 60; y < h - 60; y++) for (int x = x0; x < x0 + 400; x++) e += std::pow((double)a.y(y)[x] - t.y(y)[x], 2); return std::sqrt(e / (400.0 * (h - 120))); }; auto amp = [&](const Nv21& a) { double e = 0; for (int y = 60; y < h - 60; y++) for (int x = 700; x < 1100; x++) e += (a.y(y)[x] - 110) * thread(x, y) / 196; return e / (400.0 * (h - 120)); };
+        Nv21 o = s; double q = now(); quiet(o, 1, 0); printf("     quiet on 1 MP: %.2f s\n", now() - q); check(dev(o, 100) < dev(s, 100) * .5, "quiet: the wall", dev(o, 100), dev(s, 100)); check(amp(o) > .93, "quiet: the threads stay", amp(o), 1);
+    }
     { // Fun: a mirror really is one, whichever way the picture is stored, and nothing is ever read outside.
         const int w = 800, h = 600; Nv21 s(w, h); for (int y = 0; y < h; y++) for (int x = 0; x < w; x++) s.y(y)[x] = u8(scene(x, y)); for (int y = 0; y < h / 2; y++) for (int x = 0; x < w; x++) s.vu(y)[x] = u8(90 + x / 10);
         for (int turn : {0, 90, 180, 270}) { Nv21 o = s; trick(o, 1, turn); double e = 0; for (int i = 5; i < 290; i += 7) for (int j = 5; j < 290; j += 7) e += turn % 180 == 0 ? std::abs(o.y(i)[j] - o.y(i)[w - 1 - j]) : std::abs(o.y(j)[i] - o.y(h - 1 - j)[i]); check(e / 1681 < 1.5, "trick: a mirror, turned", e / 1681, turn); }

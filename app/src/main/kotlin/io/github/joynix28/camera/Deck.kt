@@ -138,7 +138,9 @@ class Deck(val ctx: Context) {
 
     private val ownFile = java.io.File(ctx.filesDir, "own.lut")
     /** The table of colours the user brought. */
-    var own: ByteArray? = null; get() { if (field == null && ownFile.exists()) field = runCatching { ownFile.readBytes() }.getOrNull()?.takeIf { it.size == Looks.N * Looks.N * Looks.N * 3 }; return field }; private set
+    var own: ByteArray? = null
+        get() { if (field == null && ownFile.exists()) field = runCatching { ownFile.readBytes() }.getOrNull()?.takeIf { it.size == Looks.N * Looks.N * Looks.N * 3 }; return field }
+        private set
     /** @return false when the file is not a table of colours */
     suspend fun bring(u: android.net.Uri, m: Mode): Boolean { val t = kotlinx.coroutines.withContext(Dispatchers.IO) { runCatching { ctx.contentResolver.openInputStream(u)!!.bufferedReader().useLines { io.github.joynix28.camera.core.Cube.read(it) } }.getOrNull()?.also { runCatching { ownFile.writeBytes(it) } } } ?: return false; own = t; tableOf = null; val s = style(m); if (s.value == Style.OWN) s.value = Style.NATURAL; s.value = Style.OWN; return true }
     private var painted = false; private var tableOf: Triple<Style, Float, Adjust>? = null; private var table: ByteArray? = null

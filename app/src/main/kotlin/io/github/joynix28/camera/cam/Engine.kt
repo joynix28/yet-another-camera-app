@@ -592,6 +592,7 @@ class Engine(private val ctx: Context, private val settings: Settings, private v
                 j.seen?.let { like -> // the viewfinder shows what is left once the zoom is cut
                     val zoomed = k / j.cut; if (zoomed > 1.02f) { first = first.use { it.crop(zoomed, 0f, maxOf(it.w, it.h)) }; k /= zoomed }
                     first.follow(like, if (j.recipe.night) .45f else .75f, .9f) }
+                if (j.mode != Mode.SCAN && j.mode != Mode.TRAILS) first.quiet(when (settings.clean.value) { io.github.joynix28.camera.core.Level.LOW -> .4f; io.github.joynix28.camera.core.Level.MID -> 1f; io.github.joynix28.camera.core.Level.HIGH -> 1.7f }, if (j.recipe.night) .1f else .25f)
                 if (j.mode != Mode.SCAN && j.mode != Mode.TRAILS) people(first, j.facts.turn, j.mode == Mode.PORTRAIT)
                 if (j.mode == Mode.SCAN) first.scan()
                 last(first, k, j.facts.turn).use { store.frame(it, j.name, settings.quality.value, j.facts, hdr && j.mode != Mode.SCAN) }

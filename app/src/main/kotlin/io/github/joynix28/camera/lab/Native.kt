@@ -27,6 +27,7 @@ internal object Native {
     @JvmStatic external fun frameFollow(f: Long, seen: Long, tone: Float, colour: Float)
     @JvmStatic external fun framePaint(f: Long, table: ByteArray, n: Int)
     @JvmStatic external fun frameFinishing(f: Long, vignette: Float, grain: Float)
+    @JvmStatic external fun frameQuiet(f: Long, k: Float, black: Float)
     @JvmStatic external fun frameBloom(f: Long, k: Float)
     @JvmStatic external fun frameTrick(f: Long, kind: Int, turn: Int)
     @JvmStatic external fun frameBeauty(f: Long, mask: FloatArray, mw: Int, mh: Int, smooth: Float, glow: Float, even: Float)
@@ -67,6 +68,8 @@ internal class Frame private constructor(internal var p: Long) : AutoCloseable {
     /** @param table see [io.github.joynix28.camera.core.Looks] */
     fun paint(table: ByteArray) = Native.framePaint(p, table, io.github.joynix28.camera.core.Looks.N)
     fun finishing(vignette: Float, grain: Float) = Native.frameFinishing(p, vignette, grain)
+    /** The last of the grain, only where there is nothing to see; and blacks that are black. */
+    fun quiet(k: Float, black: Float) = Native.frameQuiet(p, k, black)
     /** Lights that spread, 0..1. */
     fun bloom(k: Float) = Native.frameBloom(p, k)
     fun trick(kind: Int, turn: Int) = Native.frameTrick(p, kind, turn)
