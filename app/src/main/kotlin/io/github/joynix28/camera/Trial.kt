@@ -43,7 +43,7 @@ class Trial(private val deck: Deck) {
     private val _s = MutableStateFlow(Trying()); val state: StateFlow<Trying> = _s
     private var job: Job? = null; private val file = File(deck.ctx.filesDir, "trial.txt")
 
-    private class Step(val name: String, val mode: Mode, val q: Quality? = null, val z: Float = 1f, val eye: Cam? = null, val front: Boolean = false, val shot: Boolean = true, val grey: Boolean = false, val set: Settings.() -> Unit = {})
+    private class Step(val name: String, val mode: Mode, val q: Quality? = null, val z: Float = 1f, val eye: Cam? = null, val front: Boolean = false, val shot: Boolean = true, val grey: Boolean = false, /** Then painted again, as from the gallery. */ val again: Boolean = false, val set: Settings.() -> Unit = {})
     /** What a picture looks like, in three numbers out of 255. */
     private class Seen(val light: Float, val colour: Float, val spread: Float)
 
@@ -56,7 +56,7 @@ class Trial(private val deck: Deck) {
     private fun w(id: Int) = deck.ctx.getString(id)
     private fun steps(): List<Step> = buildList {
         val s = deck.settings; val main = deck.rig.main ?: return@buildList; val photo = w(Mode.AUTO.title); val video = w(Mode.VIDEO.title); fun plain(m: Mode) = w(m.title)
-        for (q in listOf(Quality.FAST, Quality.FUSION, Quality.RAW)) if (q != Quality.RAW || deck.hasRaw) add(Step("$photo · ${name(q)}", Mode.AUTO, q))
+        for (q in listOf(Quality.FAST, Quality.FUSION, Quality.RAW)) if (q != Quality.RAW || deck.hasRaw) add(Step("$photo · ${name(q)}", Mode.AUTO, q, again = q == Quality.FUSION))
         if (deck.maker) for (m in listOf(Mode.AUTO, Mode.PORTRAIT, Mode.NIGHT)) add(Step("${plain(m)} · ${android.os.Build.MANUFACTURER.replaceFirstChar(Char::uppercase)}", m, Quality.MAKER))
         val best = if (deck.hasRaw) Quality.RAW else Quality.FUSION
         add(Step("$photo · ${w(Style.MONO_HARD.title)}", Mode.AUTO, best, grey = true) { style.lend(Style.MONO_HARD) }); add(Step("$photo · ${w(Style.DREAMY.title)}", Mode.AUTO, Quality.FAST) { style.lend(Style.DREAMY) })
@@ -68,7 +68,7 @@ class Trial(private val deck: Deck) {
         val r = deck.range(); for (z in listOf(.6f, 2f, 5f, 20f)) if (z >= r.start * .95f && z <= Deck.FAR) add(Step("$photo · zoom $z", Mode.AUTO, best, z = z)); add(Step("$photo · zoom 5 · ${name(Quality.FUSION)}", Mode.AUTO, Quality.FUSION, z = 5f))
         if (deck.rig.front != null) { add(Step("${w(R.string.lens_front)}", Mode.AUTO, best, front = true)); add(Step("${w(R.string.lens_front)} · ${w(Style.MONO_HARD.title)}", Mode.AUTO, Quality.FUSION, front = true, grey = true) { style.lend(Style.MONO_HARD) }) }
         for (m in listOf(Mode.PORTRAIT, Mode.NIGHT, Mode.MACRO, Mode.PRO, Mode.HIRES, Mode.TRAILS, Mode.SCAN)) if (deck.can(m)) add(Step(plain(m), m, best) { if (m == Mode.PORTRAIT) fstop.lend(1.4f) })
-        add(Step(video, Mode.VIDEO)); add(Step("$video · ${w(Style.MONO_HARD.title)}", Mode.VIDEO, grey = true) { style.lend(Style.MONO_HARD) }); if (main.films.any { it.fps == 60 }) add(Step("$video · 60", Mode.VIDEO) { filmFps.lend(60) })
+        add(Step(video, Mode.VIDEO, again = true)); add(Step("$video · ${w(Style.MONO_HARD.title)}", Mode.VIDEO, grey = true) { style.lend(Style.MONO_HARD) }); if (main.films.any { it.fps == 60 }) add(Step("$video · 60", Mode.VIDEO) { filmFps.lend(60) })
         if (main.hlg) add(Step("$video · HDR", Mode.VIDEO) { filmHdr.lend(true) })
         for (m in listOf(Mode.CINEMA, Mode.LAPSE, Mode.SLOW, Mode.DUO)) if (deck.can(m)) add(Step(plain(m), m, grey = m == Mode.LAPSE || m == Mode.DUO) { if (m == Mode.CINEMA) cineStop.lend(1.4f); if (m == Mode.LAPSE || m == Mode.DUO) style.lend(Style.MONO_HARD) })
         for (m in listOf(Mode.PANORAMA, Mode.SPHERE)) if (deck.can(m)) add(Step(plain(m), m, shot = false))
@@ -110,9 +110,12 @@ class Trial(private val deck: Deck) {
         if (v == null) no("the screen cannot be read") else { out.append(", light ${v.light.toInt()}"); if (known > DARK && v.light < known * .1f && !st.front) no("black screen"); if (st.grey && v.colour > 6) no("the effect does not show, colour ${v.colour.toInt()}") }
         if (st.shot) {
             val films = st.mode.films || st.mode == Mode.DUO; val last = if (st.mode == Mode.DUO) deck.duo.last else deck.engine.last; val before = last.value; val t0 = SystemClock.uptimeMillis(); val filming = { deck.engine.state.value.filming || deck.duo.state.value.filming }
-            deck.press(); if (films) { if (!until(4000) { filming() }) no("the film does not begin"); delay(if (st.mode == Mode.LAPSE) 4500 else 2600); if (filming()) deck.press() }
+            deck.press(); if (films) { if (!until(4000) { filming() }) no("the film does not begin"); delay(if (st.mode == Mode.LAPSE) 5000 else 3200); if (filming()) deck.press() }
             if (!until(if (films) 9000 else 40_000) { last.value != before && last.value != null }) no(if (films) "no film" else "no photo") else { val u = last.value!!; delay(120); val (size, p) = withContext(Dispatchers.IO) { if (films) film(u) else photo(u) }; out.append(" · $size in ${SystemClock.uptimeMillis() - t0} ms")
                 if (p == null) no("cannot be read") else { out.append(", light ${p.light.toInt()}"); if (known > DARK && p.light < known * .1f && !st.front) no("black"); if (p.spread < .6f && known > DARK) no("nothing in it"); if (st.grey && p.colour > 8) no("without the effect, colour ${p.colour.toInt()}") }
+                if (st.again) { val t1 = SystemClock.uptimeMillis(); val d = io.github.joynix28.camera.core.Dress.fresh(); d.style.value = Style.MONO_HARD; val b = deck.paint(d, true)
+                    val n = withContext(Dispatchers.IO) { runCatching { if (films) deck.redo.film(u, b, {}) { false } else deck.redo.photo(u, b, 92, true) }.onFailure { Journal.note("! again", it) }.getOrNull() }
+                    if (n == null) no("not painted again") else { val (z, q) = withContext(Dispatchers.IO) { if (films) film(n) else photo(n) }; out.append(" · again $z in ${SystemClock.uptimeMillis() - t1} ms, light ${q?.light?.toInt()}"); if (q == null || q.colour > 8 || known > DARK && q.light < known * .1f) no("badly painted again, colour ${q?.colour?.toInt()}"); withContext(Dispatchers.IO) { deck.store.delete(n) } } }
                 withContext(Dispatchers.IO) { deck.store.delete(u) } }
             until(3000) { deck.engine.state.value.work == null }
         }

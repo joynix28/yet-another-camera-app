@@ -102,7 +102,14 @@ for q in ("RAW", "FAST"):
     start(f"--es quality {q} --es mode AUTO"); time.sleep(5); n = len(media("images")); sh("input keyevent KEYCODE_CAMERA"); time.sleep(14); shot(f"quality-{q}"); alive(q); print(q, media("images")[n:])
     if not fresh("images", n): bad.append(f"{q}: nothing saved")
 start("--es quality FUSION --es zoom 14 --es style FILM"); time.sleep(5); shot("zoom-style"); sh("input keyevent KEYCODE_CAMERA"); time.sleep(9); alive("zoom"); start("--es zoom 1 --es style NATURAL")
-start("--es page REVIEW"); time.sleep(4); shot("review"); alive("review"); start("--es page SETTINGS"); time.sleep(3); shot("settings-1")
+start("--es page REVIEW"); time.sleep(4); shot("review"); alive("review")
+# Effects on a photo already taken, then on a film.
+if tap("Effects"):
+    time.sleep(4); tap("Vibrant"); time.sleep(2); shot("retouch"); n = len(media("images")); tap("Save"); fresh("images", n) or bad.append("retouch: nothing saved"); alive("retouch")
+start("--es mode VIDEO --es page CAMERA"); time.sleep(5); sh("input keyevent KEYCODE_CAMERA"); time.sleep(6); sh("input keyevent KEYCODE_CAMERA"); time.sleep(4); start("--es page REVIEW"); time.sleep(4)
+if tap("Effects"):
+    time.sleep(5); tap("Film"); time.sleep(1); shot("retouch-film"); tap("Style"); time.sleep(1); tap("Vivid"); time.sleep(1); n = len(media("video")); tap("Save"); time.sleep(2); shot("retouch-going"); fresh("video", n) or bad.append("film painted again: nothing saved"); alive("film painted again") 
+start("--es page SETTINGS"); time.sleep(3); shot("settings-1")
 for i in range(2, 10): sh(f"input swipe {w // 2} {int(h * .8)} {w // 2} {int(h * .22)} 400"); time.sleep(1); shot(f"settings-{i}")
 if tap("Camera check-up"): time.sleep(3); shot("checkup")
 alive("settings"); sh(f"cmd locale set-app-locales {APP} --locales fr"); start("--es mode NIGHT --es page CAMERA"); time.sleep(5); shot("francais"); alive("fr")
