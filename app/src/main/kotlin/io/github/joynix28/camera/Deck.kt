@@ -121,7 +121,7 @@ class Deck(val ctx: Context) {
 
     private suspend fun apply() { turns.withLock {
         if (!awake) return; val m = _mode.value
-        if (m == Mode.DUO) { engine.stopped(); motion.spin(false); if (_double.value) duoSurface?.let(::duoStart); _double.value = true; return }
+        if (m == Mode.DUO) { android.util.Log.i("Duo", "asked, double ${_double.value}"); engine.stopped(); motion.spin(false); if (_double.value) duoSurface?.let(::duoStart); _double.value = true; return }
         if (_double.value) { duo.stopped(); duoSurface = null; _double.value = false }
         val c = cam ?: return; motion.spin(m.kind == Kind.SPHERE)
         val new = c.id != engine.state.value.camera?.id || !engine.state.value.ready; if (new) cover(); val (z, k) = inside()
@@ -197,7 +197,7 @@ class Deck(val ctx: Context) {
         }
     }
 
-    fun duoSurface(s: Surface?, w: Int, h: Int) { if (s == null) { duoSurface = null; duo.stop() } else if (duoSurface?.let { it.first === s && it.second == w && it.third == h } != true) { val t = Triple(s, w, h); duoSurface = t; duoStart(t) } }
+    fun duoSurface(s: Surface?, w: Int, h: Int) { android.util.Log.i("Duo", "surface ${s != null} $w x $h, was ${duoSurface != null}"); if (s == null) { duoSurface = null; duo.stop() } else if (duoSurface?.let { it.first === s && it.second == w && it.third == h } != true) { val t = Triple(s, w, h); duoSurface = t; duoStart(t) } }
     private fun duoStart(t: Triple<Surface, Int, Int>) { val all = duo.pairs; val p = all.find { "${it.first}+${it.second}" == settings.duoPair.value } ?: all.firstOrNull() ?: return; duo.start(p, t.first, t.second, t.third) }
 
     // ---------------------------------------------------------------- advice

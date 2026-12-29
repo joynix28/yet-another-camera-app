@@ -73,7 +73,7 @@ data class Plan(val mode: Mode, val camera: String, val ratio: Ratio, val format
 /** The wheels of the Pro mode. Null: the camera decides. */
 data class Hand(val iso: Int? = null, val time: Long? = null, val focus: Float? = null, val white: Int? = null)
 
-data class Reading(val iso: Int = 0, val time: Long = 0, val focus: Float = 0f, val af: Int = 0, val flashNeeded: Boolean = false, val faces: Int = 0, val faceSize: Float = 0f, val faceEdge: Boolean = false)
+data class Reading(val iso: Int = 0, val time: Long = 0, val focus: Float = 0f, val af: Int = 0, val flashNeeded: Boolean = false, val faces: Int = 0, val faceSize: Float = 0f, val faceEdge: Boolean = false, /** Left, top, right, bottom, 0..1 of the viewfinder. */ val boxes: List<FloatArray> = emptyList())
 
 /** The small picture used to look at the scene. [d]: mean, black, white, sharpness, then 64 columns. */
 class Look(val d: FloatArray, val overlay: Bitmap?)
@@ -321,6 +321,13 @@ class Engine(private val ctx: Context, private val settings: Settings, private v
         return MeteringRectangle((cx - side / 2).toInt().coerceIn(0, a.width() - side - 1), (cy - side / 2).toInt().coerceIn(0, a.height() - side - 1), side, side, MeteringRectangle.METERING_WEIGHT_MAX - 1)
     }
 
+    /** The way back: from the sensor to the viewfinder. */
+    private fun box(r: Rect): FloatArray {
+        val c = cam ?: return FloatArray(4); val a = c.array; val view = _state.value.view; var w = a.width().toFloat(); var h = a.height().toFloat(); if (w * view.height > h * view.width) w = h * view.width / view.height else h = w * view.height / view.width
+        fun at(x: Int, y: Int): Pair<Float, Float> { val X = (x - a.width() / 2f) / w + .5f; val Y = (y - a.height() / 2f) / h + .5f; val (u, v) = when (c.turn) { 90 -> 1 - Y to X; 270 -> Y to 1 - X; 180 -> 1 - X to 1 - Y; else -> X to Y }; return (if (c.front) 1 - u else u) to v }
+        val (x0, y0) = at(r.left, r.top); val (x1, y1) = at(r.right, r.bottom); return floatArrayOf(minOf(x0, x1), minOf(y0, y1), maxOf(x0, x1), maxOf(y0, y1))
+    }
+
     private fun targets(b: CaptureRequest.Builder, still: Boolean = false) { screen?.let(b::addTarget); looks?.let { b.addTarget(it.surface) }; if (_state.value.filming) persistent?.let(b::addTarget); if (still) photos?.let { b.addTarget(it.surface) } }
 
     private fun refresh(cancel: Boolean = false) {
@@ -344,7 +351,7 @@ class Engine(private val ctx: Context, private val settings: Settings, private v
             val m = a.width() * .015f
             if (Build.VERSION.SDK_INT >= 29) r[CaptureResult.LOGICAL_MULTI_CAMERA_ACTIVE_PHYSICAL_ID].let { id -> if (id != _state.value.lens) _state.update { it.copy(lens = id) } }
             _reading.value = Reading(r[CaptureResult.SENSOR_SENSITIVITY] ?: 0, r[CaptureResult.SENSOR_EXPOSURE_TIME] ?: 0, r[CaptureResult.LENS_FOCUS_DISTANCE] ?: 0f, r[CaptureResult.CONTROL_AF_STATE] ?: 0, r[CaptureResult.CONTROL_AE_STATE] == CameraMetadata.CONTROL_AE_STATE_FLASH_REQUIRED,
-                f.size, big?.let { it.width().toFloat() * it.height() / (a.width().toFloat() * a.height()) } ?: 0f, big?.let { it.left < m || it.top < m || it.right > a.width() - m || it.bottom > a.height() - m } ?: false)
+                f.size, big?.let { it.width().toFloat() * it.height() / (a.width().toFloat() * a.height()) } ?: 0f, big?.let { it.left < m || it.top < m || it.right > a.width() - m || it.bottom > a.height() - m } ?: false, f.take(6).map { box(it.bounds) })
         }
     }
     private var waiting: ((TotalCaptureResult) -> Unit)? = null
@@ -414,7 +421,7 @@ class Engine(private val ctx: Context, private val settings: Settings, private v
     private fun needsWork(k: Float) = k > 1.01f || shape() > 0 || settings.points.value > 0 && plan?.mode != Mode.HIRES || settings.style.value != Style.NATURAL
     /** Length of the long side for the size asked. */
     private fun side(w: Int, h: Int, k: Float): Int { val r = shape().takeIf { it > 0 } ?: (maxOf(w, h).toFloat() / minOf(w, h)); val mp = settings.points.value
-        return if (mp > 0) kotlin.math.sqrt(mp * 1_000_000.0 * r).toInt() else if (k > 1.01f) minOf(maxOf(w, h).toFloat(), maxOf(w, h) / k * 2.2f).toInt() else 0 }
+        return if (mp > 0) kotlin.math.sqrt(mp * 1_000_000.0 * r).toInt() else if (k > 1.01f) maxOf(w, h) else 0 }
     /** Shape, size and style: the last things done to any photo. The frame given is closed. */
     private fun last(f: Frame, k: Float): Frame { val st = settings.style.value; val r = shape(); val n = if (plan?.mode == Mode.HIRES) 0 else side(f.w, f.h, k); val o = if (k > 1.01f || r > 0 || n > 0) f.use { it.crop(k, r, n) } else f; if (st != Style.NATURAL) o.style(st.matrix()); return o }
     private fun worked(bytes: ByteArray, p: Pending): Uri {

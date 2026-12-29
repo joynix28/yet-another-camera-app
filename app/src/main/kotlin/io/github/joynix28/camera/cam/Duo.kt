@@ -78,7 +78,7 @@ class Duo(private val ctx: Context, private val settings: Settings, private val 
     private var photo = false
 
     fun start(pair: Pair<String, String>, s: Surface, w: Int, hh: Int) = h.post {
-        halt(); val mine = ++age; _s.update { it.copy(running = true, ready = false, refused = false, pair = pair) }
+        android.util.Log.i("Duo", "start $pair $w x $hh valid ${s.isValid}"); halt(); val mine = ++age; _s.update { it.copy(running = true, ready = false, refused = false, pair = pair) }
         try { graphics(); screen = Sheet(window(s), w, hh, -1, false); current(screen!!.egl); shaders(); eyes = listOf(pair.first, pair.second).map { eye(rig.cam(it)!!) }; cameras(pair, mine) }
         catch (e: Exception) { android.util.Log.w("Duo", "start", e); refused(mine) }
     }
@@ -106,7 +106,7 @@ class Duo(private val ctx: Context, private val settings: Settings, private val 
         // One after the other: some phones refuse two openings at the same instant.
         one(a, listOf(OutputConfiguration(eyes[0].surface)), listOf(eyes[0].surface), mine) { one(b, listOf(OutputConfiguration(eyes[1].surface)), listOf(eyes[1].surface), mine) { ready(mine) } }
     }
-    private fun ready(mine: Int) { if (mine == age) _s.update { it.copy(ready = true) } }
+    private fun ready(mine: Int) { android.util.Log.i("Duo", "ready $mine $age"); if (mine == age) _s.update { it.copy(ready = true) } }
 
     @SuppressLint("MissingPermission")
     private fun one(c: Cam, outs: List<OutputConfiguration>, to: List<Surface>, mine: Int, then: () -> Unit) {

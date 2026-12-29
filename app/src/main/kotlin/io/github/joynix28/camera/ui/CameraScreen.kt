@@ -293,9 +293,14 @@ private fun Marks(deck: Deck, mode: Mode, here: Boolean) {
         fun at(k: Float) { drawLine(c, Offset(size.width * k, top), Offset(size.width * k, bottom), t); drawLine(c, Offset(0f, top + (bottom - top) * k), Offset(size.width, top + (bottom - top) * k), t) }
         when (grid) { Grid.THIRDS -> { at(1 / 3f); at(2 / 3f) }; Grid.GOLDEN -> { at(.382f); at(.618f) }; Grid.CROSS -> at(.5f); Grid.NONE -> Unit }
     }
+    if (!mode.films || mode == Mode.VIDEO) Faces(deck)
     if (level && here && mode.kind != Kind.SPHERE) Level(deck)
     if (hist) look?.let { l -> Canvas(Modifier.padding(12.dp).size(96.dp, 46.dp).clip(RoundedCornerShape(8.dp)).background(Ink.glass)) { val m = (4..67).maxOf { l.d[it] }.coerceAtLeast(.001f); val w = size.width / 64; for (i in 0 until 64) { val h = size.height * (l.d[4 + i] / m).coerceAtMost(1f); drawRect(if (i > 61) Ink.red else Ink.white, Offset(i * w, size.height - h), Size(w * .8f, h)) } } }
 }
+
+/** Thin corners around the faces the camera follows. */
+@Composable
+private fun Faces(deck: Deck) { val r by deck.engine.reading.collectAsStateWithLifecycle(); val k = deck.zoom.collectAsStateWithLifecycle().value.let(deck::beyond); if (r.boxes.isNotEmpty()) Canvas(Modifier.fillMaxSize()) { for (b in r.boxes) { val x0 = (.5f + (b[0] - .5f) * k) * size.width; val y0 = (.5f + (b[1] - .5f) * k) * size.height; val x1 = (.5f + (b[2] - .5f) * k) * size.width; val y1 = (.5f + (b[3] - .5f) * k) * size.height; val l = (x1 - x0) * .22f; val t = 2.dp.toPx(); for ((cx, sx) in listOf(x0 to 1f, x1 to -1f)) for ((cy, sy) in listOf(y0 to 1f, y1 to -1f)) { drawLine(Ink.sun, Offset(cx, cy), Offset(cx + l * sx, cy), t, StrokeCap.Round); drawLine(Ink.sun, Offset(cx, cy), Offset(cx, cy + l * sy), t, StrokeCap.Round) } } } }
 
 @Composable
 private fun Level(deck: Deck) {
