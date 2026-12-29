@@ -23,7 +23,7 @@ inline void trick(Nv21& s, int kind, int turn) {
     auto back = [&](float u, float v, float& x, float& y) { switch (turn) { case 90: x = v; y = 1 - u; break; case 180: x = 1 - u; y = 1 - v; break; case 270: x = 1 - v; y = u; break; default: x = u; y = v; } };
     auto noise = [](float a) { float v = std::sin(a * 12.9898f) * 43758.547f; return v - std::floor(v); }; auto fold = [](float a) { a = a - 2 * std::floor(a / 2); return 1 - std::abs(1 - a); };
     auto warp = [&](float& u, float& v) {
-        if (kind == 1) u = .5f - std::abs(u - .5f); else if (kind == 2) { u = .5f + std::abs(u - .5f); v = .5f + std::abs(v - .5f); u = 1.5f - u; v = 1.5f - v; }
+        if (kind == 1) u = .5f - std::abs(u - .5f); else if (kind == 2) { u = fold(u * 2); v = fold(v * 2); }
         else if (kind == 3) { float x = u - .5f, y = (v - .5f) * asp, r = std::hypot(x, y), a = std::atan2(y, x), q = 1.0471976f; a = a - q * std::floor(a / q); a = std::abs(a - q / 2); u = fold(r * std::cos(a) + .5f); v = fold(r * std::sin(a) / asp + .5f); }
         else if (kind == 4) { float x = u - .5f, y = v - .5f, r = std::min(1.f, std::hypot(x, y * asp) * 2), k = .42f + .58f * r * r; u = .5f + x * k; v = .5f + y * k; }
         else if (kind == 5) { float n = 44, m = std::floor(n * asp); u = (std::floor(u * n) + .5f) / n; v = (std::floor(v * m) + .5f) / m; }

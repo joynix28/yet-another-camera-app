@@ -80,20 +80,25 @@ fun read(ctx: Context, u: Uri, most: Int): Bitmap = ImageDecoder.decodeBitmap(Im
 @Composable
 fun ReviewScreen(deck: Deck, back: () -> Unit) {
     val ctx = LocalContext.current; val scope = rememberCoroutineScope(); var again by remember { mutableStateOf(0) }; val all by produceState<List<Shotted>?>(null, again) { value = withContext(Dispatchers.IO) { deck.store.list() } }
+    var touch by remember { mutableStateOf<Pair<Uri, Boolean>?>(null) }; val redoing by deck.redoing.collectAsStateWithLifecycle(); LaunchedEffect(redoing == null) { if (redoing == null) again++ }
+    val pick = androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.PickVisualMedia()) { u -> if (u != null) touch = u to (ctx.contentResolver.getType(u)?.startsWith("video") == true) }
     var ai by remember { mutableStateOf<Shotted?>(null) }; var sphere by remember { mutableStateOf(false) }; var sure by remember { mutableStateOf(false) }
     Box(Modifier.fillMaxSize().background(Ink.black).tap {}) {
         val l = all; if (l == null) return@Box
         if (l.isEmpty()) { Column(Modifier.align(Alignment.Center).padding(40.dp), Arrangement.spacedBy(10.dp), Alignment.CenterHorizontally) { Glyph(R.drawable.ic_photo, 44.dp, Ink.faint); Say(stringResource(R.string.no_photos), size = 17, color = Ink.soft) } }
         val pager = rememberPagerState { l.size }; val now = l.getOrNull(pager.currentPage); LaunchedEffect(pager.currentPage) { sphere = false; sure = false }
         HorizontalPager(pager, Modifier.fillMaxSize(), pageSpacing = 14.dp, key = { l[it].uri.toString() }, userScrollEnabled = !sphere) { i -> Shown(l[i], sphere && i == pager.currentPage) }
-        Row(Modifier.fillMaxWidth().statusBarsPadding().padding(10.dp), Arrangement.SpaceBetween, Alignment.CenterVertically) { RoundButton(R.drawable.ic_back, stringResource(R.string.back), turns = false, onClick = back); if (l.isNotEmpty()) Say("${pager.currentPage + 1} / ${l.size}", size = 14, color = Ink.soft); if (now != null) RoundButton(R.drawable.ic_open, stringResource(R.string.open_gallery), turns = false) { runCatching { ctx.startActivity(Intent(Intent.ACTION_VIEW).setDataAndType(now.uri, if (now.film) "video/*" else "image/*").addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)) } } else Spacer(Modifier.width(48.dp)) }
+        Row(Modifier.fillMaxWidth().statusBarsPadding().padding(10.dp), Arrangement.SpaceBetween, Alignment.CenterVertically) { RoundButton(R.drawable.ic_back, stringResource(R.string.back), turns = false, onClick = back); Row(verticalAlignment = Alignment.CenterVertically) { if (l.isNotEmpty()) Say("${pager.currentPage + 1} / ${l.size}", size = 14, color = Ink.soft); Spacer(Modifier.width(14.dp)); Chip(stringResource(R.string.rt_other), false, icon = R.drawable.ic_photo) { pick.launch(androidx.activity.result.PickVisualMediaRequest(androidx.activity.result.contract.ActivityResultContracts.PickVisualMedia.ImageAndVideo)) } }; if (now != null) RoundButton(R.drawable.ic_open, stringResource(R.string.open_gallery), turns = false) { runCatching { ctx.startActivity(Intent(Intent.ACTION_VIEW).setDataAndType(now.uri, if (now.film) "video/*" else "image/*").addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)) } } else Spacer(Modifier.width(48.dp)) }
         if (now != null) Row(Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = 18.dp).horizontalScroll(rememberScrollState()).padding(horizontal = 18.dp), Arrangement.spacedBy(10.dp)) {
             if (now.sphere) Chip(stringResource(if (sphere) R.string.see_flat else R.string.see_sphere), sphere, icon = R.drawable.ic_globe) { sphere = !sphere }
+            if (!now.sphere) Chip(stringResource(R.string.effects), true, icon = R.drawable.ic_palette) { touch = now.uri to now.film }
             if (!now.film) Chip(stringResource(R.string.ai_edit), true, icon = R.drawable.ic_wand, colour = Ink.mint) { ai = now }
             Chip(stringResource(R.string.share), false, icon = R.drawable.ic_share) { ctx.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType(if (now.film) "video/*" else "image/*").putExtra(Intent.EXTRA_STREAM, now.uri).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION), null)) }
             Chip(stringResource(if (sure) R.string.delete_sure else R.string.delete), sure, icon = R.drawable.ic_trash, colour = Ink.red) { if (!sure) sure = true else scope.launch { withContext(Dispatchers.IO) { deck.store.delete(now.uri) }; sure = false; again++ } }
         }
     }
+    Box(Modifier.fillMaxSize().statusBarsPadding().padding(top = 70.dp), Alignment.TopCenter) { Redoing(deck, Modifier) }
+    touch?.let { (u, f) -> RetouchScreen(deck, u, f, { touch = null }) { again++ } }
     ai?.let { x -> EditSheet(deck, x, { ai = null }) { again++ } }
 }
 

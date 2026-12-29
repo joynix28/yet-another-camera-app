@@ -76,6 +76,10 @@ class Duo(private val ctx: Context, private val settings: Settings, private val 
     private class Tape1(val sheet: Sheet, val film: Film, val reel: Store.Reel, val input: Surface)
     private var devices = ArrayList<CameraDevice>(); private var sessions = ArrayList<CameraCaptureSession>(); private var age = 0
     private var photo = false
+    /** The colours of the style; the rest of the paint is not for two pictures at once. */
+    @Volatile var brush = Brush(); private var lut = 0; private var lutOf: ByteArray? = null; @Volatile private var wanted: CompletableDeferred<Bitmap?>? = null
+    /** A small picture of the scene without any style. */
+    suspend fun sample(): Bitmap? { val d = CompletableDeferred<Bitmap?>(); wanted = d; return withTimeoutOrNull(900) { d.await() }.also { if (wanted === d) wanted = null }?.let { Bitmap.createBitmap(it, 0, 0, it.width, it.height, android.graphics.Matrix().apply { postScale(1f, -1f) }, false) } }
 
     fun start(pair: Pair<String, String>, s: Surface, w: Int, hh: Int) = h.post {
         android.util.Log.i("Duo", "start $pair $w x $hh valid ${s.isValid}"); halt(); val mine = ++age; _s.update { it.copy(running = true, ready = false, refused = false, pair = pair) }
@@ -96,7 +100,7 @@ class Duo(private val ctx: Context, private val settings: Settings, private val 
         sessions.forEach { runCatching { it.close() } }; sessions.clear(); devices.forEach { runCatching { it.close() } }; devices.clear()
         eyes.forEach { it.surface.release(); it.st.release() }; eyes = emptyList()
         if (dpy != EGL14.EGL_NO_DISPLAY) { EGL14.eglMakeCurrent(dpy, EGL14.EGL_NO_SURFACE, EGL14.EGL_NO_SURFACE, EGL14.EGL_NO_CONTEXT); screen?.let { EGL14.eglDestroySurface(dpy, it.egl) }; EGL14.eglDestroySurface(dpy, idle); EGL14.eglDestroyContext(dpy, glc); EGL14.eglReleaseThread() }
-        dpy = EGL14.EGL_NO_DISPLAY; glc = EGL14.EGL_NO_CONTEXT; screen = null; program = 0
+        dpy = EGL14.EGL_NO_DISPLAY; glc = EGL14.EGL_NO_CONTEXT; screen = null; program = 0; lut = 0; lutOf = null
         _s.update { DuoState(swapped = it.swapped, insetX = it.insetX, insetY = it.insetY, shots = it.shots) }
     }
 
@@ -171,15 +175,13 @@ class Duo(private val ctx: Context, private val settings: Settings, private val 
     private fun current(e: EGLSurface) = EGL14.eglMakeCurrent(dpy, e, e, glc)
 
     private fun shaders() {
-        fun make(ext: Boolean): Int {
-            val vs = "attribute vec2 p; attribute vec2 t; varying vec2 u; varying vec2 q; uniform mat4 m; void main(){ gl_Position = vec4(p, 0., 1.); q = t; u = (m * vec4(t, 0., 1.)).xy; }"
-            // Round corners, softened over a point or so.
-            val fs = (if (ext) "#extension GL_OES_EGL_image_external : require\n" else "") + "precision highp float; varying vec2 u; varying vec2 q; uniform vec2 box; uniform float r; uniform vec2 a; uniform vec2 b; " + (if (ext) "uniform samplerExternalOES s; " else "") +
-                "void main(){ vec2 c = (q - a) / (b - a); vec2 d = abs(c - .5) * box - (box * .5 - r); float e = length(max(d, 0.)) - r; float k = r > 0. ? clamp(.5 - e, 0., 1.) : 1.; gl_FragColor = " + (if (ext) "vec4(texture2D(s, u).rgb, k)" else "vec4(1., 1., 1., k * .9)") + "; }"
+        fun make(fs: String): Int {
             fun sh(type: Int, src: String) = GLES20.glCreateShader(type).also { GLES20.glShaderSource(it, src); GLES20.glCompileShader(it); val ok = IntArray(1); GLES20.glGetShaderiv(it, GLES20.GL_COMPILE_STATUS, ok, 0); check(ok[0] == 1) { GLES20.glGetShaderInfoLog(it) } }
-            return GLES20.glCreateProgram().also { GLES20.glAttachShader(it, sh(GLES20.GL_VERTEX_SHADER, vs)); GLES20.glAttachShader(it, sh(GLES20.GL_FRAGMENT_SHADER, fs)); GLES20.glLinkProgram(it) }
+            return GLES20.glCreateProgram().also { GLES20.glAttachShader(it, sh(GLES20.GL_VERTEX_SHADER, STAND)); GLES20.glAttachShader(it, sh(GLES20.GL_FRAGMENT_SHADER, fs)); GLES20.glLinkProgram(it)
+                // Each texture on its own plug, used or not: see Painter.
+                GLES20.glUseProgram(it); PLUGS.forEachIndexed { i, n -> val l = GLES20.glGetUniformLocation(it, n); if (l >= 0) GLES20.glUniform1i(l, i) } }
         }
-        program = make(true); flat = make(false)
+        program = make(PANE); flat = make(EDGE)
     }
 
     private fun eye(c: Cam): Eye {
@@ -197,7 +199,7 @@ class Duo(private val ctx: Context, private val settings: Settings, private val 
         if (e !== eyes[0] && eyes[0].seen) return
         // Some sensors count the time the phone slept, the microphone never does.
         val raw = eyes[0].st.timestamp; val slept = SystemClock.elapsedRealtimeNanos() - System.nanoTime(); val time = if (slept > 50_000_000 && kotlin.math.abs(SystemClock.elapsedRealtimeNanos() - raw) < kotlin.math.abs(System.nanoTime() - raw)) raw - slept else raw
-        draw(s, 0); if (photo) { photo = false; keep() }
+        draw(s, 0); if (photo) { photo = false; keep() }; wanted?.let { wanted = null; it.complete(runCatching { back(96, 128, false) }.getOrNull()) }
         for (t in tapes) draw(t.sheet, time)
     }
 
@@ -206,8 +208,9 @@ class Duo(private val ctx: Context, private val settings: Settings, private val 
         paint(s); if (s.film) EGLExt.eglPresentationTimeANDROID(dpy, s.egl, time); EGL14.eglSwapBuffers(dpy, s.egl)
     }
 
+    private var plain = false
     private fun paint(s: Sheet) {
-        val st = _s.value; GLES20.glViewport(0, 0, s.w, s.h); GLES20.glClearColor(0f, 0f, 0f, 1f); GLES20.glClear(GLES20.GL_COLOR_BUFFER_BIT); GLES20.glEnable(GLES20.GL_BLEND); GLES20.glBlendFunc(GLES20.GL_SRC_ALPHA, GLES20.GL_ONE_MINUS_SRC_ALPHA)
+        val st = _s.value; val t = brush.table; if (t != null && t !== lutOf) { lutOf = t; GLES20.glActiveTexture(GLES20.GL_TEXTURE1); lut = Painter.flat(lut, t) }; GLES20.glViewport(0, 0, s.w, s.h); GLES20.glClearColor(0f, 0f, 0f, 1f); GLES20.glClear(GLES20.GL_COLOR_BUFFER_BIT); GLES20.glEnable(GLES20.GL_BLEND); GLES20.glBlendFunc(GLES20.GL_SRC_ALPHA, GLES20.GL_ONE_MINUS_SRC_ALPHA)
         if (s.who >= 0) { eyes.getOrNull(s.who)?.let { pane(it, Panes.Box(0f, 0f, 1f, 1f, 0f), s) }; return }
         val (a, b) = if (st.swapped) eyes[1] to eyes[0] else eyes[0] to eyes[1]; val (p, q) = Panes.of(settings.duoLook.value, st.insetX, st.insetY)
         pane(a, p, s); if (settings.duoLook.value == DuoLook.INSET) pane(null, q.grown(.006f * s.w / s.h.coerceAtLeast(1), s.w.toFloat() / s.h), s); pane(b, q, s)
@@ -223,21 +226,35 @@ class Duo(private val ctx: Context, private val settings: Settings, private val 
         verts.position(0); GLES20.glVertexAttribPointer(ap, 2, GLES20.GL_FLOAT, false, 16, verts); GLES20.glEnableVertexAttribArray(ap); verts.position(2); GLES20.glVertexAttribPointer(at, 2, GLES20.GL_FLOAT, false, 16, verts); GLES20.glEnableVertexAttribArray(at)
         val m = e?.m ?: FloatArray(16).also { Matrix.setIdentityM(it, 0) }; GLES20.glUniformMatrix4fv(GLES20.glGetUniformLocation(pr, "m"), 1, false, m, 0)
         GLES20.glUniform2f(GLES20.glGetUniformLocation(pr, "box"), b.w * s.w, b.h * s.h); GLES20.glUniform1f(GLES20.glGetUniformLocation(pr, "r"), b.r * s.w); GLES20.glUniform2f(GLES20.glGetUniformLocation(pr, "a"), cut.x0, cut.y0); GLES20.glUniform2f(GLES20.glGetUniformLocation(pr, "b"), cut.x1, cut.y1)
-        if (e != null) { GLES20.glActiveTexture(GLES20.GL_TEXTURE0); GLES20.glBindTexture(GLES11Ext.GL_TEXTURE_EXTERNAL_OES, e.tex); GLES20.glUniform1i(GLES20.glGetUniformLocation(pr, "s"), 0) }
+        if (e != null) { GLES20.glActiveTexture(GLES20.GL_TEXTURE1); if (lut != 0) GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, lut); GLES20.glActiveTexture(GLES20.GL_TEXTURE0); GLES20.glBindTexture(GLES11Ext.GL_TEXTURE_EXTERNAL_OES, e.tex); GLES20.glUniform1f(GLES20.glGetUniformLocation(pr, "tone"), if (brush.table != null && !plain) 1f else 0f) }
         GLES20.glDrawArrays(GLES20.GL_TRIANGLE_STRIP, 0, 4)
     }
 
+    /** Drawn again at another size, then read back, the bottom line first. */
+    private fun back(w: Int, hh: Int, styled: Boolean): Bitmap {
+        val e = EGL14.eglCreatePbufferSurface(dpy, conf, intArrayOf(EGL14.EGL_WIDTH, w, EGL14.EGL_HEIGHT, hh, EGL14.EGL_NONE), 0); val px = ByteBuffer.allocateDirect(w * hh * 4).order(ByteOrder.nativeOrder())
+        try { current(e); plain = !styled; paint(Sheet(e, w, hh, -1, false)); GLES20.glReadPixels(0, 0, w, hh, GLES20.GL_RGBA, GLES20.GL_UNSIGNED_BYTE, px) } finally { plain = false; current(idle); EGL14.eglDestroySurface(dpy, e) }
+        return Bitmap.createBitmap(w, hh, Bitmap.Config.ARGB_8888).also { it.copyPixelsFromBuffer(px) }
+    }
     /** The photo is drawn again, larger than the screen, then read back. */
     private fun keep() {
-        val w = 1440; val hh = 2560; val turn = motion.turn.value; val t = System.currentTimeMillis()
+        val turn = motion.turn.value; val t = System.currentTimeMillis()
         try {
-            val e = EGL14.eglCreatePbufferSurface(dpy, conf, intArrayOf(EGL14.EGL_WIDTH, w, EGL14.EGL_HEIGHT, hh, EGL14.EGL_NONE), 0); current(e); paint(Sheet(e, w, hh, -1, false))
-            val px = ByteBuffer.allocateDirect(w * hh * 4).order(ByteOrder.nativeOrder()); GLES20.glReadPixels(0, 0, w, hh, GLES20.GL_RGBA, GLES20.GL_UNSIGNED_BYTE, px); current(idle); EGL14.eglDestroySurface(dpy, e)
+            val b = back(1440, 2560, true)
             if (settings.sound.value) sounds.play(MediaActionSound.SHUTTER_CLICK); _s.update { it.copy(shots = it.shots + 1) }
             Thread {
-                try { val b = Bitmap.createBitmap(w, hh, Bitmap.Config.ARGB_8888); b.copyPixelsFromBuffer(px); val up = Bitmap.createBitmap(b, 0, 0, w, hh, android.graphics.Matrix().apply { postScale(1f, -1f) }, false); _last.value = store.bitmap(up, store.name("IMG_", t, "_DUO"), settings.quality.value, Facts(t, turn)) }
+                try { val up = Bitmap.createBitmap(b, 0, 0, b.width, b.height, android.graphics.Matrix().apply { postScale(1f, -1f) }, false); _last.value = store.bitmap(up, store.name("IMG_", t, "_DUO"), settings.quality.value, Facts(t, turn)) }
                 catch (x: Throwable) { trouble.value = Trouble.SAVE }
             }.start()
         } catch (x: Exception) { trouble.value = Trouble.SAVE }
+    }
+
+    private companion object {
+        private val PLUGS = listOf("s", "lut")
+        private const val STAND = "attribute vec2 p; attribute vec2 t; varying vec2 u; varying vec2 q; uniform mat4 m; void main(){ gl_Position = vec4(p, 0., 1.); q = t; u = (m * vec4(t, 0., 1.)).xy; }"
+        /** Round corners, softened over a point or so. */
+        private const val ROUND = "precision highp float; varying vec2 u; varying vec2 q; uniform vec2 box; uniform float r; uniform vec2 a; uniform vec2 b; float inside(){ vec2 c = (q - a) / (b - a); vec2 d = abs(c - .5) * box - (box * .5 - r); float e = length(max(d, 0.)) - r; return r > 0. ? clamp(.5 - e, 0., 1.) : 1.; } "
+        private const val PANE = "#extension GL_OES_EGL_image_external : require\n" + ROUND + "uniform samplerExternalOES s; uniform sampler2D lut; uniform float tone; " + Painter.TABLE + "void main(){ vec3 c = texture2D(s, u).rgb; if (tone > .5) c = table(c); gl_FragColor = vec4(c, inside()); }"
+        private const val EDGE = ROUND + "void main(){ gl_FragColor = vec4(1., 1., 1., inside() * .9); }"
     }
 }

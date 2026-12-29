@@ -379,4 +379,10 @@
     <string name="trial_good">Tout va bien : %1$d essais sur %1$d.</string>
     <string name="trial_bad">%1$d marchent, %2$d non. Envoie le fichier pour qu’on puisse les réparer.</string>
     <string name="trial_hurry">Changements de mode rapides</string>
+    <string name="fx_slow">Au ralenti, l’effet est ajouté une fois la vidéo finie.</string>
+    <string name="rt_save">Enregistrer</string>
+    <string name="rt_wrong">Ce fichier est illisible.</string>
+    <string name="rt_film">Une image de la vidéo. Elle est peinte en entier à l’enregistrement, et l’originale reste.</string>
+    <string name="rt_going">Effet sur la vidéo : %1$d %%</string>
+    <string name="rt_other">En ouvrir une autre</string>
 </resources>

@@ -46,6 +46,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
@@ -71,12 +72,15 @@ class Deck(val ctx: Context) {
     private val handler = Handler(HandlerThread("camera").apply { start() }.looper)
     val motion = Motion(ctx, handler)
     val rig by lazy { Rig(ctx) }
-    val engine by lazy { Engine(ctx, settings, store, rig, motion, handler).also { it.place = ::where } }
+    val engine by lazy { Engine(ctx, settings, store, rig, motion, handler).also { it.place = ::where; it.filmed = { u, m -> if (m == Mode.SLOW) scope.launch { val b = paint(settings.dress(m), false); if (!b.none) again(u, b, true) } } } }
     val globe by lazy { Globe(engine, motion, settings, store) }
     val duo by lazy { Duo(ctx, settings, store, rig, motion) }
     val trial by lazy { Trial(this) }
     val keys = Keys(ctx); val net = Net(ctx, settings); val gemini = Gemini(keys, settings, net); val coach = Coach(gemini); val live = Live(ctx, keys, gemini, net, scope)
 
+    val redo by lazy { io.github.joynix28.camera.lab.Redo(ctx, store, engine.people) }
+    /** How far the film being painted again is, 0..1. Null: none is. */
+    val redoing = MutableStateFlow<Float?>(null); private var redoJob: Job? = null
     private val _mode = MutableStateFlow(if (settings.keepMode.value) settings.lastMode.value else Mode.AUTO); val mode: StateFlow<Mode> = _mode
     private val _front = MutableStateFlow(false); val front: StateFlow<Boolean> = _front
     /** The camera in use, by its number. Null: the main one. */
@@ -135,7 +139,7 @@ class Deck(val ctx: Context) {
         scope.launch { apply() }
         watch = scope.launch {
             launch { merge(settings.ratio.flow.drop(1), settings.format.flow.drop(1), settings.raw.flow.drop(1), settings.filmHeight.flow.drop(1), settings.filmFps.flow.drop(1), settings.hevc.flow.drop(1), settings.filmHdr.flow.drop(1), settings.steady.flow.drop(1), settings.lapse.flow.drop(1), settings.smooth.flow.drop(1), settings.tags.flow.drop(1), settings.mic.flow.drop(1), settings.engine.flow.drop(1), settings.moving.flow.drop(1), settings.freeze.flow.drop(1), settings.flash.flow.drop(1), settings.lensWay.flow.drop(1), settings.makerSilent.flow.drop(1), settings.points.flow.drop(1)).collectLatest { delay(60); apply() } }
-            launch { merge(*settings.taste.map { it.flow.drop(1) }.toTypedArray()).collectLatest { delay(16); val b = brush(_mode.value); if (paints(_mode.value, b) != painted) apply() else engine.brush(b) } }
+            launch { merge(*settings.taste.map { it.flow.drop(1) }.toTypedArray()).collectLatest { delay(16); val b = brush(_mode.value); if (_mode.value == Mode.DUO) duo.brush = b else if (paints(_mode.value, b) != painted) apply() else engine.brush(b) } }
             launch { settings.duoPair.flow.drop(1).collectLatest { if (_double.value) duoSurface?.let(::duoStart) } }
             launch { settings.flash.flow.collect { engine.light(it == Flash.TORCH); engine.flash() } }
             launch { motion.rotation.collect { r -> if (r != null) globe.moved(r) } }
@@ -147,7 +151,7 @@ class Deck(val ctx: Context) {
 
     private suspend fun apply() { turns.withLock {
         if (!awake) return; val m = _mode.value
-        if (m == Mode.DUO) { android.util.Log.i("Duo", "asked, double ${_double.value}"); engine.stopped(); motion.spin(false); if (_double.value) duoSurface?.let(::duoStart); _double.value = true; return }
+        if (m == Mode.DUO) { android.util.Log.i("Duo", "asked, double ${_double.value}"); engine.stopped(); motion.spin(false); if (_double.value) duo.brush = brush(m); duoSurface?.let(::duoStart); _double.value = true; return }
         if (_double.value) { duo.stopped(); duoSurface = null; _double.value = false }
         motion.spin(m.kind == Kind.SPHERE); val b = brush(m); painted = paints(m, b); engine.brush(b); val s = sight() ?: return; val c = s.camera; named = s.lens ?: c.id
         val p = Plan(m, c.id, settings.ratio.value, settings.format.value, settings.raw.value, film(c, m), settings.hevc.value, settings.filmHdr.value && m == Mode.VIDEO, if (m == Mode.CINEMA && c.steady.contains(2) && settings.steady.value != io.github.joynix28.camera.core.Steady.OFF) io.github.joynix28.camera.core.Steady.STRONG else settings.steady.value, settings.lapse.value, settings.smooth.value, settings.tags.value, settings.mic.value, safe(m, quality(m), s), painted, settings.moving.value && !m.films && m.kind != Kind.SPHERE && m != Mode.SCAN && m != Mode.TRAILS && m != Mode.HIRES, s.lens)
@@ -165,18 +169,34 @@ class Deck(val ctx: Context) {
         get() { if (field == null && ownFile.exists()) field = runCatching { ownFile.readBytes() }.getOrNull()?.takeIf { it.size == Looks.N * Looks.N * Looks.N * 3 }; return field }
         private set
     /** @return false when the file is not a table of colours */
-    suspend fun bring(u: android.net.Uri, m: Mode): Boolean { val t = kotlinx.coroutines.withContext(Dispatchers.IO) { runCatching { ctx.contentResolver.openInputStream(u)!!.bufferedReader().useLines { io.github.joynix28.camera.core.Cube.read(it) } }.getOrNull()?.also { runCatching { ownFile.writeBytes(it) } } } ?: return false; own = t; tableOf = null; val s = style(m); if (s.value == Style.OWN) s.value = Style.NATURAL; s.value = Style.OWN; return true }
+    suspend fun bring(u: android.net.Uri, s: io.github.joynix28.camera.core.Setting<Style>): Boolean { val t = kotlinx.coroutines.withContext(Dispatchers.IO) { runCatching { ctx.contentResolver.openInputStream(u)!!.bufferedReader().useLines { io.github.joynix28.camera.core.Cube.read(it) } }.getOrNull()?.also { runCatching { ownFile.writeBytes(it) } } } ?: return false; own = t; tableOf = null; if (s.value == Style.OWN) s.value = Style.NATURAL; s.value = Style.OWN; return true }
     private var painted = false; private var tableOf: Triple<Style, Float, Adjust>? = null; private var table: ByteArray? = null
     /** Films in cinema mode keep a style of their own. */
     fun style(m: Mode) = if (m == Mode.CINEMA) settings.cineStyle else settings.style
     fun stop(m: Mode) = if (m == Mode.CINEMA) settings.cineStop else settings.fstop
     private suspend fun brush(m: Mode): Brush {
-        if (m == Mode.SCAN || m == Mode.SLOW || m == Mode.DUO || m.kind == Kind.SPHERE) return Brush()
+        if (m == Mode.SCAN || m == Mode.SLOW) return Brush()
         val s = settings; val st = style(m).value; val k = s.strength.value; val a = Adjust(s.shadows.value, s.lights.value, s.punch.value, s.colour.value, s.warm.value); val key = Triple(st, k, a)
         val mine = if (st == Style.OWN) own else null; if (key != tableOf) { table = if (mine != null) kotlinx.coroutines.withContext(Dispatchers.Default) { Looks.table(mine, k, a) } else if (Looks.changes(st, k, a)) kotlinx.coroutines.withContext(Dispatchers.Default) { Looks.table(st, k, a) } else null; tableOf = key }
+        if (m == Mode.DUO || m.kind == Kind.SPHERE) return Brush(table) // two pictures at once, or many joined: the colours only
         return Brush(table, st.grade.vignette * k, st.grade.grain * k, if (m == Mode.PORTRAIT || m == Mode.CINEMA) Aperture.blur(stop(m).value) else 0f, s.bokeh.value, s.smooth2.value, s.glow.value, s.even.value, m == Mode.CINEMA && s.cineBars.value, st.grade.bloom * k, s.trick.value.ordinal, m == Mode.CINEMA && s.falseColour.value)
     }
-    private fun paints(m: Mode, b: Brush) = when (m) { Mode.CINEMA -> true; Mode.SLOW, Mode.SCAN, Mode.DUO, Mode.SPHERE, Mode.PANORAMA -> false; Mode.VIDEO -> !settings.filmHdr.value && !b.none; else -> !b.none }
+    /** What these choices paint with. */
+    internal suspend fun paint(d: io.github.joynix28.camera.core.Dress, blur: Boolean): Brush {
+        val st = d.style.value; val k = d.strength.value; val a = d.light; val mine = if (st == Style.OWN) own else null
+        val t = if (mine != null || Looks.changes(st, k, a)) kotlinx.coroutines.withContext(Dispatchers.Default) { if (mine != null) Looks.table(mine, k, a) else Looks.table(st, k, a) } else null
+        return Brush(t, st.grade.vignette * k, st.grade.grain * k, if (blur) Aperture.blur(d.stop.value) else 0f, d.bokeh.value, d.smooth.value, d.glow.value, d.even.value, false, st.grade.bloom * k, d.trick.value.ordinal)
+    }
+    /** Paints a film already in the gallery. The first one stays, unless it is only waiting for its style. */
+    internal fun again(u: android.net.Uri, b: Brush, instead: Boolean, then: (android.net.Uri?) -> Unit = {}) {
+        if (redoJob?.isActive == true) { then(null); return }
+        redoJob = scope.launch { redoing.value = 0f; var made: android.net.Uri? = null
+            try { made = kotlinx.coroutines.withContext(Dispatchers.IO) { redo.film(u, b, { redoing.value = it }) { !isActive } }; if (made != null) { if (instead) store.delete(u); engine.saved(made) } }
+            catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Throwable) { io.github.joynix28.camera.cam.Journal.note("! painted again", e); engine.trouble.value = io.github.joynix28.camera.cam.Trouble.FILM } finally { redoing.value = null }
+            then(made) }
+    }
+    fun redoStop() { redoJob?.cancel() }
+    private fun paints(m: Mode, b: Brush) = when (m) { Mode.CINEMA -> true; Mode.SLOW, Mode.SCAN, Mode.DUO -> false; Mode.VIDEO -> !settings.filmHdr.value && !b.none; else -> !b.none }
     /** What is asked for, unless another choice cannot go with it. */
     private fun quality(m: Mode): Quality { val q = settings.engine.value; return when { m == Mode.HIRES -> if (whole) Quality.FAST else if (q == Quality.FUSION) q else Quality.RAW; m == Mode.PRO && q == Quality.MAKER -> Quality.RAW; settings.freeze.value && m == Mode.AUTO && (q == Quality.MAKER || q == Quality.FAST) -> Quality.RAW; q == Quality.MAKER && settings.flash.value == Flash.ON && m != Mode.NIGHT -> Quality.FAST; else -> q } }
     private val whole by lazy { rig.main?.whole(android.graphics.ImageFormat.JPEG) != null }

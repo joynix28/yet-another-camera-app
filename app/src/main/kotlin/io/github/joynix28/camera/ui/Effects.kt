@@ -53,6 +53,7 @@ import io.github.joynix28.camera.core.Adjust
 import io.github.joynix28.camera.core.Aperture
 import io.github.joynix28.camera.core.Bokeh
 import io.github.joynix28.camera.core.Cube
+import io.github.joynix28.camera.core.Dress
 import io.github.joynix28.camera.core.Kind
 import io.github.joynix28.camera.core.Looks
 import io.github.joynix28.camera.core.Mode
@@ -67,7 +68,9 @@ import kotlinx.coroutines.withContext
 import kotlin.math.roundToInt
 
 /** Every mode where a picture can be painted. */
-internal fun canStyle(m: Mode) = m.kind != Kind.SPHERE && m != Mode.SCAN && m != Mode.SLOW && m != Mode.DUO
+internal fun canStyle(m: Mode) = m != Mode.SCAN
+/** Two pictures at once, or many joined into one: their colours can be chosen, not the rest. */
+private fun coloursOnly(m: Mode) = m.kind == Kind.SPHERE || m == Mode.DUO
 private fun blurs(m: Mode) = m == Mode.PORTRAIT || m == Mode.CINEMA
 
 /** Always in sight, on the picture: it says which style is on. */
@@ -79,28 +82,33 @@ internal fun EffectsButton(deck: Deck, mode: Mode, open: Boolean, modifier: Modi
     }
 }
 
-private enum class Tab(val title: Int, val icon: Int) { STYLE(R.string.s_style, R.drawable.ic_palette), FACE(R.string.fx_face, R.drawable.ic_face), FUN(R.string.fx_fun, R.drawable.ic_wand), BLUR(R.string.fx_aperture, R.drawable.ic_aperture), LIGHT(R.string.fx_light, R.drawable.ic_sun), MINE(R.string.fx_mine, R.drawable.ic_star) }
+internal enum class Tab(val title: Int, val icon: Int) { STYLE(R.string.s_style, R.drawable.ic_palette), FACE(R.string.fx_face, R.drawable.ic_face), FUN(R.string.fx_fun, R.drawable.ic_wand), BLUR(R.string.fx_aperture, R.drawable.ic_aperture), LIGHT(R.string.fx_light, R.drawable.ic_sun), MINE(R.string.fx_mine, R.drawable.ic_star) }
 
 /** Styles, face, aperture, light. What is moved shows at once in the viewfinder above. */
 @Composable
 internal fun Effects(deck: Deck, mode: Mode, close: () -> Unit) {
-    val tabs = Tab.entries.filter { it != Tab.BLUR || blurs(mode) }; var tab by remember { mutableStateOf(if (mode == Mode.PORTRAIT) Tab.BLUR else Tab.STYLE) }
+    val d = remember(mode) { deck.settings.dress(mode) }; val base by produceState<Bitmap?>(null) { value = (if (mode == Mode.DUO) deck.duo.sample() else deck.engine.sample()) ?: deck.grab()?.let { Bitmap.createScaledBitmap(it, 96, 128, true) } }
+    val tabs = Tab.entries.filter { if (coloursOnly(mode)) it == Tab.STYLE || it == Tab.LIGHT || it == Tab.MINE else it != Tab.BLUR || blurs(mode) }; var tab by remember { mutableStateOf(if (mode == Mode.PORTRAIT) Tab.BLUR else Tab.STYLE) }
     Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)).background(Color(0xF2101114)).tap {}.navigationBarsPadding().padding(top = 14.dp, bottom = 14.dp), Arrangement.spacedBy(14.dp)) {
-        Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp), Arrangement.spacedBy(6.dp), Alignment.CenterVertically) {
-            Row(Modifier.weight(1f).horizontalScroll(rememberScrollState())) { for (t in tabs) { val on = t == tab; Row(Modifier.height(38.dp).springy(.05f).clip(CircleShape).background(if (on) Ink.raised else Color.Transparent).tap(stringResource(t.title)) { tab = t }.padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) { Glyph(t.icon, 17.dp, if (on) Ink.sun else Ink.soft); Spacer(Modifier.width(6.dp)); Say(stringResource(t.title), size = 13, color = if (on) Ink.white else Ink.soft, weight = FontWeight.SemiBold, lines = 1) } } }
-            RoundButton(R.drawable.ic_check, stringResource(R.string.close), size = 38.dp, tint = Ink.black, back = Ink.sun, turns = false, onClick = close)
-        }
-        Box(Modifier.fillMaxWidth().height(208.dp)) { when (tab) { Tab.STYLE -> Styles(deck, mode); Tab.FACE -> Face(deck); Tab.FUN -> Fun(deck); Tab.BLUR -> Blur(deck, mode); Tab.LIGHT -> Light(deck); Tab.MINE -> Mine(deck, mode) } }
+        Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp), Arrangement.spacedBy(6.dp), Alignment.CenterVertically) { Tabs(tabs, tab, Modifier.weight(1f)) { tab = it }; RoundButton(R.drawable.ic_check, stringResource(R.string.close), size = 38.dp, tint = Ink.black, back = Ink.sun, turns = false, onClick = close) }
+        if (mode == Mode.SLOW) Say(stringResource(R.string.fx_slow), Modifier.padding(horizontal = 20.dp), 12, Ink.soft)
+        Box(Modifier.fillMaxWidth().height(208.dp)) { Wardrobe(deck, d, tab, base, mode) }
     }
 }
 
 @Composable
-private fun Styles(deck: Deck, mode: Mode) {
-    val set = deck.style(mode); val now by set.flow.collectAsStateWithLifecycle(); var shelf by remember { mutableStateOf(now.shelf) }; val view = LocalView.current
+internal fun Tabs(tabs: List<Tab>, tab: Tab, modifier: Modifier, pick: (Tab) -> Unit) = Row(modifier.horizontalScroll(rememberScrollState())) { for (t in tabs) { val on = t == tab; Row(Modifier.height(38.dp).springy(.05f).clip(CircleShape).background(if (on) Ink.raised else Color.Transparent).tap(stringResource(t.title)) { pick(t) }.padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) { Glyph(t.icon, 17.dp, if (on) Ink.sun else Ink.soft); Spacer(Modifier.width(6.dp)); Say(stringResource(t.title), size = 13, color = if (on) Ink.white else Ink.soft, weight = FontWeight.SemiBold, lines = 1) } } }
+
+/** One drawer of choices. @param mode null for a picture that was already taken */
+@Composable
+internal fun Wardrobe(deck: Deck, d: Dress, tab: Tab, base: Bitmap?, mode: Mode?) = when (tab) { Tab.STYLE -> Styles(deck, d, base); Tab.FACE -> Face(d); Tab.FUN -> Fun(d); Tab.BLUR -> Blur(deck, d, mode); Tab.LIGHT -> Light(deck, d, mode); Tab.MINE -> Mine(deck, d, mode) }
+
+@Composable
+private fun Styles(deck: Deck, d: Dress, base: Bitmap?) {
+    val set = d.style; val now by set.flow.collectAsStateWithLifecycle(); var shelf by remember { mutableStateOf(now.shelf) }; val view = LocalView.current
     // The scene itself, once in each style: a name says little, a picture says it all.
-    val base by produceState<Bitmap?>(null) { value = deck.engine.sample() ?: deck.grab()?.let { Bitmap.createScaledBitmap(it, 96, 128, true) } }
     val ctx = LocalContext.current; val scope = rememberCoroutineScope(); val wrong = stringResource(R.string.lut_wrong); var mine by remember { mutableStateOf(deck.own) }
-    val ask = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { u -> if (u != null) scope.launch { if (deck.bring(u, mode)) mine = deck.own else android.widget.Toast.makeText(ctx, wrong, android.widget.Toast.LENGTH_LONG).show() } }
+    val ask = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { u -> if (u != null) scope.launch { if (deck.bring(u, set)) mine = deck.own else android.widget.Toast.makeText(ctx, wrong, android.widget.Toast.LENGTH_LONG).show() } }
     val all by produceState<Map<Style, ImageBitmap>>(emptyMap(), base, mine) { val b = base; if (b != null) value = withContext(Dispatchers.Default) { val w = b.width; val h = b.height; val px = IntArray(w * h).also { b.getPixels(it, 0, w, 0, 0, w, h) }; val c = FloatArray(3)
         Style.entries.associateWith { s -> val o = IntArray(px.size) { i -> val p = px[i]; c[0] = (p shr 16 and 255) / 255f; c[1] = (p shr 8 and 255) / 255f; c[2] = (p and 255) / 255f; val t = mine; if (s == Style.OWN && t != null) Cube.at(t, c[0], c[1], c[2]).copyInto(c) else if (s != Style.NATURAL) Looks.paint(c, s.grade, 1f, Adjust()); (0xFF shl 24) or ((c[0] * 255).toInt() shl 16) or ((c[1] * 255).toInt() shl 8) or (c[2] * 255).toInt() }; Bitmap.createBitmap(o, w, h, Bitmap.Config.ARGB_8888).asImageBitmap() } } }
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -110,50 +118,50 @@ private fun Styles(deck: Deck, mode: Mode) {
                 Box(Modifier.size(72.dp, 86.dp).clip(RoundedCornerShape(16.dp)).background(Ink.raised).then(if (on) Modifier.border(2.5.dp, Ink.sun, RoundedCornerShape(16.dp)) else Modifier)) { all[s]?.let { androidx.compose.foundation.Image(it, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop) } }
                 Spacer(Modifier.height(5.dp)); Say(n, size = 11, color = if (on) Ink.sun else Ink.soft, weight = FontWeight.SemiBold, lines = 1, style = TextStyle(textAlign = TextAlign.Center)) } }
             if (shelf == Shelf.COLOUR) { val n = stringResource(R.string.lut_add); Column(Modifier.width(72.dp).springy(.05f).tap(n) { ask.launch(arrayOf("*/*")) }, horizontalAlignment = Alignment.CenterHorizontally) { Box(Modifier.size(72.dp, 86.dp).clip(RoundedCornerShape(16.dp)).background(Ink.raised), Alignment.Center) { Glyph(R.drawable.ic_plus, 24.dp, Ink.soft) }; Spacer(Modifier.height(5.dp)); Say(n, size = 11, color = Ink.soft, weight = FontWeight.SemiBold, lines = 1) } } }
-        if (now != Style.NATURAL) Dial(R.string.fx_strength, deck.settings.strength, 0f..1f)
+        if (now != Style.NATURAL) Dial(R.string.fx_strength, d.strength, 0f..1f)
     }
 }
 
 @Composable
-private fun Face(deck: Deck) = Column(verticalArrangement = Arrangement.spacedBy(4.dp)) { val s = deck.settings; val a by s.smooth2.flow.collectAsStateWithLifecycle(); val b by s.glow.flow.collectAsStateWithLifecycle(); val c by s.even.flow.collectAsStateWithLifecycle()
-    Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp), Arrangement.spacedBy(8.dp)) { for ((x, t) in listOf(Skin.NONE to R.string.off, Skin.NATURAL to R.string.sk_natural, Skin.LUMINOUS to R.string.sk_luminous, Skin.DEWY to R.string.sk_dewy, Skin.MATTE to R.string.sk_matte)) Chip(stringResource(t), a == x.smooth && b == x.glow && c == x.even) { s.smooth2.value = x.smooth; s.glow.value = x.glow; s.even.value = x.even } }
-    Dial(R.string.fx_smooth, s.smooth2, 0f..1f); Dial(R.string.fx_glow, s.glow, 0f..1f); Dial(R.string.fx_even, s.even, 0f..1f); Say(stringResource(R.string.fx_face_text), Modifier.padding(horizontal = 20.dp), 11, Ink.faint, lines = 1) }
+private fun Face(s: Dress) = Column(verticalArrangement = Arrangement.spacedBy(4.dp)) { val a by s.smooth.flow.collectAsStateWithLifecycle(); val b by s.glow.flow.collectAsStateWithLifecycle(); val c by s.even.flow.collectAsStateWithLifecycle()
+    Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp), Arrangement.spacedBy(8.dp)) { for ((x, t) in listOf(Skin.NONE to R.string.off, Skin.NATURAL to R.string.sk_natural, Skin.LUMINOUS to R.string.sk_luminous, Skin.DEWY to R.string.sk_dewy, Skin.MATTE to R.string.sk_matte)) Chip(stringResource(t), a == x.smooth && b == x.glow && c == x.even) { s.smooth.value = x.smooth; s.glow.value = x.glow; s.even.value = x.even } }
+    Dial(R.string.fx_smooth, s.smooth, 0f..1f); Dial(R.string.fx_glow, s.glow, 0f..1f); Dial(R.string.fx_even, s.even, 0f..1f); Say(stringResource(R.string.fx_face_text), Modifier.padding(horizontal = 20.dp), 11, Ink.faint, lines = 1) }
 
 @Composable
-private fun Fun(deck: Deck) = Column(verticalArrangement = Arrangement.spacedBy(12.dp)) { val now by deck.settings.trick.flow.collectAsStateWithLifecycle()
-    for (l in Trick.entries.chunked(4)) Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), Arrangement.spacedBy(8.dp)) { for (x in l) { val on = x == now; val n = stringResource(x.title); Box(Modifier.weight(1f).height(56.dp).springy(.05f).clip(RoundedCornerShape(16.dp)).background(if (on) Ink.sun else Ink.raised).tap(n) { deck.settings.trick.value = x }, Alignment.Center) { Say(n, size = 12, color = if (on) Ink.black else Ink.white, weight = FontWeight.SemiBold, lines = 1) } } }
+private fun Fun(d: Dress) = Column(verticalArrangement = Arrangement.spacedBy(12.dp)) { val now by d.trick.flow.collectAsStateWithLifecycle()
+    for (l in Trick.entries.chunked(4)) Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), Arrangement.spacedBy(8.dp)) { for (x in l) { val on = x == now; val n = stringResource(x.title); Box(Modifier.weight(1f).height(56.dp).springy(.05f).clip(RoundedCornerShape(16.dp)).background(if (on) Ink.sun else Ink.raised).tap(n) { d.trick.value = x }, Alignment.Center) { Say(n, size = 12, color = if (on) Ink.black else Ink.white, weight = FontWeight.SemiBold, lines = 1) } } }
     Say(stringResource(R.string.fx_fun_text), Modifier.padding(horizontal = 20.dp), 12, Ink.faint) }
 internal val Trick.title: Int get() = when (this) { Trick.NONE -> R.string.off; Trick.MIRROR -> R.string.tr_mirror; Trick.FOUR -> R.string.tr_four; Trick.KALEIDO -> R.string.tr_kaleido; Trick.FISHEYE -> R.string.tr_fisheye; Trick.MOSAIC -> R.string.tr_mosaic; Trick.GLITCH -> R.string.tr_glitch; Trick.SKETCH -> R.string.tr_sketch }
 
 @Composable
-private fun Blur(deck: Deck, mode: Mode) {
-    val set = deck.stop(mode); val f by set.flow.collectAsStateWithLifecycle(); val b by deck.settings.bokeh.flow.collectAsStateWithLifecycle(); val bars by deck.settings.cineBars.flow.collectAsStateWithLifecycle(); val l = Aperture.stops; val i = l.indices.minBy { kotlin.math.abs(l[it] - f) }; val view = LocalView.current
+private fun Blur(deck: Deck, d: Dress, mode: Mode?) {
+    val set = d.stop; val f by set.flow.collectAsStateWithLifecycle(); val b by d.bokeh.flow.collectAsStateWithLifecycle(); val bars by deck.settings.cineBars.flow.collectAsStateWithLifecycle(); val l = Aperture.stops; val i = l.indices.minBy { kotlin.math.abs(l[it] - f) }; val view = LocalView.current
     Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Say(if (f >= 16f) stringResource(R.string.fx_all_sharp) else Aperture.words(f), size = 26, color = Ink.sun, weight = FontWeight.Bold)
         Slide(1f - i / (l.size - 1f)) { v -> val n = l[((1 - v) * (l.size - 1)).roundToInt()]; if (n != set.value) { set.value = n; view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK) } }
-        Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp), Arrangement.spacedBy(8.dp)) { for ((x, t) in listOf(Bokeh.ROUND to R.string.bk_round, Bokeh.HEXAGON to R.string.bk_hexagon, Bokeh.CINEMA to R.string.bk_cinema, Bokeh.SWIRL to R.string.bk_swirl)) Chip(stringResource(t), x == b) { deck.settings.bokeh.value = x }; if (mode == Mode.CINEMA) Chip("2.39:1", bars) { deck.settings.cineBars.value = !bars } }
+        Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp), Arrangement.spacedBy(8.dp)) { for ((x, t) in listOf(Bokeh.ROUND to R.string.bk_round, Bokeh.HEXAGON to R.string.bk_hexagon, Bokeh.CINEMA to R.string.bk_cinema, Bokeh.SWIRL to R.string.bk_swirl)) Chip(stringResource(t), x == b) { d.bokeh.value = x }; if (mode == Mode.CINEMA) Chip("2.39:1", bars) { deck.settings.cineBars.value = !bars } }
         Say(stringResource(R.string.fx_aperture_text), Modifier.padding(horizontal = 20.dp), 12, Ink.faint, style = TextStyle(textAlign = TextAlign.Center))
     }
 }
 
 /** Looks the user made: the style, the light, the face, the aperture, the finish and the quality, all at once. */
 @Composable
-private fun Mine(deck: Deck, mode: Mode) { val s = deck.settings; val all by s.saved.flow.collectAsStateWithLifecycle(); val looks = remember(all) { s.looks() }; var name by remember { mutableStateOf("") }; var drop by remember { mutableStateOf(false) }; val style = stringResource(deck.style(mode).value.title); val view = LocalView.current
+private fun Mine(deck: Deck, d: Dress, mode: Mode?) { val s = deck.settings; val all by s.saved.flow.collectAsStateWithLifecycle(); val looks = remember(all) { s.looks() }; var name by remember { mutableStateOf("") }; var drop by remember { mutableStateOf(false) }; val style = stringResource(d.style.value.title); val view = LocalView.current
     Column(Modifier.verticalScrollable().padding(horizontal = 16.dp), Arrangement.spacedBy(12.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        if (mode != null) Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             androidx.compose.material3.OutlinedTextField(name, { name = it.take(24) }, Modifier.weight(1f), placeholder = { Say(style, color = Ink.faint) }, singleLine = true, shape = RoundedCornerShape(18.dp))
             Chip(stringResource(R.string.fx_keep), true, icon = R.drawable.ic_plus) { val base = name.trim().ifEmpty { style }; var n = base; var i = 2; if (name.isBlank()) while (looks.any { it.first == n }) n = "$base ${i++}"; s.keep(n); name = ""; view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK) } }
         if (looks.isEmpty()) Say(stringResource(R.string.fx_mine_text), size = 13, color = Ink.soft)
-        else { for (l in looks.chunked(3)) Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp)) { for ((n, o) in l) Box(Modifier.weight(1f).height(48.dp).springy(.05f).clip(RoundedCornerShape(16.dp)).background(if (drop) Color(0xFF4A1F1D) else Ink.raised).tap(n) { if (drop) s.forget(n) else s.wear(o); view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK) }.padding(horizontal = 8.dp), Alignment.Center) { Say(n, size = 13, weight = FontWeight.SemiBold, lines = 1) }; repeat(3 - l.size) { Spacer(Modifier.weight(1f)) } }
+        else { for (l in looks.chunked(3)) Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp)) { for ((n, o) in l) Box(Modifier.weight(1f).height(48.dp).springy(.05f).clip(RoundedCornerShape(16.dp)).background(if (drop) Color(0xFF4A1F1D) else Ink.raised).tap(n) { if (drop) s.forget(n) else if (mode != null) s.wear(o) else d.wear(o); view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK) }.padding(horizontal = 8.dp), Alignment.Center) { Say(n, size = 13, weight = FontWeight.SemiBold, lines = 1) }; repeat(3 - l.size) { Spacer(Modifier.weight(1f)) } }
             Chip(stringResource(if (drop) R.string.fx_drop_on else R.string.delete), drop, icon = R.drawable.ic_trash) { drop = !drop } }
     } }
 
 @Composable
-private fun Light(deck: Deck) { val s = deck.settings; val ev by deck.ev.collectAsStateWithLifecycle(); val c = deck.lens()
+private fun Light(deck: Deck, s: Dress, mode: Mode?) { val ev by deck.ev.collectAsStateWithLifecycle(); val c = deck.lens()
     Column(Modifier.verticalScrollable()) {
-        if (c != null && c.evs.upper > c.evs.lower) Dial(stringResource(R.string.fx_exposure), "%+.1f".format(deck.evStops()), (ev - c.evs.lower).toFloat() / (c.evs.upper - c.evs.lower)) { deck.ev((c.evs.lower + it * (c.evs.upper - c.evs.lower)).roundToInt()) }
+        if (mode != null && mode != Mode.DUO && c != null && c.evs.upper > c.evs.lower) Dial(stringResource(R.string.fx_exposure), "%+.1f".format(deck.evStops()), (ev - c.evs.lower).toFloat() / (c.evs.upper - c.evs.lower)) { deck.ev((c.evs.lower + it * (c.evs.upper - c.evs.lower)).roundToInt()) }
         Dial(R.string.fx_shadows, s.shadows, -1f..1f); Dial(R.string.fx_lights, s.lights, -1f..1f); Dial(R.string.s_contrast, s.punch, -1f..1f); Dial(R.string.fx_saturation, s.colour, -1f..1f); Dial(R.string.fx_warmth, s.warm, -1f..1f)
-        Row(Modifier.fillMaxWidth().padding(top = 6.dp), Arrangement.Center) { Chip(stringResource(R.string.reset), false) { deck.release(); for (x in listOf(s.shadows, s.lights, s.punch, s.colour, s.warm)) x.value = 0f } }
+        Row(Modifier.fillMaxWidth().padding(top = 6.dp), Arrangement.Center) { Chip(stringResource(R.string.reset), false) { if (mode != null) deck.release(); for (x in listOf(s.shadows, s.lights, s.punch, s.colour, s.warm)) x.value = 0f } }
     } }
 
 /** A name, a slider, a number. The middle, or zero, is easy to find again. */

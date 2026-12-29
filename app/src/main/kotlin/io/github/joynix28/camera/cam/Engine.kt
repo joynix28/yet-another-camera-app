@@ -512,7 +512,7 @@ class Engine(private val ctx: Context, private val settings: Settings, private v
             val b = base(CameraDevice.TEMPLATE_STILL_CAPTURE); b.addTarget(reader.surface); if (tail.isEmpty()) raws?.let { b.addTarget(it.surface) }; if (wholeSensor && Build.VERSION.SDK_INT >= 31) b.set(CaptureRequest.SENSOR_PIXEL_MODE, CameraMetadata.SENSOR_PIXEL_MODE_MAXIMUM_RESOLUTION)
             val f = facts(t); b.set(CaptureRequest.JPEG_ORIENTATION, f.turn); b.set(CaptureRequest.JPEG_QUALITY, settings.quality.value.toByte()); f.place?.let { b.set(CaptureRequest.JPEG_GPS_LOCATION, it) }
             if (CaptureRequest.CONTROL_ENABLE_ZSL.name in cam!!.keys && raws == null && settings.flash.value != Flash.ON && p.mode == Mode.AUTO && p.quality == Quality.FAST) b.set(CaptureRequest.CONTROL_ENABLE_ZSL, true)
-            val pend = Pending(dish(p), f, store.name("IMG_", t, tail.ifEmpty { this.tail }), cut, if (tail.isEmpty()) moment() else 0L); pendings += pend
+            val pend = Pending(dish(p), f, store.name("IMG_", t, tail.ifEmpty { this.tail }), cut, if (tail.isEmpty()) moment() else 0L, p.mode == Mode.CINEMA && brush.blur > 0); pendings += pend
             s.capture(b.build(), object : CameraCaptureSession.CaptureCallback() {
                 override fun onCaptureStarted(s: CameraCaptureSession, q: CaptureRequest, ts: Long, n: Long) { shutter() }
                 override fun onCaptureCompleted(s: CameraCaptureSession, q: CaptureRequest, r: TotalCaptureResult) { then(); if (raws != null && tail.isEmpty()) { rawResults[r[CaptureResult.SENSOR_TIMESTAMP] ?: 0] = r to pend; lab.post { pairRaw() } } }
@@ -550,7 +550,7 @@ class Engine(private val ctx: Context, private val settings: Settings, private v
         val i = runCatching { r.acquireNextImage() }.getOrNull() ?: return; val bytes = i.use { val b = it.planes[0].buffer; ByteArray(b.remaining()).also(b::get) }
         val p = pendings.poll() ?: return; val x = p.dish; if (maker != null) { Journal.note("maker photo here, ${bytes.size / 1024} KB"); settings.makerLost.value = 0 }
         if (maker != null) _state.update { it.copy(hold = false, work = .95f) }
-        save(at = p.at) { if (fmt != ImageFormat.HEIC && !x.plan.mode.films && (needsWork(p.k, x) || p.portrait || x.brush.face || x.shines && p.at == 0L && !p.name.contains("_BURST"))) worked(bytes, p) else if (fmt == ImageFormat.HEIC) store.file(bytes, p.name, "heic", "image/heic", p.facts, false) else store.file(bytes, p.name, "jpg", "image/jpeg", p.facts, false) }
+        save(at = p.at) { if (fmt != ImageFormat.HEIC && if (x.plan.mode.films) x.brush.colours || x.brush.face || p.portrait else (needsWork(p.k, x) || p.portrait || x.brush.face || x.shines && p.at == 0L && !p.name.contains("_BURST"))) worked(bytes, p) else if (fmt == ImageFormat.HEIC) store.file(bytes, p.name, "heic", "image/heic", p.facts, false) else store.file(bytes, p.name, "jpg", "image/jpeg", p.facts, false) }
         if (job == null) _state.update { it.copy(work = null) }
     }
     private fun shape(d: Dish): Float { val r = d.ratio; val p = d.plan; return if (p.mode.films || r == Ratio.R43 || r == Ratio.R169 && !p.bayer) 0f else r.long }
@@ -559,16 +559,12 @@ class Engine(private val ctx: Context, private val settings: Settings, private v
     private fun side(w: Int, h: Int, k: Float, d: Dish, full: Int = 0): Int { val r = shape(d).takeIf { it > 0 } ?: (maxOf(w, h).toFloat() / minOf(w, h)); val mp = if (d.plan.mode == Mode.HIRES) (if (wholeSensor) 0 else if (d.points == 25) 25 else 50) else d.points
         return if (mp > 0) kotlin.math.sqrt(mp * 1_000_000.0 * r).toInt() else if (full > 0) full else if (k > 1.01f) maxOf(w, h) else 0 }
     /** Shape, size and style: the last things done to any photo. The frame given is closed. */
-    private fun last(f: Frame, k: Float, turn: Int, d: Dish, full: Int = 0): Frame { val b = d.brush; val r = shape(d); val n = side(f.w, f.h, k, d, full); val o = if (k > 1.01f || r > 0 || n > 0) f.use { it.crop(k, r, n) } else f; if (b.trick > 0) o.trick(b.trick, turn); o.bloom(b.bloom); b.table?.let(o::paint); o.finishing(b.vignette, b.grain); return o }
+    private fun last(f: Frame, k: Float, turn: Int, d: Dish, full: Int = 0): Frame { val b = d.brush; val r = shape(d); val n = side(f.w, f.h, k, d, full); val o = if (k > 1.01f || r > 0 || n > 0) f.use { it.crop(k, r, n) } else f; o.dress(b, turn); return o }
     /** The people: what is behind them out of focus, their skin smoothed. */
-    private fun people(f: Frame, turn: Int, blur: Boolean, b: Brush) {
-        if (!b.face && !(blur && b.blur > 0)) return; val m = person.mask(f, turn); if (m.average() < .02) { if (blur) trouble.value = Trouble.NOBODY; return }
-        if (b.face) f.beauty(m, io.github.joynix28.camera.lab.Person.N, b.smooth, b.glow, b.even)
-        if (blur && b.blur > 0) f.portrait(m, io.github.joynix28.camera.lab.Person.N, b.blur, when (b.bokeh) { io.github.joynix28.camera.core.Bokeh.ROUND -> 0; io.github.joynix28.camera.core.Bokeh.HEXAGON -> 1; io.github.joynix28.camera.core.Bokeh.CINEMA -> if (turn % 180 == 0) 2 else 3; io.github.joynix28.camera.core.Bokeh.SWIRL -> 4 })
-    }
+    private fun people(f: Frame, turn: Int, blur: Boolean, b: Brush, say: Boolean = true) { if (!person.dress(f, turn, b, blur) && blur && say) trouble.value = Trouble.NOBODY }
     private fun worked(bytes: ByteArray, p: Pending): Uri {
         val was = androidx.exifinterface.media.ExifInterface(bytes.inputStream()); val b = android.graphics.BitmapFactory.decodeByteArray(bytes, 0, bytes.size); val f = Frame.of(b); b.recycle()
-        people(f, was.rotationDegrees, p.portrait, p.dish.brush); return last(f, p.k, was.rotationDegrees, p.dish).use { store.frame(it, p.name, settings.quality.value, p.facts.copy(turn = was.rotationDegrees, iso = was.getAttributeInt(androidx.exifinterface.media.ExifInterface.TAG_PHOTOGRAPHIC_SENSITIVITY, 0), exposure = (was.getAttributeDouble(androidx.exifinterface.media.ExifInterface.TAG_EXPOSURE_TIME, 0.0) * 1e9).toLong()), p.dish.shines) }
+        people(f, was.rotationDegrees, p.portrait, p.dish.brush, !p.dish.plan.mode.films); return last(f, p.k, was.rotationDegrees, p.dish).use { store.frame(it, p.name, settings.quality.value, p.facts.copy(turn = was.rotationDegrees, iso = was.getAttributeInt(androidx.exifinterface.media.ExifInterface.TAG_PHOTOGRAPHIC_SENSITIVITY, 0), exposure = (was.getAttributeDouble(androidx.exifinterface.media.ExifInterface.TAG_EXPOSURE_TIME, 0.0) * 1e9).toLong()), p.dish.shines) }
     }
 
     /** What the sensor gave, untouched, for those who finish their photos on a computer. */
@@ -701,6 +697,11 @@ class Engine(private val ctx: Context, private val settings: Settings, private v
     fun inLab(f: () -> Unit) = lab.post(f)
     fun saved(u: Uri) { _last.value = u }
     fun forget() { _last.value = null }
+    /** A film is in the gallery. */
+    var filmed: ((Uri, Mode) -> Unit)? = null
+    internal val people: io.github.joynix28.camera.lab.Person get() = person
+    /** The paint in use. */
+    internal val taste: Brush get() = brush
 
     // ---------------------------------------------------------------- films
 
@@ -721,7 +722,7 @@ class Engine(private val ctx: Context, private val settings: Settings, private v
     private fun endFilm() {
         if (!_state.value.filming) return; val ok = film?.stop() == true; if (painting) painter.film(null); val x = reel; reel = null
         _state.update { it.copy(filming = false, paused = false) }; refresh(); if (settings.sound.value) sounds.play(MediaActionSound.STOP_VIDEO_RECORDING)
-        if (x != null) lab.post { if (ok) _last.value = store.keep(x) else { store.drop(x); trouble.value = Trouble.FILM } }
+        val m = plan?.mode ?: Mode.VIDEO; if (x != null) lab.post { if (ok) { val u = store.keep(x); _last.value = u; filmed?.invoke(u, m) } else { store.drop(x); trouble.value = Trouble.FILM } }
     }
 
     // ---------------------------------------------------------------- looking at the scene

@@ -59,11 +59,11 @@ class Globe(private val engine: Engine, private val motion: Motion, private val 
         engine.inLab {
             try {
                 val sp = sphere ?: return@inLab; sp.settle()
-                val W = settings.sphereWidth.value; val H = W / 2; val b = Bitmap.createBitmap(W, H, Bitmap.Config.ARGB_8888); val part = sp.render(b); sp.close(); sphere = null
+                val W = settings.sphereWidth.value; val H = W / 2; val b = Bitmap.createBitmap(W, H, Bitmap.Config.ARGB_8888); val part = sp.render(b); sp.close(); sphere = null; if (mode == Mode.SPHERE || part > .8f) Native.sphereFill(b); val limits = if (mode == Mode.SPHERE || part > .8f) null else Native.sphereBand(b); engine.taste.table?.let { Native.bitmapPaint(b, it, io.github.joynix28.camera.core.Looks.N) }
                 val time = began; val facts = Facts(time)
-                val uri = if (mode == Mode.SPHERE || part > .8f) { Native.sphereFill(b); store.bitmap(b, store.name("PANO_", time, "_360"), 92, facts, Xmp.sphere(W, H, 0, 0, W, H)) }
+                val uri = if (mode == Mode.SPHERE || part > .8f) { store.bitmap(b, store.name("PANO_", time, "_360"), 92, facts, Xmp.sphere(W, H, 0, 0, W, H)) }
                 else {
-                    val (l, t, r, bo) = Native.sphereBand(b); val w = (r - l).coerceAtMost(W); val cut = Bitmap.createBitmap(w, bo - t, Bitmap.Config.ARGB_8888); val cv = android.graphics.Canvas(cut); val p = android.graphics.Paint()
+                    val (l, t, r, bo) = limits!!; val w = (r - l).coerceAtMost(W); val cut = Bitmap.createBitmap(w, bo - t, Bitmap.Config.ARGB_8888); val cv = android.graphics.Canvas(cut); val p = android.graphics.Paint()
                     cv.drawBitmap(b, -l.toFloat(), -t.toFloat(), p); if (r > W) cv.drawBitmap(b, (W - l).toFloat(), -t.toFloat(), p)
                     store.bitmap(cut, store.name("PANO_", time), 94, facts, Xmp.sphere(W, H, l, t, w, bo - t)).also { cut.recycle() }
                 }

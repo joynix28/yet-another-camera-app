@@ -380,4 +380,10 @@
     <string name="trial_good">All good: %1$d checks out of %1$d.</string>
     <string name="trial_bad">%1$d work, %2$d do not. Send the file so that they can be repaired.</string>
     <string name="trial_hurry">Quick changes of mode</string>
+    <string name="fx_slow">In slow motion the effect is added once the film is over.</string>
+    <string name="rt_save">Save</string>
+    <string name="rt_wrong">This file cannot be read.</string>
+    <string name="rt_film">One picture of the film. The whole film is painted when you save, and the first one stays.</string>
+    <string name="rt_going">Painting the film: %1$d %%</string>
+    <string name="rt_other">Open another</string>
 </resources>

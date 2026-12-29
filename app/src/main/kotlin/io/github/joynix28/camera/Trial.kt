@@ -70,7 +70,7 @@ class Trial(private val deck: Deck) {
         for (m in listOf(Mode.PORTRAIT, Mode.NIGHT, Mode.MACRO, Mode.PRO, Mode.HIRES, Mode.TRAILS, Mode.SCAN)) if (deck.can(m)) add(Step(plain(m), m, best) { if (m == Mode.PORTRAIT) fstop.lend(1.4f) })
         add(Step(video, Mode.VIDEO)); add(Step("$video · ${w(Style.MONO_HARD.title)}", Mode.VIDEO, grey = true) { style.lend(Style.MONO_HARD) }); if (main.films.any { it.fps == 60 }) add(Step("$video · 60", Mode.VIDEO) { filmFps.lend(60) })
         if (main.hlg) add(Step("$video · HDR", Mode.VIDEO) { filmHdr.lend(true) })
-        for (m in listOf(Mode.CINEMA, Mode.LAPSE, Mode.SLOW, Mode.DUO)) if (deck.can(m)) add(Step(plain(m), m) { if (m == Mode.CINEMA) cineStop.lend(1.4f) })
+        for (m in listOf(Mode.CINEMA, Mode.LAPSE, Mode.SLOW, Mode.DUO)) if (deck.can(m)) add(Step(plain(m), m, grey = m == Mode.LAPSE || m == Mode.DUO) { if (m == Mode.CINEMA) cineStop.lend(1.4f); if (m == Mode.LAPSE || m == Mode.DUO) style.lend(Style.MONO_HARD) })
         for (m in listOf(Mode.PANORAMA, Mode.SPHERE)) if (deck.can(m)) add(Step(plain(m), m, shot = false))
     }
     private fun name(q: Quality) = when (q) { Quality.FAST -> w(R.string.q_fast); Quality.FUSION -> w(R.string.q_fusion); Quality.RAW -> "RAW"; Quality.MAKER -> android.os.Build.MANUFACTURER }

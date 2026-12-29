@@ -24,6 +24,14 @@ internal class Person(private val ctx: Context) {
         return Turns.back(up, N, turn)
     }
 
+    /** What is behind them out of focus, their skin smoothed. @return false when nobody is there */
+    fun dress(f: Frame, turn: Int, b: io.github.joynix28.camera.cam.Brush, blur: Boolean): Boolean {
+        if (!b.face && !(blur && b.blur > 0)) return true; val m = mask(f, turn); if (m.average() < .02) return false
+        if (b.face) f.beauty(m, N, b.smooth, b.glow, b.even)
+        if (blur && b.blur > 0) f.portrait(m, N, b.blur, when (b.bokeh) { io.github.joynix28.camera.core.Bokeh.ROUND -> 0; io.github.joynix28.camera.core.Bokeh.HEXAGON -> 1; io.github.joynix28.camera.core.Bokeh.CINEMA -> if (turn % 180 == 0) 2 else 3; io.github.joynix28.camera.core.Bokeh.SWIRL -> 4 })
+        return true
+    }
+
     /** For the viewfinder: four bytes a point, the bottom line first, and the answer in the same order. */
     @Synchronized fun live(px: ByteBuffer): FloatArray {
         val i = ByteBuffer.allocateDirect(N * N * 3 * 4).order(ByteOrder.nativeOrder()); for (y in N - 1 downTo 0) for (x in 0 until N) { val q = (y * N + x) * 4; for (k in 0..2) i.putFloat((px.get(q + k).toInt() and 255) / 255f) }; i.rewind()

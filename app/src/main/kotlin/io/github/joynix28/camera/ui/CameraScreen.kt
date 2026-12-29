@@ -157,7 +157,7 @@ fun CameraScreen(deck: Deck, here: Boolean, locked: Boolean, onReview: () -> Uni
             Box(Modifier.offset(y = y).fillMaxWidth().height(high.coerceAtMost(maxHeight)).clip(RoundedCornerShape(18.dp))) {
                 Finder(deck, double, mode); if (!double) Marks(deck, mode, here); if (globe.running) Dots(deck); if (double) Inset(deck)
                 Blink(state.shots + duo.shots); Veil(deck)
-                if (!double && !busy && canStyle(mode)) EffectsButton(deck, mode, effects, Modifier.align(Alignment.TopEnd).padding(top = if (tall) top + 50.dp else 0.dp)) { effects = !effects; panel = false }
+                if (!busy && canStyle(mode)) EffectsButton(deck, mode, effects, Modifier.align(if (double) Alignment.TopStart else Alignment.TopEnd).padding(top = if (tall) top + 50.dp else 0.dp)) { effects = !effects; panel = false }
                 if (!double && !globe.running && mode.kind != Kind.SPHERE) LensTag(deck, state.lens, lenses, Modifier.align(Alignment.TopStart).padding(top = if (tall) top + 50.dp else 0.dp)) { lenses = !lenses }
             }
             if (tall) { Box(Modifier.fillMaxWidth().height(top + 100.dp).background(Brush.verticalGradient(listOf(Color(0xA6000000), Color.Transparent)))); Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(300.dp).background(Brush.verticalGradient(listOf(Color.Transparent, Color(0xB3000000), Ink.black)))) }
@@ -192,7 +192,7 @@ fun CameraScreen(deck: Deck, here: Boolean, locked: Boolean, onReview: () -> Uni
                     else RoundButton(R.drawable.ic_flip, stringResource(R.string.flip), size = 56.dp, back = Ink.raised, enabled = !busy && mode.kind != Kind.SPHERE && mode != Mode.SLOW) { deck.flip() }
                 }
             }
-            Count(deck); if (state.hold) Still()
+            Redoing(deck, Modifier.align(Alignment.TopCenter).padding(top = top + 62.dp)); Count(deck); if (state.hold) Still()
             androidx.compose.animation.AnimatedVisibility(panel && !busy, Modifier.padding(top = top + 58.dp), enter = fadeIn() + slideInVertically { -it / 6 }, exit = fadeOut() + slideOutVertically { -it / 6 }) { Panel(deck, mode, { panel = false; onSettings() }) }
             androidx.compose.animation.AnimatedVisibility(effects && !busy, Modifier.align(Alignment.BottomCenter), enter = fadeIn() + slideInVertically { it / 4 }, exit = fadeOut() + slideOutVertically { it / 4 }) { Effects(deck, mode) { effects = false } }
             if (globe.building) Working(stringResource(R.string.sphere_building))

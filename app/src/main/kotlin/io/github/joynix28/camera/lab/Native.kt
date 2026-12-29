@@ -44,6 +44,7 @@ internal object Native {
     @JvmStatic external fun sphereRender(s: Long, b: Bitmap): Float
     @JvmStatic external fun sphereBand(b: Bitmap): IntArray
     @JvmStatic external fun sphereFill(b: Bitmap)
+    @JvmStatic external fun bitmapPaint(b: Bitmap, table: ByteArray, n: Int)
     @JvmStatic external fun sphereFree(s: Long)
     @JvmStatic external fun look(y: ByteBuffer, w: Int, h: Int, stride: Int, overlay: Bitmap?, edges: Boolean, burnt: Boolean): FloatArray
 }
@@ -79,6 +80,8 @@ internal class Frame private constructor(internal var p: Long) : AutoCloseable {
     /** As it is stored, not turned. */
     fun bitmap(): Bitmap = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888).also { check(Native.frameInto(p, it)) }
     fun scan() = Native.frameScan(p)
+    /** The paint of a style, in the order of the viewfinder. The people are dressed apart: see [Person.dress]. */
+    fun dress(b: io.github.joynix28.camera.cam.Brush, turn: Int) { if (b.trick > 0) trick(b.trick, turn); bloom(b.bloom); b.table?.let(::paint); finishing(b.vignette, b.grain) }
     /** @param shape 0 round, 1 hexagon, 2 and 3 ovals, 4 swirl */
     fun portrait(mask: FloatArray, n: Int, strength: Float, shape: Int) = Native.framePortrait(p, mask, n, n, strength, shape)
     override fun close() { if (p != 0L) { Native.frameFree(p); p = 0 } }

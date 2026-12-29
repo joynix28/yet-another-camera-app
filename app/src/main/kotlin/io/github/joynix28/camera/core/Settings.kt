@@ -30,6 +30,17 @@ class Setting<T>(first: T, private val save: (T) -> Unit) {
     fun lend(v: T) { f.value = v }
 }
 
+/** All that is painted on a picture, whether it is being taken or was taken long ago. */
+class Dress(val style: Setting<Style>, val strength: Setting<Float>, val shadows: Setting<Float>, val lights: Setting<Float>, val punch: Setting<Float>, val colour: Setting<Float>, val warm: Setting<Float>, val smooth: Setting<Float>, val glow: Setting<Float>, val even: Setting<Float>, val stop: Setting<Float>, val bokeh: Setting<Bokeh>, val trick: Setting<Trick>) {
+    val all: List<Setting<*>> get() = listOf(style, strength, shadows, lights, punch, colour, warm, smooth, glow, even, stop, bokeh, trick)
+    val light get() = Adjust(shadows.value, lights.value, punch.value, colour.value, warm.value)
+    val bare get() = !Looks.changes(style.value, strength.value, light) && smooth.value == 0f && glow.value == 0f && even.value == 0f && stop.value >= 16f && trick.value == Trick.NONE
+    /** One of the user's looks, as [Settings.keep] wrote it. */
+    fun wear(o: org.json.JSONObject) { fun n(k: String, s: Setting<Float>) { if (o.has(k)) s.value = o.getDouble(k).toFloat() }; Style.entries.find { it.name == o.optString("style") }?.let { style.value = it }; Trick.entries.find { it.name == o.optString("trick") }?.let { trick.value = it }; Bokeh.entries.find { it.name == o.optString("bokehShape") }?.let { bokeh.value = it }
+        n("strength", strength); n("shadows", shadows); n("lights", lights); n("punch", punch); n("colour", colour); n("warm", warm); n("faceSmooth", smooth); n("faceGlow", glow); n("faceEven", even) }
+    companion object { private fun <T> s(v: T) = Setting(v) { }; fun fresh() = Dress(s(Style.NATURAL), s(1f), s(0f), s(0f), s(0f), s(0f), s(0f), s(0f), s(0f), s(0f), s(16f), s(Bokeh.ROUND), s(Trick.NONE)) }
+}
+
 class Settings(ctx: Context) {
     private val sp: SharedPreferences = ctx.getSharedPreferences("settings", Context.MODE_PRIVATE)
     private fun flag(k: String, d: Boolean) = Setting(sp.getBoolean(k, d)) { sp.edit().putBoolean(k, it).apply() }
@@ -116,6 +127,8 @@ class Settings(ctx: Context) {
     val duoFiles = one("duoFiles", DuoFiles.ONE)
     val duoPair = text("duoPair", "")
 
+    /** What this mode paints with: films in cinema mode keep a style and an aperture of their own. */
+    fun dress(m: Mode) = Dress(if (m == Mode.CINEMA) cineStyle else style, strength, shadows, lights, punch, colour, warm, smooth2, glow, even, if (m == Mode.CINEMA) cineStop else fstop, bokeh, trick)
     /** All that is painted over the picture. */
     val taste: List<Setting<*>> get() = listOf(style, strength, shadows, lights, punch, colour, warm, smooth2, glow, even, fstop, bokeh, cineStyle, cineStop, cineBars, falseColour, trick)
 

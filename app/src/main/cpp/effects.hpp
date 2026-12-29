@@ -21,6 +21,13 @@ inline void paint(Nv21& s, const uint8_t* t, int n) {
     } } });
 }
 
+// The same table on a picture already in red, green and blue: panoramas are made that way. Four bytes a point.
+inline void paint(uint8_t* p, int w, int h, int stride, const uint8_t* t, int n) {
+    const float k = (n - 1) / 255.f; const int G = n * 3, B = n * n * 3;
+    parallel(h, [&](int a, int z) { for (int y = a; y < z; y++) { uint8_t* q = p + (size_t)y * stride; for (int x = 0; x < w; x++, q += 4) { float R = q[0] * k, V = q[1] * k, U = q[2] * k; int ri = std::min((int)R, n - 2), gi = std::min((int)V, n - 2), bi = std::min((int)U, n - 2); float fr = R - ri, fg = V - gi, fb = U - bi; const uint8_t* s = t + (size_t)bi * B + gi * G + ri * 3;
+        for (int i = 0; i < 3; i++, s++) { auto m = [](float A, float C, float f) { return A + (C - A) * f; }; q[i] = u8(m(m(m(s[0], s[3], fr), m(s[G], s[G + 3], fr), fg), m(m(s[B], s[B + 3], fr), m(s[B + G], s[B + G + 3], fr), fg), fb)); } } } });
+}
+
 // Grain is larger than a point, or it would vanish when the photo is made smaller; it is weaker in black and in white.
 inline void finishing(Nv21& s, float vignette, float grain) {
     if (vignette <= 0 && grain <= 0) return; const float cx = s.w * .5f, cy = s.h * .5f, d = 1 / (cx * cx + cy * cy), cell = std::max(1.f, std::max(s.w, s.h) / 2200.f);

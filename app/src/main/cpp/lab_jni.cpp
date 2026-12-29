@@ -75,6 +75,7 @@ FN(jlong, frameOf)(JNIEnv* e, jclass, jobject bmp) {
 }
 FN(jfloat, sphereRender)(JNIEnv* e, jclass, jlong s, jobject bmp) { Bits b(e, bmp); return b.p ? at<Sphere>(s)->render((uint8_t*)b.p, b.i.width, b.i.height, b.i.stride) : -1.f; }
 FN(jintArray, sphereBand)(JNIEnv* e, jclass, jobject bmp) { Bits b(e, bmp); jint r[4] = {0, 0, 0, 0}; if (b.p) Sphere::band((uint8_t*)b.p, b.i.width, b.i.height, b.i.stride, r); jintArray o = e->NewIntArray(4); e->SetIntArrayRegion(o, 0, 4, r); return o; }
+FN(void, bitmapPaint)(JNIEnv* e, jclass, jobject bmp, jbyteArray t, jint n) { Bits b(e, bmp); if (!b.p || e->GetArrayLength(t) < n * n * n * 3) return; jbyte* p = e->GetByteArrayElements(t, nullptr); paint((uint8_t*)b.p, b.i.width, b.i.height, b.i.stride, (const uint8_t*)p, n); e->ReleaseByteArrayElements(t, p, JNI_ABORT); }
 FN(void, sphereFill)(JNIEnv* e, jclass, jobject bmp) { Bits b(e, bmp); if (b.p) Sphere::fill((uint8_t*)b.p, b.i.width, b.i.height, b.i.stride); }
 
 // What the viewfinder sees: mean, share of black, share of white, sharpness, then 64 columns of histogram.
