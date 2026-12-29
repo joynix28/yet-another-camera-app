@@ -25,7 +25,19 @@ class CoreTest {
         assertTrue("brighter", s.time.toDouble() * s.iso * s.gain > 33_333_333.0 * 3200 * 1.2)
         val still = Exposure.night(33_333_333, 3200, true, times, isos); assertTrue(still.time > s.time && still.iso < s.iso)
     }
-    @Test fun actionIsFast() { val sun = Exposure.action(4_000_000, 100, times, isos); assertTrue(sun.time <= 1_000_000); val room = Exposure.action(33_000_000, 800, times, isos); assertTrue(room.time <= 1_000_000_000L / 159); assertTrue(room.iso <= 3200) }
+    @Test fun thePhotoModeDecides() {
+        val sun = Recipes.auto(2_000_000, 60, times, isos, .02f, .001f, 0f, false, false); assertFalse(sun.night); assertTrue(sun.shot.frames <= 4 && sun.tone.shadows < .3f)
+        val back = Recipes.auto(4_000_000, 60, times, isos, .3f, .12f, 0f, false, false); assertTrue("darker frames", back.shot.time.toDouble() * back.shot.iso < 4_000_000.0 * 60 * .6); assertTrue(back.tone.gain > 1.5f && back.tone.shadows > .4f)
+        val child = Recipes.auto(20_000_000, 400, times, isos, .02f, .001f, .5f, false, false); assertTrue(child.shot.time <= 1_000_000_000L / 300); assertTrue(child.shot.iso <= 3200)
+        assertTrue(Recipes.auto(40_000_000, 3200, times, isos, .3f, 0f, 0f, false, false).night)
+        val r = Recipes.auto(10_000_000, 100, times, isos, .02f, .001f, 0f, false, true); assertTrue("a raw frame keeps room above", r.shot.time.toDouble() * r.shot.iso < 10_000_000.0 * 100 * .8)
+    }
+    @Test fun aStyleThatChangesNothing() { val m = Style.NATURAL.matrix(); for (i in 0 until 12) assertEquals(if (i % 4 == i / 4) 1f else 0f, m[i], 1e-4f); val b = Style.BLACK_WHITE.matrix(); assertEquals(b[0], b[4], 1e-4f) }
+    @Test fun tasteOnlyMovesWhatItSays() { val t = Tone(sharpen = .3f, clean = .5f, chroma = 1f, contrast = .3f); assertEquals(t, Taste().on(t)); assertTrue(Taste(sharp = Level.HIGH).on(t).sharpen > .5f); assertEquals(0f, Taste(contrast = Level.LOW).on(t).contrast, 0f) }
+    /** The three cameras of the back, when the phone does not join them. */
+    @Test fun theZoomChoosesTheLens() {
+        val l = listOf(Lenses.Reach("0", 1f, 1f, 10f), Lenses.Reach("2", .6f, 1f, 10f), Lenses.Reach("3", 2.6f, 1f, 10f)); assertEquals("2", Lenses.route(.6f, l, null).id); assertEquals("2", Lenses.route(.95f, l, null).id); assertEquals("0", Lenses.route(1f, l, "2").id); assertEquals("0", Lenses.route(.98f, l, "0").id); assertEquals("0", Lenses.route(2.5f, l, "0").id); assertEquals("3", Lenses.route(2.6f, l, "0").id); assertEquals("3", Lenses.route(2.55f, l, "3").id); assertEquals("3", Lenses.route(50f, l, "3").id)
+    }
     @Test fun exposureWords() { assertEquals("1/250", Exposure.words(4_000_000)); assertEquals("2 s", Exposure.words(2_000_000_000)); assertEquals("0.5 s", Exposure.words(500_000_000)) }
     @Test fun lightOnTheUsualScale() { assertEquals(15f, Exposure.ev100(1_000_000_000L / 125, 100, 16f), .2f) }
 
@@ -45,12 +57,12 @@ class CoreTest {
 
     private fun scene(ev: Float = 8f, mean: Float = .4f, black: Float = .01f, white: Float = .005f, faces: Int = 0, size: Float = 0f, edge: Boolean = false, roll: Float = 0f, shake: Float = 1f, zoom: Float = 1f) = Scene(mean, black, white, 200f, ev, 10_000_000, faces, size, edge, roll, shake, false, zoom, false)
     @Test fun advice() {
-        assertNull(Advice.think(scene(), Mode.AUTO)); assertEquals(Tip.DARK, Advice.think(scene(ev = 1f), Mode.AUTO)); assertNull(Advice.think(scene(ev = 1f), Mode.NIGHT)); assertEquals(Tip.AGAINST_LIGHT, Advice.think(scene(black = .3f, white = .1f), Mode.AUTO))
+        assertNull(Advice.think(scene(), Mode.AUTO)); assertEquals(Tip.DARK, Advice.think(scene(ev = .5f), Mode.AUTO)); assertNull(Advice.think(scene(ev = .5f), Mode.NIGHT))
         assertEquals(Tip.CROOKED, Advice.think(scene(roll = 4f), Mode.AUTO)); assertNull(Advice.think(scene(roll = 30f), Mode.AUTO)); assertEquals(Tip.FACE_CUT, Advice.think(scene(faces = 1, size = .1f, edge = true), Mode.AUTO))
     }
-    @Test fun adviceWaitsToBeSureAndDoesNotNag() { val a = Advice(); val d = scene(ev = 1f); assertNull(a.hear(d, Mode.AUTO, 0)); assertNull(a.hear(d, Mode.AUTO, 500)); assertEquals(Tip.DARK, a.hear(d, Mode.AUTO, 1300)); assertEquals(Tip.DARK, a.hear(d, Mode.AUTO, 4000)); assertNull(a.hear(d, Mode.AUTO, 7000)) }
+    @Test fun adviceWaitsToBeSureAndDoesNotNag() { val a = Advice(); val d = scene(ev = .5f); assertNull(a.hear(d, Mode.AUTO, 0)); assertNull(a.hear(d, Mode.AUTO, 500)); assertEquals(Tip.DARK, a.hear(d, Mode.AUTO, 1300)); assertEquals(Tip.DARK, a.hear(d, Mode.AUTO, 4000)); assertNull(a.hear(d, Mode.AUTO, 7000)) }
 
-    @Test fun modesAreNeverLost() { val o = Mode.order("PRO,NOTHING,PRO,AUTO"); assertEquals(Mode.PRO, o[0]); assertEquals(Mode.entries.size, o.size); assertTrue(Mode.AUTO in Mode.shown(o, Mode.entries.map { it.name }.toSet())) }
+    @Test fun fourModesInSight() { assertEquals(listOf(Mode.VIDEO, Mode.AUTO, Mode.PORTRAIT, Mode.NIGHT), Mode.main) }
     @Test fun panes() { val c = Panes.cut(9f / 16, 9f / 8); assertEquals(.25f, c.y0, 1e-3f); assertEquals(0f, c.x0, 1e-3f); val (a, b) = Panes.of(DuoLook.INSET, 1f, 0f); assertEquals(1f, a.w, 0f); assertEquals(1f, b.x + b.w, 1e-3f) }
     @Test fun masksAreTurnedBack() { val n = 4; val up = FloatArray(16); up[3] = 1f /* top right once upright */; val b = Turns.back(up, n, 90); assertEquals(1f, b[0], 0f) /* the sensor's top left */; assertEquals(1f, b.sum(), 0f); assertEquals(1f, Turns.back(up, n, 180)[12], 0f); assertEquals(1f, Turns.back(up, n, 270)[15], 0f) }
     @Test fun sphereLabel() { val j = byteArrayOf(-1, -40, -1, -32, 0, 4, 9, 9, -1, -37, 1); val o = Xmp.into(j, "hello"); assertEquals(-31, o[9].toInt()); assertEquals(j.size + 4 + 29 + 5, o.size); assertEquals(1, o.last().toInt()); assertTrue(Xmp.sphere(6144, 3072, 0, 0, 6144, 3072).contains("equirectangular")) }

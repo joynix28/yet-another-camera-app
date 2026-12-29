@@ -59,8 +59,8 @@ import io.github.joynix28.camera.ai.Task
 import io.github.joynix28.camera.cam.Report
 import io.github.joynix28.camera.cam.XiaomiTags
 import io.github.joynix28.camera.core.Grid
+import io.github.joynix28.camera.core.Level
 import io.github.joynix28.camera.core.Mic
-import io.github.joynix28.camera.core.Mode
 import io.github.joynix28.camera.core.NetUse
 import io.github.joynix28.camera.core.PhotoFormat
 import io.github.joynix28.camera.core.Setting
@@ -82,14 +82,14 @@ fun Switchable(title: String, text: String?, on: Boolean, set: (Boolean) -> Unit
 @Composable private fun Part(title: Int, content: @Composable () -> Unit) = Column(Modifier.fillMaxWidth().padding(top = 22.dp), Arrangement.spacedBy(8.dp)) { Say(stringResource(title), Modifier.padding(start = 6.dp), 14, Ink.sun, FontWeight.Bold); Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(Ink.panel).padding(horizontal = 18.dp, vertical = 12.dp), Arrangement.spacedBy(6.dp)) { content() } }
 @Composable private fun Go(title: String, text: String?, icon: Int, onClick: () -> Unit) = Row(Modifier.fillMaxWidth().springy(.02f).tap(title, onClick = onClick).padding(vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) { Glyph(icon, 22.dp, Ink.soft); Spacer(Modifier.width(16.dp)); Column(Modifier.weight(1f)) { Say(title, size = 16, weight = FontWeight.Medium); if (text != null) Say(text, size = 14, color = Ink.soft) } }
 
-private enum class Sub { MAIN, MODES, REPORT }
+private enum class Sub { MAIN, REPORT }
 
 @Composable
 fun SettingsScreen(deck: Deck, back: () -> Unit) {
     var sub by remember { mutableStateOf(Sub.MAIN) }; androidx.activity.compose.BackHandler(sub != Sub.MAIN) { sub = Sub.MAIN }
     Column(Modifier.fillMaxSize().background(Ink.black).tap {}.statusBarsPadding().imePadding()) {
-        Row(Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) { RoundButton(R.drawable.ic_back, stringResource(R.string.back), back = Ink.black, turns = false) { if (sub == Sub.MAIN) back() else sub = Sub.MAIN }; Say(stringResource(when (sub) { Sub.MAIN -> R.string.settings; Sub.MODES -> R.string.s_modes; Sub.REPORT -> R.string.s_report }), Modifier.padding(start = 6.dp), 24, weight = FontWeight.Bold) }
-        when (sub) { Sub.MAIN -> Main(deck) { sub = it }; Sub.MODES -> Modes(deck); Sub.REPORT -> Checkup(deck) }
+        Row(Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) { RoundButton(R.drawable.ic_back, stringResource(R.string.back), back = Ink.black, turns = false) { if (sub == Sub.MAIN) back() else sub = Sub.MAIN }; Say(stringResource(when (sub) { Sub.MAIN -> R.string.settings; Sub.REPORT -> R.string.s_report }), Modifier.padding(start = 6.dp), 24, weight = FontWeight.Bold) }
+        when (sub) { Sub.MAIN -> Main(deck) { sub = it }; Sub.REPORT -> Checkup(deck) }
     }
 }
 
@@ -100,6 +100,8 @@ private fun Main(deck: Deck, open: (Sub) -> Unit) {
         Part(R.string.s_photo) {
             Pick(s.format, R.string.s_format, buildList { add(PhotoFormat.JPEG to "JPEG"); if (main?.still(android.graphics.ImageFormat.HEIC, s.ratio.value) != null) add(PhotoFormat.HEIC to "HEIC"); if (android.os.Build.VERSION.SDK_INT >= 34 && main?.still(android.graphics.ImageFormat.JPEG_R, s.ratio.value) != null) add(PhotoFormat.ULTRA_HDR to "Ultra HDR") }, R.string.s_format_text)
             Pick(s.quality, R.string.s_quality, listOf(85 to stringResource(R.string.q_light), 95 to stringResource(R.string.q_high), 100 to stringResource(R.string.q_max)))
+            val three = listOf(Level.LOW to stringResource(R.string.l_low), Level.MID to stringResource(R.string.l_mid), Level.HIGH to stringResource(R.string.l_high)); Pick(s.sharp, R.string.s_sharp, three); Pick(s.clean, R.string.s_clean, three, R.string.s_clean_text); Pick(s.contrast, R.string.s_contrast, three)
+            if (main?.raw == true) Flag(s.raw, R.string.s_dng, R.string.s_dng_text)
             Pick(s.bokeh, R.string.s_bokeh, listOf(.3f to stringResource(R.string.b_soft), .55f to stringResource(R.string.b_medium), .9f to stringResource(R.string.b_strong)))
             Flag(s.mirror, R.string.s_mirror, R.string.s_mirror_text)
             Pick(s.sphereWidth, R.string.s_sphere, listOf(4096 to stringResource(R.string.q_light), 6144 to stringResource(R.string.q_high), 8192 to stringResource(R.string.q_max)), R.string.s_sphere_text)
@@ -116,7 +118,6 @@ private fun Main(deck: Deck, open: (Sub) -> Unit) {
             Flag(s.level, R.string.s_level, R.string.s_level_text); Flag(s.tips, R.string.tips_title, R.string.tips_text); Flag(s.codes, R.string.s_codes); Flag(s.histogram, R.string.s_histogram, R.string.s_histogram_text); Flag(s.zebra, R.string.s_zebra, R.string.s_zebra_text); Flag(s.peaking, R.string.s_peaking, R.string.s_peaking_text); if (main?.rates?.any { it.upper == 60 } == true) Flag(s.smooth, R.string.s_smooth, R.string.s_smooth_text)
         }
         Part(R.string.s_habits) {
-            Go(stringResource(R.string.s_modes), stringResource(R.string.s_modes_text), R.drawable.ic_mode_pro) { open(Sub.MODES) }
             Pick(s.volume, R.string.s_volume, listOf(VolumeKey.SHUTTER to stringResource(R.string.v_shutter), VolumeKey.ZOOM to "Zoom", VolumeKey.SOUND to stringResource(R.string.v_sound)))
             Flag(s.sound, R.string.s_sound); Flag(s.keepMode, R.string.s_keep, R.string.s_keep_text)
             val place by s.place.flow.collectAsStateWithLifecycle(); val ask = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { r -> s.place.value = r.values.any { it } }
@@ -158,20 +159,6 @@ fun KeyBox(deck: Deck) {
             if (text.isNotEmpty()) Chip(stringResource(R.string.key_add), true, icon = R.drawable.ic_plus, colour = Ink.mint) { said = when (deck.keys.add(text)) { Keys.Added.YES -> { text = ""; deck.gemini.rota.forget(); scope.launch { runCatching { deck.gemini.list() } }; true to R.string.key_yes }; Keys.Added.TWICE -> false to R.string.key_twice; Keys.Added.FULL -> false to R.string.key_full; Keys.Added.REFUSED -> false to R.string.key_refused } }
             Chip(stringResource(R.string.key_get), false, icon = R.drawable.ic_open) { uri.openUri("https://aistudio.google.com/apikey") }
             if (n > 0) Chip(stringResource(R.string.key_test), false, icon = R.drawable.ic_check) { scope.launch { results = emptyMap(); for (i in 0 until n) try { results = results + (i to deck.gemini.list(i)) } catch (e: AiException) { said = false to e.problem.words; break } catch (_: java.io.IOException) { said = false to R.string.a_no_net; break } } }
-        }
-    }
-}
-
-@Composable
-private fun Modes(deck: Deck) {
-    val s = deck.settings; val order by s.order.flow.collectAsStateWithLifecycle(); val hidden by s.hidden.flow.collectAsStateWithLifecycle(); val all = Mode.order(order)
-    fun move(m: Mode, d: Int) { val l = all.toMutableList(); val i = l.indexOf(m); val j = i + d; if (j !in l.indices) return; l.removeAt(i); l.add(j, m); s.order.value = l.joinToString(",") { it.name } }
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp).navigationBarsPadding(), Arrangement.spacedBy(8.dp)) {
-        Say(stringResource(R.string.s_modes_how), Modifier.padding(bottom = 6.dp), color = Ink.soft)
-        for (m in all.filter(deck::can)) Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(Ink.panel).padding(start = 14.dp, end = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-            Glyph(m.icon, 22.dp, if (m.name in hidden) Ink.faint else Ink.sun); Spacer(Modifier.width(12.dp)); Say(stringResource(m.title), Modifier.weight(1f), 16, if (m.name in hidden) Ink.faint else Ink.white, FontWeight.Medium, 1)
-            RoundButton(R.drawable.ic_up, stringResource(R.string.up), size = 44.dp, back = Ink.panel, turns = false) { move(m, -1) }; RoundButton(R.drawable.ic_down, stringResource(R.string.down), size = 44.dp, back = Ink.panel, turns = false) { move(m, 1) }
-            Switch(m.name !in hidden, { s.hidden.value = if (it) hidden - m.name else hidden + m.name }, enabled = m != Mode.AUTO, colors = SwitchDefaults.colors(checkedThumbColor = Ink.black, checkedTrackColor = Ink.sun, uncheckedTrackColor = Ink.raised, uncheckedBorderColor = Ink.line))
         }
     }
 }

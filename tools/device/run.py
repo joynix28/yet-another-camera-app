@@ -25,16 +25,22 @@ def tap(text):
 
 adb("wait-for-device"); sh("settings put global window_animation_scale 1"); print(adb("install", "-r", "-g", apk)); sh("svc power stayon true"); adb("logcat", "-c"); adb("logcat", "-b", "crash", "-c")
 w, h = map(int, re.search(r"(\d+)x(\d+)", sh("wm size")).groups()); start("--es mode AUTO"); time.sleep(6); shot("00-photo"); alive("start")
-for mode, wait, kind in [("AUTO", 4, "images"), ("NIGHT", 14, "images"), ("BACKLIGHT", 12, "images"), ("ACTION", 10, "images"), ("PORTRAIT", 14, "images"), ("SCAN", 8, "images"), ("TRAILS", 16, "images"), ("MACRO", 5, "images"), ("PRO", 5, "images"), ("VIDEO", 6, "video"), ("LAPSE", 6, "video"), ("DUO", 6, "video"), ("SLOW", 4, "video")]:
+for mode, wait, kind in [("AUTO", 4, "images"), ("NIGHT", 14, "images"), ("PORTRAIT", 14, "images"), ("SCAN", 8, "images"), ("TRAILS", 16, "images"), ("HIRES", 8, "images"), ("PRO", 5, "images"), ("VIDEO", 6, "video"), ("LAPSE", 6, "video"), ("DUO", 6, "video"), ("SLOW", 4, "video")]:
     start(f"--es mode {mode}"); time.sleep(4); shot(f"mode-{mode}"); n = len(media(kind))
     sh("input keyevent KEYCODE_CAMERA"); time.sleep(wait)
     if kind == "video": shot(f"mode-{mode}-filming"); sh("input keyevent KEYCODE_CAMERA"); time.sleep(4)
     got = media(kind)[n:]; print(mode, got); alive(mode)
-    if not got and mode not in ("MACRO", "SLOW"): bad.append(f"{mode}: nothing saved"); shot(f"mode-{mode}-nothing")
+    if not got and mode not in ("HIRES", "SLOW"): bad.append(f"{mode}: nothing saved"); shot(f"mode-{mode}-nothing")
 start("--es mode SPHERE"); time.sleep(4); shot("mode-SPHERE"); sh("input keyevent KEYCODE_CAMERA"); time.sleep(5); shot("mode-SPHERE-running"); alive("SPHERE"); start("--es mode AUTO"); time.sleep(3)
 if tap("Switch camera"): time.sleep(4); shot("front"); sh("input keyevent KEYCODE_CAMERA"); time.sleep(4); alive("front"); tap("Switch camera"); time.sleep(2)
 sh(f"input tap {w // 2} {h // 3}"); time.sleep(1); shot("focus")
+if tap("Quick settings"): time.sleep(2); shot("panel"); sh("input keyevent KEYCODE_BACK"); time.sleep(1)
+if tap("More"): time.sleep(2); shot("drawer"); sh("input keyevent KEYCODE_BACK"); time.sleep(1)
 if tap("Help me"): time.sleep(2); shot("ai"); sh("input keyevent KEYCODE_BACK"); time.sleep(1)
+for q in ("RAW", "FAST"):
+    start(f"--es quality {q} --es mode AUTO"); time.sleep(5); n = len(media("images")); sh("input keyevent KEYCODE_CAMERA"); time.sleep(14); shot(f"quality-{q}"); alive(q); print(q, media("images")[n:])
+    if len(media("images")) == n: bad.append(f"{q}: nothing saved")
+start("--es quality FUSION --es zoom 14 --es style FILM"); time.sleep(5); shot("zoom-style"); sh("input keyevent KEYCODE_CAMERA"); time.sleep(9); alive("zoom"); start("--es zoom 1 --es style NATURAL")
 start("--es page REVIEW"); time.sleep(4); shot("review"); alive("review"); start("--es page SETTINGS"); time.sleep(3); shot("settings-1")
 for i in range(2, 7): sh(f"input swipe {w // 2} {int(h * .8)} {w // 2} {int(h * .22)} 400"); time.sleep(1); shot(f"settings-{i}")
 if tap("Camera check-up"): time.sleep(3); shot("checkup")

@@ -6,6 +6,7 @@
 #include <random>
 #include <string>
 #include "portrait.hpp"
+#include "raw.hpp"
 #include "sphere.hpp"
 #include "stack.hpp"
 using namespace lab;
@@ -37,6 +38,21 @@ int main(int argc, char** argv) {
         save(dir + "/burst_first.ppm", first); save(dir + "/burst_out.ppm", o); save(dir + "/burst_tone.ppm", q);
         Nv21 soft(w, h); for (int y = 0; y < h; y++) for (int x = 0; x < w; x++) { float v = 0; for (int i = 0; i < 9; i++) v += truth.y(y)[std::min(w - 1, x + i)]; soft.y(y)[x] = u8(v / 9 + noise(rng)); }
         check(sharpness(first.y(0), w, h, w) > 1.02 * sharpness(soft.y(0), w, h, w), "sharpness tells still from shaken", sharpness(first.y(0), w, h, w), sharpness(soft.y(0), w, h, w));
+    }
+    { // A sensor made up here: a known scene, coloured light, grain, a hand that shakes. Then the photo is developed.
+        const int w = 1536, h = 1152; std::mt19937 rng(9); std::normal_distribution<float> N(0, 1); Sensor s; s.gain[0] = 1.9f; s.gain[2] = 1.6f; float ccm[9] = {1.5f, -.4f, -.1f, -.2f, 1.4f, -.2f, 0, -.5f, 1.5f}; std::copy(ccm, ccm + 9, s.ccm);
+        float inv[9]; { const float* m = ccm; float d = m[0] * (m[4] * m[8] - m[5] * m[7]) - m[1] * (m[3] * m[8] - m[5] * m[6]) + m[2] * (m[3] * m[7] - m[4] * m[6]); float c[9] = {m[4] * m[8] - m[5] * m[7], m[2] * m[7] - m[1] * m[8], m[1] * m[5] - m[2] * m[4], m[5] * m[6] - m[3] * m[8], m[0] * m[8] - m[2] * m[6], m[2] * m[3] - m[0] * m[5], m[3] * m[7] - m[4] * m[6], m[1] * m[6] - m[0] * m[7], m[0] * m[4] - m[1] * m[3]}; for (int i = 0; i < 9; i++) inv[i] = c[i] / d; }
+        auto truth = [&](float x, float y, float* c) { float a = smooth(x / 70, y / 70), b = smooth(x / 11 + 40, y / 11), e = smooth(x / 4, y / 4 + 9); c[0] = .04f + .30f * a * a + .10f * b + .05f * e; c[1] = .05f + .22f * a + .12f * b + .05f * e; c[2] = .04f + .26f * (1 - a) + .10f * b + .05f * e; };
+        float g[4] = {s.gain[0], 1, 1, s.gain[2]}; int col[4] = {0, 1, 1, 2}; std::vector<uint16_t> f((size_t)w * h); RawStack one(w, h, s), many(w, h, s); double t = 0;
+        for (int k = 0; k < 8; k++) { float dx = k * 6.f, dy = k * 4.f; for (int y = 0; y < h; y++) for (int x = 0; x < w; x++) { float c[3]; truth(x - dx, y - dy, c); int q = (y & 1) * 2 + (x & 1), i = col[q]; float l = std::max(0.f, inv[i * 3] * c[0] + inv[i * 3 + 1] * c[1] + inv[i * 3 + 2] * c[2]) / g[q] * .5f; l += N(rng) * std::sqrt(.0009f * l + 4e-6f); f[(size_t)y * w + x] = (uint16_t)std::clamp(64 + l * 959, 0.f, 1023.f); } if (!k) one.add(f.data(), w); double u = now(); many.add(f.data(), w); t += now() - u; }
+        auto err = [&](const Nv21& o) { double e = 0; long n = 0; for (int y = 60; y < h - 60; y += 3) for (int x = 60; x < w - 60; x += 3) { float c[3], q[3]; truth(x, y, c); rgbAt(o, x, y, q); for (int i = 0; i < 3; i++) { float r = 255 * (1.055f * std::pow(c[i], 1 / 2.4f) - .055f) - q[i]; e += r * r; n++; } } return std::sqrt(e / n); };
+        double u = now(); Nv21 a = one.finish(2, {}), b = many.finish(2, {}); double tf = now() - u; RawStack again(w, h, s); again.add(f.data(), w); Tone clean; clean.clean = 1; clean.chroma = 1; Nv21 c = again.finish(2, clean); (void)c;
+        check(err(b) < err(a) * .5, "raw: error of eight frames / of one", err(b), err(a)); check(err(b) < 7, "raw: colours and light are the right ones", err(b), 7); printf("     raw: 8 frames of 1.8 MP in %.2f s, finish %.2f s\n", t, tf / 2); save(dir + "/raw_one.ppm", a); save(dir + "/raw_many.ppm", b);
+        Nv21 z = crop(b, 4, 0, w / 2), sq = crop(b, 1, 1, 0), sm = crop(b, 1, 0, 400), big = crop(b, 1, 0, w * 2); check(sq.w == sq.h && sq.h == h && sm.w == 400 && big.w == 2 * w && std::abs(sm.y(sm.h / 2)[200] - b.y(h / 2)[w / 2]) < 16, "crop: shapes and sizes", sm.w, big.w); RawStack lt(w, h, s); lt.add(f.data(), w); check(std::abs(lt.lightFor(.5f) - 2) < .7, "raw: finds the light by itself", lt.lightFor(.5f), 2); check(z.w == w / 2 && std::abs(z.y(z.h / 2)[z.w / 2] - b.y(h / 2)[w / 2]) < 12, "crop: the middle stays in the middle", z.w, w / 2); float id[12] = {1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0}; Nv21 y = b; style(y, id); check(std::abs(err(y) - err(b)) < 1, "style: nothing asked, nothing changed", err(y), err(b));
+    }
+    { // The grain goes, the drawing stays.
+        const int w = 1200, h = 900; std::mt19937 rng(2); std::normal_distribution<float> N(0, 7); std::vector<float> a((size_t)w * h), b; for (int y = 0; y < h; y++) for (int x = 0; x < w; x++) a[(size_t)y * w + x] = (x / 60 + y / 60) % 2 ? 170 : 80; b = a; for (float& v : b) v += N(rng); auto rms = [&] { double e = 0; for (size_t i = 0; i < a.size(); i++) e += (a[i] - b[i]) * (a[i] - b[i]); return std::sqrt(e / a.size()); }; double e0 = rms(); double t = now(); calm(b, w, h, 1, 3); check(rms() < e0 * .5, "grain: after / before", rms(), e0); printf("     grain of 1 MP: %.2f s\n", now() - t);
+        double edge = 0; for (int y = 10; y < 50; y++) edge += b[(size_t)y * w + 62] - b[(size_t)y * w + 57]; check(std::abs(edge / 40) > 80, "grain: the edges stay", std::abs(edge / 40), 90);
     }
     { // A dark room with a window: the room opens, the window does not burn.
         const int w = 1024, h = 768; Nv21 s(w, h); for (int y = 0; y < h; y++) for (int x = 0; x < w; x++) s.y(y)[x] = x > 640 && y < 420 ? u8(205 + 25 * smooth(x / 9.f, y / 9.f)) : u8(14 + 26 * smooth(x / 11.f, y / 11.f)); std::fill(s.vu(0), s.vu(0) + w * h / 2, 128);

@@ -3,6 +3,7 @@
 #include <jni.h>
 #include <memory>
 #include "portrait.hpp"
+#include "raw.hpp"
 #include "scan.hpp"
 #include "sphere.hpp"
 #include "stack.hpp"
@@ -28,7 +29,20 @@ FN(void, framePortrait)(JNIEnv* e, jclass, jlong f, jfloatArray mask, jint mw, j
 FN(jlong, stack)(JNIEnv*, jclass, jint w, jint h, jint mix) { return reinterpret_cast<jlong>(new Stack(w, h, (Mix)mix)); }
 FN(void, stackAdd)(JNIEnv*, jclass, jlong s, jlong f) { at<Stack>(s)->add(*at<Nv21>(f)); }
 FN(jfloat, stackKept)(JNIEnv*, jclass, jlong s) { return at<Stack>(s)->kept(); }
-FN(jlong, stackFinish)(JNIEnv*, jclass, jlong s, jfloat gain, jfloat shadows, jfloat highlights, jfloat sharpen, jfloat colour, jint chroma) { Tone t{gain, shadows, highlights, sharpen, colour, chroma}; return reinterpret_cast<jlong>(new Nv21(at<Stack>(s)->finish(t))); }
+// gain, shadows, highlights, sharpen, colour, chroma, clean, contrast
+static Tone tone(JNIEnv* e, jfloatArray a) { float v[8] = {1, 0, 0, 0, 1, 0, 0, 0}; e->GetFloatArrayRegion(a, 0, 8, v); return {v[0], v[1], v[2], v[3], v[4], v[5], v[6], v[7]}; }
+FN(jlong, stackFinish)(JNIEnv* e, jclass, jlong s, jfloatArray t) { return reinterpret_cast<jlong>(new Nv21(at<Stack>(s)->finish(tone(e, t)))); }
+FN(jlong, frameCrop)(JNIEnv*, jclass, jlong f, jfloat zoom, jfloat ratio, jint side) { return reinterpret_cast<jlong>(new Nv21(crop(*at<Nv21>(f), zoom, ratio, side))); }
+FN(void, frameStyle)(JNIEnv* e, jclass, jlong f, jfloatArray m) { float v[12]; e->GetFloatArrayRegion(m, 0, 12, v); style(*at<Nv21>(f), v); }
+struct RawJob { RawStack s; Sensor k; std::vector<float> shade; };
+FN(jlong, raw)(JNIEnv* e, jclass, jint w, jint h, jint cfa, jfloatArray black, jfloat white) { Sensor k; k.cfa = cfa; k.white = white; e->GetFloatArrayRegion(black, 0, 4, k.black); return reinterpret_cast<jlong>(new RawJob{RawStack(w, h, k), k, {}}); }
+FN(void, rawAdd)(JNIEnv* e, jclass, jlong r, jobject b, jint stride) { auto* p = reinterpret_cast<const uint16_t*>(mem(e, b)); if (p) at<RawJob>(r)->s.add(p, stride / 2); }
+FN(jlong, rawFinish)(JNIEnv* e, jclass, jlong r, jfloatArray gain, jfloatArray ccm, jfloatArray shade, jint sw, jint sh, jfloat goal, jfloatArray t) {
+    auto* j = at<RawJob>(r); e->GetFloatArrayRegion(gain, 0, 3, j->k.gain); e->GetFloatArrayRegion(ccm, 0, 9, j->k.ccm);
+    if (shade && e->GetArrayLength(shade) >= sw * sh * 4) { j->shade.resize((size_t)sw * sh * 4); e->GetFloatArrayRegion(shade, 0, sw * sh * 4, j->shade.data()); j->k.shade = j->shade.data(); j->k.sw = sw; j->k.sh = sh; }
+    j->s.sensor(j->k); return reinterpret_cast<jlong>(new Nv21(j->s.finish(j->s.lightFor(goal), tone(e, t))));
+}
+FN(void, rawFree)(JNIEnv*, jclass, jlong r) { delete at<RawJob>(r); }
 FN(void, stackFree)(JNIEnv*, jclass, jlong s) { delete at<Stack>(s); }
 
 FN(jlong, sphere)(JNIEnv*, jclass) { return reinterpret_cast<jlong>(new Sphere()); }
@@ -40,6 +54,11 @@ struct Bits { // a bitmap, held while it is written
     Bits(JNIEnv* e_, jobject b_) : e(e_), b(b_) { if (AndroidBitmap_getInfo(e, b, &i) < 0 || i.format != ANDROID_BITMAP_FORMAT_RGBA_8888 || AndroidBitmap_lockPixels(e, b, &p) < 0) p = nullptr; }
     ~Bits() { if (p) AndroidBitmap_unlockPixels(e, b); }
 };
+FN(jlong, frameOf)(JNIEnv* e, jclass, jobject bmp) {
+    Bits b(e, bmp); if (!b.p) return 0; auto* o = new Nv21(b.i.width & ~1, b.i.height & ~1);
+    parallel(o->h / 2, [&](int a, int z) { for (int r = a; r < z; r++) for (int x = 0; x < o->w; x += 2) { float v = 0, u = 0; for (int j = 0; j < 2; j++) for (int i = 0; i < 2; i++) { const uint8_t* q = (uint8_t*)b.p + (size_t)(2 * r + j) * b.i.stride + (x + i) * 4; float l = .299f * q[0] + .587f * q[1] + .114f * q[2]; o->y(2 * r + j)[x + i] = u8(l); v += (q[0] - l) * .713f; u += (q[2] - l) * .564f; } o->vu(r)[x] = u8(128 + v / 4); o->vu(r)[x + 1] = u8(128 + u / 4); } });
+    return reinterpret_cast<jlong>(o);
+}
 FN(jfloat, sphereRender)(JNIEnv* e, jclass, jlong s, jobject bmp) { Bits b(e, bmp); return b.p ? at<Sphere>(s)->render((uint8_t*)b.p, b.i.width, b.i.height, b.i.stride) : -1.f; }
 FN(jintArray, sphereBand)(JNIEnv* e, jclass, jobject bmp) { Bits b(e, bmp); jint r[4] = {0, 0, 0, 0}; if (b.p) Sphere::band((uint8_t*)b.p, b.i.width, b.i.height, b.i.stride, r); jintArray o = e->NewIntArray(4); e->SetIntArrayRegion(o, 0, 4, r); return o; }
 FN(void, sphereFill)(JNIEnv* e, jclass, jobject bmp) { Bits b(e, bmp); if (b.p) Sphere::fill((uint8_t*)b.p, b.i.width, b.i.height, b.i.stride); }

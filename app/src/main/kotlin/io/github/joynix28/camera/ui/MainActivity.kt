@@ -63,7 +63,8 @@ class MainActivity : ComponentActivity() {
     private fun asked(i: Intent?) {
         val secure = i?.action == MediaStore.INTENT_ACTION_STILL_IMAGE_CAMERA_SECURE; setShowWhenLocked(secure); locked = secure && getSystemService(KeyguardManager::class.java).isKeyguardLocked
         if (i?.action == MediaStore.INTENT_ACTION_VIDEO_CAMERA) deck.mode(Mode.VIDEO)
-        i?.getStringExtra("mode")?.let { m -> Mode.entries.find { it.name == m } }?.let(deck::mode); i?.getStringExtra("page")?.let { p -> Page.entries.find { it.name == p } }?.let { page = it }
+        i?.getStringExtra("mode")?.let { m -> Mode.entries.find { it.name == m } }?.let(deck::mode); i?.getStringExtra("quality")?.let { q -> io.github.joynix28.camera.core.Quality.entries.find { it.name == q } }?.let { deck.settings.engine.value = it }; i?.getStringExtra("style")?.let { q -> io.github.joynix28.camera.core.Style.entries.find { it.name == q } }?.let { deck.settings.style.value = it }; i?.getStringExtra("zoom")?.toFloatOrNull()?.let(deck::zoom)
+        i?.getStringExtra("page")?.let { p -> Page.entries.find { it.name == p } }?.let { page = it }
     }
     override fun onResume() { super.onResume(); seeing = deck.canSee; if (locked && !getSystemService(KeyguardManager::class.java).isKeyguardLocked) locked = false; if (page == Page.CAMERA) deck.wake() }
     override fun onPause() { super.onPause(); deck.sleep() }

@@ -3,6 +3,7 @@ package io.github.joynix28.camera.lab
 
 import android.graphics.Bitmap
 import android.media.Image
+import io.github.joynix28.camera.core.Tone
 import java.nio.ByteBuffer
 
 /** The photo lab in C++. Every long is a pointer: use [Frame] and [Stack], which free it once. */
@@ -10,6 +11,7 @@ internal object Native {
     init { System.loadLibrary("lab") }
 
     @JvmStatic external fun frame(w: Int, h: Int, y: ByteBuffer, u: ByteBuffer, v: ByteBuffer, ys: Int, us: Int, vs: Int, up: Int, vp: Int): Long
+    @JvmStatic external fun frameOf(b: Bitmap): Long
     @JvmStatic external fun frameFree(f: Long)
     @JvmStatic external fun frameSize(f: Long): IntArray
     @JvmStatic external fun frameBytes(f: Long): ByteArray?
@@ -20,7 +22,13 @@ internal object Native {
     @JvmStatic external fun stack(w: Int, h: Int, mix: Int): Long
     @JvmStatic external fun stackAdd(s: Long, f: Long)
     @JvmStatic external fun stackKept(s: Long): Float
-    @JvmStatic external fun stackFinish(s: Long, gain: Float, shadows: Float, highlights: Float, sharpen: Float, colour: Float, chroma: Int): Long
+    @JvmStatic external fun stackFinish(s: Long, tone: FloatArray): Long
+    @JvmStatic external fun frameCrop(f: Long, zoom: Float, ratio: Float, side: Int): Long
+    @JvmStatic external fun frameStyle(f: Long, m: FloatArray)
+    @JvmStatic external fun raw(w: Int, h: Int, cfa: Int, black: FloatArray, white: Float): Long
+    @JvmStatic external fun rawAdd(r: Long, b: ByteBuffer, stride: Int)
+    @JvmStatic external fun rawFinish(r: Long, gain: FloatArray, ccm: FloatArray, shade: FloatArray?, sw: Int, sh: Int, goal: Float, tone: FloatArray): Long
+    @JvmStatic external fun rawFree(r: Long)
     @JvmStatic external fun stackFree(s: Long)
     @JvmStatic external fun sphere(): Long
     @JvmStatic external fun sphereAdd(s: Long, f: Long, turn: Int, w: Int, h: Int, fx: Float, fy: Float, r: FloatArray)
@@ -45,6 +53,9 @@ internal class Frame private constructor(internal var p: Long) : AutoCloseable {
         val t = thumb(turn, w, h); val px = IntArray(w * h) { val i = it * 3; (0xFF shl 24) or ((t[i].toInt() and 255) shl 16) or ((t[i + 1].toInt() and 255) shl 8) or (t[i + 2].toInt() and 255) }
         return Bitmap.createBitmap(px, w, h, Bitmap.Config.ARGB_8888)
     }
+    /** The middle, in another shape, larger or smaller. A new frame: both must be closed. */
+    fun crop(zoom: Float, ratio: Float, side: Int) = own(Native.frameCrop(p, zoom, ratio, side))
+    fun style(m: FloatArray) = Native.frameStyle(p, m)
     fun scan() = Native.frameScan(p)
     fun portrait(mask: FloatArray, mw: Int, mh: Int, strength: Float) = Native.framePortrait(p, mask, mw, mh, strength)
     override fun close() { if (p != 0L) { Native.frameFree(p); p = 0 } }
@@ -52,11 +63,24 @@ internal class Frame private constructor(internal var p: Long) : AutoCloseable {
     companion object {
         /** Copies the image, which can be closed at once. */
         fun of(i: Image): Frame { val (y, u, v) = i.planes; val p = Native.frame(i.width, i.height, y.buffer, u.buffer, v.buffer, y.rowStride, u.rowStride, v.rowStride, u.pixelStride, v.pixelStride); check(p != 0L); return Frame(p) }
+        fun of(b: Bitmap): Frame { val c = if (b.config == Bitmap.Config.ARGB_8888) b else b.copy(Bitmap.Config.ARGB_8888, false); val p = Native.frameOf(c); check(p != 0L); return Frame(p) }
         internal fun own(p: Long) = Frame(p)
     }
 }
 
-internal data class Tone(val gain: Float = 1f, val shadows: Float = 0f, val highlights: Float = 0f, val sharpen: Float = 0f, val colour: Float = 1f, val chroma: Int = 0)
+/** What the raw frames cannot say by themselves: the balance and the colours the camera had found. */
+internal class Colours(val gain: FloatArray, val ccm: FloatArray, val shade: FloatArray?, val sw: Int, val sh: Int)
+
+/** Raw frames, from the sensor to the photo. */
+internal class RawStack(w: Int, h: Int, cfa: Int, black: FloatArray, white: Float) : AutoCloseable {
+    private var p = Native.raw(w, h, cfa, black, white)
+    fun add(i: Image) { val a = i.planes[0]; Native.rawAdd(p, a.buffer, a.rowStride) }
+    /** @param goal how bright the viewfinder was, 0..1 */
+    fun finish(c: Colours, goal: Float, t: Tone) = Frame.own(Native.rawFinish(p, c.gain, c.ccm, c.shade, c.sw, c.sh, goal, t.numbers()))
+    override fun close() { if (p != 0L) { Native.rawFree(p); p = 0 } }
+}
+
+private fun Tone.numbers() = floatArrayOf(gain, shadows, highlights, sharpen, colour, chroma, clean, contrast)
 
 internal class Stack(w: Int, h: Int, mix: Mix) : AutoCloseable {
     enum class Mix { MERGE, MEAN, LIGHTEN }
@@ -64,7 +88,7 @@ internal class Stack(w: Int, h: Int, mix: Mix) : AutoCloseable {
     var count = 0; private set
     val kept: Float get() = Native.stackKept(p)
     fun add(f: Frame) { Native.stackAdd(p, f.p); count++ }
-    fun finish(t: Tone) = Frame.own(Native.stackFinish(p, t.gain, t.shadows, t.highlights, t.sharpen, t.colour, t.chroma))
+    fun finish(t: Tone) = Frame.own(Native.stackFinish(p, t.numbers()))
     override fun close() { if (p != 0L) { Native.stackFree(p); p = 0 } }
 }
 

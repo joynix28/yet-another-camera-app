@@ -27,6 +27,16 @@ object Lenses {
         return out.sortedBy { it.factor }
     }
 
+    /**
+     * Which camera sees best at this zoom. Going back and forth around the limit must not make it hesitate.
+     * @param all what each camera covers: its id, and its zoom of 1 as written on the screen
+     */
+    fun route(z: Float, all: List<Reach>, now: String?): Reach {
+        val fit = all.filter { z >= it.factor * it.min * (if (it.id == now) .97f else 1f) }
+        return fit.maxByOrNull { it.factor } ?: all.minBy { it.factor * it.min }
+    }
+    data class Reach(val id: String, val factor: Float, val min: Float, val max: Float)
+
     private fun tidy(f: Float) = if (f < 1) (f * 10).roundToInt() / 10f else (f * 5).roundToInt() / 5f
     fun label(f: Float): String { val t = (f * 10).roundToInt(); return if (t % 10 == 0) "${t / 10}" else if (t < 10) ".$t" else "${t / 10}.${t % 10}" }
 

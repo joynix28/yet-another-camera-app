@@ -6,7 +6,10 @@ import android.content.SharedPreferences
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 
-enum class Ratio(val w: Int, val h: Int) { R43(4, 3), R169(16, 9), R11(1, 1) }
+enum class Ratio(val w: Int, val h: Int) { R43(4, 3), R32(3, 2), R169(16, 9), R11(1, 1); val long get() = w.toFloat() / h
+    /** What the camera is asked for; the rest is cut afterwards. */ val base get() = if (this == R169) R169 else R43 }
+/** FAST: one picture, finished by the phone. FUSION: several, joined here. RAW: several, straight from the sensor. */
+enum class Quality { FAST, FUSION, RAW }
 enum class PhotoFormat { JPEG, HEIC, ULTRA_HDR }
 enum class Grid { NONE, THIRDS, GOLDEN, CROSS }
 enum class VolumeKey { SHUTTER, ZOOM, SOUND }
@@ -38,6 +41,13 @@ class Settings(ctx: Context) {
     val ratio = one("ratio", Ratio.R43)
     val format = one("format", PhotoFormat.JPEG)
     val raw = flag("raw", false)
+    val engine = one("engine", Quality.FUSION)
+    val style = one("style", Style.NATURAL)
+    /** Millions of points, 0: what the lens gives. */
+    val points = number("points", 0)
+    val sharp = one("sharp", Level.MID)
+    val clean = one("clean", Level.MID)
+    val contrast = one("contrast", Level.MID)
     val quality = number("quality", 95)
     val timer = number("timer", 0)
     val flash = one("flash", Flash.OFF)
@@ -53,7 +63,7 @@ class Settings(ctx: Context) {
     val histogram = flag("histogram", false)
     val peaking = flag("peaking", true)
     val zebra = flag("zebra", false)
-    val smooth = flag("smooth", false)
+    val smooth = flag("smooth", true)
     val tips = flag("tips", true)
     val codes = flag("codes", true)
 
@@ -75,8 +85,6 @@ class Settings(ctx: Context) {
     val place = flag("place", false)
     val keepMode = flag("keepMode", false)
     val lastMode = one("lastMode", Mode.AUTO)
-    val order = text("order", "")
-    val hidden = names("hidden", setOf(Mode.SCAN.name))
     val welcomed = flag("welcomed", false)
 
     // Gemini

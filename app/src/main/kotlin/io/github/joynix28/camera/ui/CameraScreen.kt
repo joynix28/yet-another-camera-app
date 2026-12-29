@@ -9,6 +9,12 @@ import android.view.HapticFeedbackConstants
 import android.view.SurfaceHolder
 import android.view.SurfaceView
 import android.view.WindowManager
+import android.graphics.SurfaceTexture
+import android.view.PixelCopy
+import android.view.Surface
+import android.view.TextureView
+import android.view.View
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.LocalActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -81,6 +87,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
@@ -125,9 +132,13 @@ import io.github.joynix28.camera.core.Kind
 import io.github.joynix28.camera.core.Lenses
 import io.github.joynix28.camera.core.Mode
 import io.github.joynix28.camera.core.Ratio
+import io.github.joynix28.camera.core.Style
 import io.github.joynix28.camera.core.Targets
 import io.github.joynix28.camera.core.TrailStyle
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.withContext
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
@@ -136,58 +147,62 @@ fun CameraScreen(deck: Deck, here: Boolean, locked: Boolean, onReview: () -> Uni
     val s = deck.settings; val turn by deck.motion.turn.collectAsStateWithLifecycle()
     val mode by deck.mode.collectAsStateWithLifecycle(); val state by deck.engine.state.collectAsStateWithLifecycle(); val duo by deck.duo.state.collectAsStateWithLifecycle(); val globe by deck.globe.state.collectAsStateWithLifecycle()
     val double by deck.double.collectAsStateWithLifecycle(); val filming = state.filming || duo.filming; val busy = filming || globe.running
-    var sheet by remember { mutableStateOf(false) }; var modes by remember { mutableStateOf(false) }; val view = LocalView.current
+    var sheet by remember { mutableStateOf(false) }; var drawer by remember { mutableStateOf(false) }; var panel by remember { mutableStateOf(false) }; var lenses by remember { mutableStateOf(false) }; val view = LocalView.current
     val front by deck.front.collectAsStateWithLifecycle(); val flash by s.flash.flow.collectAsStateWithLifecycle()
+    LaunchedEffect(mode, filming, here) { panel = false; lenses = false }
+    BackHandler(here && (panel || drawer || lenses)) { panel = false; drawer = false; lenses = false }
     CompositionLocalProvider(LocalTurn provides turn) {
         BoxWithConstraints(Modifier.fillMaxSize().background(Ink.black)) {
             val top = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
             // Upright: the short side of the sensor is the width of the screen.
             val shape = if (double) 9f / 16 else state.view.height.toFloat() / state.view.width
-            val high = maxWidth / shape; val tall = shape < .7f; val y = if (tall) (top - 8.dp).coerceAtLeast(0.dp).coerceAtMost((maxHeight - high).coerceAtLeast(0.dp)) else top + 58.dp
-            Box(Modifier.offset(y = y).fillMaxWidth().height(high.coerceAtMost(maxHeight)).clip(RoundedCornerShape(if (tall) 20.dp else 12.dp))) {
+            val high = maxWidth / shape; val tall = shape < .7f; val y by animateDpAsState(if (tall) (top - 6.dp).coerceIn(0.dp, (maxHeight - high).coerceAtLeast(0.dp)) else top + 60.dp, spring(.9f, 500f), label = "y")
+            Box(Modifier.offset(y = y).fillMaxWidth().height(high.coerceAtMost(maxHeight)).clip(RoundedCornerShape(18.dp))) {
                 Finder(deck, double, mode); if (!double) Marks(deck, mode, here); if (globe.running) Dots(deck); if (double) Inset(deck)
-                Blink(state.shots + duo.shots)
+                Blink(state.shots + duo.shots); Veil(deck)
+                if (!double && !globe.running && mode.kind != Kind.SPHERE) LensTag(deck, state.lens, lenses, Modifier.align(Alignment.TopStart).padding(top = if (tall) top + 50.dp else 0.dp)) { lenses = !lenses }
             }
-            if (tall) { Box(Modifier.fillMaxWidth().height(top + 96.dp).background(Brush.verticalGradient(listOf(Color(0x99000000), Color.Transparent)))); Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(300.dp).background(Brush.verticalGradient(listOf(Color.Transparent, Color(0xB3000000), Ink.black)))) }
+            if (tall) { Box(Modifier.fillMaxWidth().height(top + 100.dp).background(Brush.verticalGradient(listOf(Color(0xA6000000), Color.Transparent)))); Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(300.dp).background(Brush.verticalGradient(listOf(Color.Transparent, Color(0xB3000000), Ink.black)))) }
+            if (panel || lenses) Box(Modifier.fillMaxSize().tap { panel = false; lenses = false })
             // ---- top
-            Row(Modifier.padding(top = top).height(58.dp).fillMaxWidth().padding(horizontal = 14.dp), Arrangement.SpaceBetween, Alignment.CenterVertically) {
-                if (filming) FilmClock(state.filmedSince.takeIf { state.filming } ?: duo.since, state.filmedBefore, state.paused)
-                else if (globe.running) Say(stringResource(R.string.sphere_count, globe.done.size, globe.aims.size), size = 17, weight = FontWeight.SemiBold)
+            Box(Modifier.padding(top = top).height(56.dp).fillMaxWidth().padding(horizontal = 10.dp)) {
+                if (filming) Box(Modifier.align(Alignment.Center)) { FilmClock(state.filmedSince.takeIf { state.filming } ?: duo.since, state.filmedBefore, state.paused) }
+                else if (globe.running) Say(stringResource(R.string.sphere_count, globe.done.size, globe.aims.size), Modifier.align(Alignment.Center), 17, weight = FontWeight.SemiBold)
                 else {
-                    if (mode.kind == Kind.STILL || mode == Mode.VIDEO) FlashButton(flash, mode, front) { s.flash.value = it } else Spacer(Modifier.width(44.dp))
-                    TimerButton(deck); Format(deck, mode)
+                    if ((mode.kind == Kind.STILL || mode == Mode.VIDEO) && (state.camera?.hasFlash == true || front)) Box(Modifier.align(Alignment.CenterStart)) { FlashButton(flash, mode, front) { s.flash.value = it } }
+                    Status(deck, mode, panel, Modifier.align(Alignment.Center)) { panel = !panel }
                     val live by deck.live.state.collectAsStateWithLifecycle(); val coach by deck.coaching.collectAsStateWithLifecycle()
-                    RoundButton(if (live.on) R.drawable.ic_voice else R.drawable.ic_coach, stringResource(R.string.ai_title), size = 44.dp, tint = if (live.on || coach) Ink.black else Ink.mint, back = if (live.on || coach) Ink.mint else Color.Transparent) { sheet = true }
-                    RoundButton(R.drawable.ic_gear, stringResource(R.string.settings), size = 44.dp, back = Color.Transparent, onClick = onSettings)
+                    RoundButton(if (live.on) R.drawable.ic_voice else R.drawable.ic_coach, stringResource(R.string.ai_title), Modifier.align(Alignment.CenterEnd), 48.dp, if (live.on || coach) Ink.black else Ink.white, if (live.on || coach) Ink.mint else Color.Transparent) { sheet = true }
                 }
             }
             // ---- bottom
-            Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth().navigationBarsPadding().padding(bottom = 10.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                Bubbles(deck, mode, { sheet = true }); Spacer(Modifier.height(10.dp))
-                if (!globe.running && !globe.building) { if (mode == Mode.DUO) DuoChoices(deck, duo.filming) else if (mode.kind != Kind.SPHERE && mode != Mode.SLOW) ZoomPills(deck) }
+            Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth().navigationBarsPadding().padding(bottom = 14.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                if (!panel) Bubbles(deck, mode, { sheet = true }); Spacer(Modifier.height(10.dp))
+                if (!globe.running && !globe.building) { if (mode == Mode.DUO) DuoChoices(deck, duo.filming) else ZoomBar(deck) }
                 AnimatedVisibility(mode == Mode.PRO && !busy) { ProWheels(deck) }
                 AnimatedVisibility(mode == Mode.TRAILS && state.work == null) { TrailChoices(deck) }
-                Spacer(Modifier.height(10.dp))
-                Box(Modifier.fillMaxWidth().height(46.dp)) { androidx.compose.animation.AnimatedVisibility(!busy && state.work == null, enter = fadeIn(), exit = fadeOut()) { ModeStrip(deck, mode) { modes = true } } }
-                Spacer(Modifier.height(8.dp))
-                Row(Modifier.fillMaxWidth().padding(horizontal = 30.dp), Arrangement.SpaceBetween, Alignment.CenterVertically) {
-                    if (state.filming) RoundButton(if (state.paused) R.drawable.ic_play else R.drawable.ic_pause, stringResource(if (state.paused) R.string.resume else R.string.pause), size = 58.dp, back = Ink.raised) { deck.engine.filmPause() }
-                    else if (globe.running) RoundButton(R.drawable.ic_close, stringResource(R.string.cancel), size = 58.dp, back = Ink.raised) { deck.globe.cancel() }
+                Spacer(Modifier.height(if (tall) 14.dp else 18.dp))
+                Box(Modifier.fillMaxWidth().height(44.dp)) { androidx.compose.animation.AnimatedVisibility(!busy, enter = fadeIn(), exit = fadeOut()) { ModeBar(deck, mode) { drawer = true } } }
+                Spacer(Modifier.height(12.dp))
+                Row(Modifier.fillMaxWidth().padding(horizontal = 34.dp), Arrangement.SpaceBetween, Alignment.CenterVertically) {
+                    if (state.filming) RoundButton(if (state.paused) R.drawable.ic_play else R.drawable.ic_pause, stringResource(if (state.paused) R.string.resume else R.string.pause), size = 56.dp, back = Ink.raised) { deck.engine.filmPause() }
+                    else if (globe.running) RoundButton(R.drawable.ic_close, stringResource(R.string.cancel), size = 56.dp, back = Ink.raised) { deck.globe.cancel() }
                     else Thumb(deck, locked, duo.filming, onReview)
                     ShutterButton(deck, mode, filming, globe.running, state.work, state.ready || duo.ready, state.row) { view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP); deck.shutter() }
-                    if (filming && (state.filming && mode == Mode.VIDEO || duo.filming)) RoundButton(R.drawable.ic_mode_auto, stringResource(R.string.photo_too), size = 58.dp, back = Ink.raised) { if (duo.filming) deck.duo.shoot() else deck.engine.shoot() }
-                    else if (mode == Mode.DUO) RoundButton(R.drawable.ic_swap, stringResource(R.string.swap), size = 58.dp, back = Ink.raised) { deck.flip() }
-                    else RoundButton(R.drawable.ic_flip, stringResource(R.string.flip), size = 58.dp, back = Ink.raised, enabled = !busy && mode.kind != Kind.SPHERE) { deck.flip() }
+                    if (filming && (state.filming && mode == Mode.VIDEO || duo.filming)) RoundButton(R.drawable.ic_mode_auto, stringResource(R.string.photo_too), size = 56.dp, back = Ink.raised) { if (duo.filming) deck.duo.shoot() else deck.engine.shoot() }
+                    else if (mode == Mode.DUO) RoundButton(R.drawable.ic_swap, stringResource(R.string.swap), size = 56.dp, back = Ink.raised) { deck.flip() }
+                    else RoundButton(R.drawable.ic_flip, stringResource(R.string.flip), size = 56.dp, back = Ink.raised, enabled = !busy && mode.kind != Kind.SPHERE && mode != Mode.HIRES && mode != Mode.SLOW) { deck.flip() }
                 }
             }
-            Count(deck); Hint(mode, here && !busy)
+            Count(deck); if (state.hold) Still()
+            androidx.compose.animation.AnimatedVisibility(panel && !busy, Modifier.padding(top = top + 58.dp), enter = fadeIn() + slideInVertically { -it / 6 }, exit = fadeOut() + slideOutVertically { -it / 6 }) { Panel(deck, mode, { panel = false; onSettings() }) }
             if (globe.building) Working(stringResource(R.string.sphere_building))
             if (duo.refused && double) Refused(deck)
             FrontLight(front && (flash == Flash.ON || flash == Flash.TORCH) && here && !double)
+            androidx.compose.animation.AnimatedVisibility(drawer, enter = fadeIn() + slideInVertically { it / 5 }, exit = fadeOut() + slideOutVertically { it / 5 }) { Drawer(deck, mode, { drawer = false; onSettings() }) { drawer = false } }
         }
     }
     if (sheet) AiSheet(deck) { sheet = false }
-    if (modes) ModesSheet(deck, mode) { modes = false }
 }
 
 // -------------------------------------------------------------------- viewfinder
@@ -199,15 +214,32 @@ private fun Finder(deck: Deck, double: Boolean, mode: Mode) {
     var ring by remember { mutableStateOf<Offset?>(null) }; var rung by remember { mutableLongStateOf(0L) }; val view = LocalView.current
     LaunchedEffect(mode) { ring = null }
     LaunchedEffect(rung, state.holding, ev) { if (ring != null && !state.holding) { delay(4500); ring = null } }
-    key(double) {
-        AndroidView({ c -> SurfaceView(c).apply {
+    val style by deck.settings.style.flow.collectAsStateWithLifecycle(); val beyond = if (double) 1f else remember(zoom, state.camera) { deck.beyond(zoom) }
+    val painted = style != Style.NATURAL && !double && !mode.films
+    key(double, painted) {
+        if (painted) AndroidView({ c -> TextureView(c).apply {
+            surfaceTextureListener = object : TextureView.SurfaceTextureListener {
+                private var out: Surface? = null
+                private fun ready(t: SurfaceTexture) { val z = deck.engine.state.value.view; t.setDefaultBufferSize(z.width, z.height); out = out ?: Surface(t); deck.engine.screen(out, z.width, z.height) }
+                override fun onSurfaceTextureAvailable(t: SurfaceTexture, w: Int, h: Int) = ready(t)
+                override fun onSurfaceTextureSizeChanged(t: SurfaceTexture, w: Int, h: Int) = ready(t)
+                override fun onSurfaceTextureDestroyed(t: SurfaceTexture): Boolean { deck.engine.screen(null, 0, 0); val o = out; out = null; postDelayed({ o?.release(); t.release() }, 600); return false }
+                override fun onSurfaceTextureUpdated(t: SurfaceTexture) = Unit
+            }
+            deck.grab = { withContext(Dispatchers.Main) { runCatching { getBitmap(180, 240) }.getOrNull() } }
+        } }, Modifier.fillMaxSize().semantics { contentDescription = "viewfinder" }, update = { v ->
+            v.setLayerType(View.LAYER_TYPE_HARDWARE, android.graphics.Paint().apply { val m = style.matrix(); colorFilter = android.graphics.ColorMatrixColorFilter(floatArrayOf(m[0], m[1], m[2], 0f, m[3], m[4], m[5], m[6], 0f, m[7], m[8], m[9], m[10], 0f, m[11], 0f, 0f, 0f, 1f, 0f)) })
+            v.scaleX = beyond; v.scaleY = beyond; if (size.width > 4) v.surfaceTexture?.let { v.surfaceTextureListener?.onSurfaceTextureSizeChanged(it, v.width, v.height) }
+        })
+        else AndroidView({ c -> SurfaceView(c).apply {
             holder.addCallback(object : SurfaceHolder.Callback {
                 override fun surfaceCreated(h: SurfaceHolder) = Unit
                 override fun surfaceChanged(h: SurfaceHolder, f: Int, w: Int, hh: Int) { if (double) { if (w == 1080 && hh == 1920) deck.duoSurface(h.surface, w, hh) } else deck.engine.screen(h.surface, w, hh) }
                 override fun surfaceDestroyed(h: SurfaceHolder) { if (double) deck.duoSurface(null, 0, 0) else deck.engine.screen(null, 0, 0) }
             })
             if (double) holder.setFixedSize(1080, 1920)
-        } }, Modifier.fillMaxSize().semantics { contentDescription = "viewfinder" }, update = { v -> if (!double && size.width > 4) v.holder.setFixedSize(size.width, size.height) })
+            deck.grab = { val b = android.graphics.Bitmap.createBitmap(180, 240, android.graphics.Bitmap.Config.ARGB_8888); val d = CompletableDeferred<Boolean>(); try { PixelCopy.request(this, b, { d.complete(it == PixelCopy.SUCCESS) }, android.os.Handler(android.os.Looper.getMainLooper())) } catch (_: IllegalArgumentException) { d.complete(false) }; if (kotlinx.coroutines.withTimeoutOrNull(120) { d.await() } == true) b else null }
+        } }, Modifier.fillMaxSize().semantics { contentDescription = "viewfinder" }, update = { v -> v.scaleX = beyond; v.scaleY = beyond; if (!double && size.width > 4) v.holder.setFixedSize(size.width, size.height) })
     }
     if (double) return
     Box(Modifier.fillMaxSize().pointerInput(Unit) {
@@ -222,7 +254,7 @@ private fun Finder(deck: Deck, double: Boolean, mode: Mode) {
             }
             if (up && !pinched && !held) {
                 if (moved.getDistance() < viewConfiguration.touchSlop * 1.5f) { ring = first.position; rung++; deck.release(); deck.engine.touch(first.position.x / this.size.width, first.position.y / this.size.height, false) }
-                else if (abs(moved.x) > 120 && abs(moved.x) > abs(moved.y) * 1.8f) { val l = Mode.shown(Mode.order(deck.settings.order.value), deck.settings.hidden.value).filter(deck::can); val i = l.indexOf(deck.mode.value); l.getOrNull(if (moved.x < 0) i + 1 else i - 1)?.let(deck::mode) }
+                else if (abs(moved.x) > 120 && abs(moved.x) > abs(moved.y) * 1.8f) { val l = Mode.main; val i = l.indexOf(deck.mode.value); if (i >= 0) l.getOrNull(if (moved.x < 0) i + 1 else i - 1)?.let(deck::mode) }
             }
         }
     })
@@ -244,6 +276,10 @@ private fun FocusRing(deck: Deck, at: Offset, n: Long, held: Boolean) {
     }
 }
 
+/** While one camera leaves and the next one wakes: what was there, out of focus. Never black. */
+@Composable
+private fun Veil(deck: Deck) { val b by deck.veil.collectAsStateWithLifecycle(); var last by remember { mutableStateOf<android.graphics.Bitmap?>(null) }; if (b != null) last = b; val a by animateFloatAsState(if (b != null) 1f else 0f, tween(if (b != null) 60 else 220), label = "veil"); val p = last; if (p != null && a > .01f) Image(remember(p) { p.asImageBitmap() }, null, Modifier.fillMaxSize().graphicsLayer { alpha = a }.blur(18.dp), contentScale = ContentScale.Crop) }
+
 /** Lines, level, histogram, edges in focus. */
 @Composable
 private fun Marks(deck: Deck, mode: Mode, here: Boolean) {
@@ -253,7 +289,7 @@ private fun Marks(deck: Deck, mode: Mode, here: Boolean) {
         Image(o.asImageBitmap(), null, Modifier.align(Alignment.Center).requiredSize(maxHeight, maxWidth).graphicsLayer { rotationZ = c.turn.toFloat(); if (c.front) scaleY = -1f }, contentScale = ContentScale.FillBounds, filterQuality = FilterQuality.None) } }
     Canvas(Modifier.fillMaxSize()) {
         val c = Color(0x59FFFFFF); val t = 1.dp.toPx()
-        val (top, bottom) = if (ratio == Ratio.R11 && !mode.films && mode.kind != Kind.SPHERE) { val m = (size.height - size.width) / 2; drawRect(Color(0xB3000000), Offset.Zero, Size(size.width, m)); drawRect(Color(0xB3000000), Offset(0f, size.height - m), Size(size.width, m)); m to size.height - m } else 0f to size.height
+        val want = size.width * ratio.long; val (top, bottom) = if (want < size.height - 2 && !mode.films && mode.kind != Kind.SPHERE) { val m = (size.height - want) / 2; drawRect(Color(0xB3000000), Offset.Zero, Size(size.width, m)); drawRect(Color(0xB3000000), Offset(0f, size.height - m), Size(size.width, m)); m to size.height - m } else 0f to size.height
         fun at(k: Float) { drawLine(c, Offset(size.width * k, top), Offset(size.width * k, bottom), t); drawLine(c, Offset(0f, top + (bottom - top) * k), Offset(size.width, top + (bottom - top) * k), t) }
         when (grid) { Grid.THIRDS -> { at(1 / 3f); at(2 / 3f) }; Grid.GOLDEN -> { at(.382f); at(.618f) }; Grid.CROSS -> at(.5f); Grid.NONE -> Unit }
     }
@@ -292,34 +328,12 @@ private fun Inset(deck: Deck) {
 // -------------------------------------------------------------------- top
 
 @Composable
-private fun FlashButton(f: Flash, mode: Mode, front: Boolean, set: (Flash) -> Unit) {
+internal fun FlashButton(f: Flash, mode: Mode, front: Boolean, set: (Flash) -> Unit) {
     val all = if (mode == Mode.VIDEO) listOf(Flash.OFF, Flash.TORCH) else if (front) listOf(Flash.OFF, Flash.ON) else listOf(Flash.OFF, Flash.AUTO, Flash.ON, Flash.TORCH)
     val icon = when (f) { Flash.OFF -> R.drawable.ic_flash_off; Flash.AUTO -> R.drawable.ic_flash_auto; Flash.ON -> R.drawable.ic_flash_on; Flash.TORCH -> R.drawable.ic_torch }
     RoundButton(icon, stringResource(when (f) { Flash.OFF -> R.string.flash_off; Flash.AUTO -> R.string.flash_auto; Flash.ON -> R.string.flash_on; Flash.TORCH -> R.string.flash_torch }), size = 44.dp, tint = if (f == Flash.OFF) Ink.white else Ink.sun, back = Color.Transparent) { set(all[(all.indexOf(f) + 1) % all.size]) }
 }
 
-@Composable
-private fun TimerButton(deck: Deck) {
-    val t by deck.settings.timer.flow.collectAsStateWithLifecycle(); val name = stringResource(R.string.timer)
-    if (t == 0) RoundButton(R.drawable.ic_timer, name, size = 44.dp, back = Color.Transparent) { deck.settings.timer.value = 3 }
-    else Box(Modifier.size(44.dp).springy().tap(name) { deck.settings.timer.value = if (t == 3) 10 else 0 }.semantics { contentDescription = "$name $t s" }, Alignment.Center) { Say("${t}s", Modifier.upright(), 16, Ink.sun, FontWeight.Bold) }
-}
-
-/** The shape of the photo, or the size of the film. */
-@Composable
-private fun Format(deck: Deck, mode: Mode) {
-    val s = deck.settings; val ratio by s.ratio.flow.collectAsStateWithLifecycle(); val h by s.filmHeight.flow.collectAsStateWithLifecycle(); val f by s.filmFps.flow.collectAsStateWithLifecycle(); val lapse by s.lapse.flow.collectAsStateWithLifecycle(); val st by deck.engine.state.collectAsStateWithLifecycle()
-    val text = when (mode) { Mode.VIDEO -> remember(h, f, st.camera) { deck.filmNow() }?.let { "${size(it.h)} · ${it.fps}" }; Mode.SLOW -> remember(st.camera) { deck.filmNow() }?.let { "${size(it.h)} · ${it.fps / 30}×" }; Mode.LAPSE -> "${lapse}×"; Mode.DUO, Mode.SPHERE, Mode.PANORAMA -> null; else -> "${ratio.w}:${ratio.h}" }
-    if (text == null) { Spacer(Modifier.width(44.dp)); return }; val name = stringResource(R.string.format)
-    Box(Modifier.height(36.dp).springy().clip(CircleShape).border(1.dp, Color(0x66FFFFFF), CircleShape).tap(name) {
-        when (mode) {
-            Mode.VIDEO -> { val all = deck.films().filter { it.fps != 24 }; val now = deck.filmNow(); val n = all.getOrNull((all.indexOf(now) + 1) % all.size.coerceAtLeast(1)); if (n != null) { s.filmHeight.value = n.h; s.filmFps.value = n.fps } }
-            Mode.LAPSE -> s.lapse.value = listOf(5, 10, 30, 60, 120, 300).let { l -> l[(l.indexOf(lapse) + 1) % l.size] }
-            Mode.SLOW -> Unit
-            else -> s.ratio.value = Ratio.entries[(ratio.ordinal + 1) % 3]
-        }
-    }.padding(horizontal = 14.dp), Alignment.Center) { Say(text, size = 14, weight = FontWeight.SemiBold, lines = 1) }
-}
 fun size(h: Int) = when (h) { 4320 -> "8K"; 2160 -> "4K"; 1080 -> "HD"; else -> "$h" }
 
 @Composable
@@ -329,24 +343,6 @@ private fun FilmClock(since: Long, before: Long, paused: Boolean) {
 }
 
 // -------------------------------------------------------------------- bottom
-
-@Composable
-private fun ZoomPills(deck: Deck) {
-    val zoom by deck.zoom.collectAsStateWithLifecycle(); val st by deck.engine.state.collectAsStateWithLifecycle(); val steps = remember(st.camera) { deck.steps }; if (steps.size < 2) { if (zoom > 1.05f) Say(Lenses.label(zoom) + "×", weight = FontWeight.Bold, color = Ink.sun); return }
-    val on = steps.lastOrNull { it.factor <= zoom * 1.02f } ?: steps.first()
-    Row(Modifier.clip(CircleShape).background(Ink.glass).pointerInput(Unit) { detectHorizontalDragGestures { c, dx -> c.consume(); deck.zoom(deck.zoom.value * kotlin.math.exp(dx / 260f)) } }.padding(4.dp), Arrangement.spacedBy(4.dp)) { for (s in steps) { val me = s == on; val w by animateDpAsState(if (me) 50.dp else 40.dp, label = "pill"); Box(Modifier.size(w, 40.dp).springy().clip(CircleShape).background(if (me) Color(0x99000000) else Color.Transparent).tap("${s.label}×") { deck.step(s) }.semantics { contentDescription = "zoom ${s.label}" }, Alignment.Center) { Say(if (me) Lenses.label(zoom) + "×" else s.label, Modifier.upright(), if (me) 15 else 13, if (me) Ink.sun else Ink.white, FontWeight.Bold, 1) } } }
-}
-
-@Composable
-private fun ModeStrip(deck: Deck, mode: Mode, onAll: () -> Unit) {
-    val order by deck.settings.order.flow.collectAsStateWithLifecycle(); val hidden by deck.settings.hidden.flow.collectAsStateWithLifecycle(); val all = remember(order, hidden, mode) { Mode.shown(Mode.order(order), hidden).filter(deck::can).let { if (mode in it) it else it + mode } }
-    val list = rememberLazyListState(); val i = all.indexOf(mode); val view = LocalView.current
-    LaunchedEffect(i, all.size) { val info = list.layoutInfo; val w = info.viewportSize.width; val it = info.visibleItemsInfo.find { it.index == i }; if (it != null) list.animateScrollToItem(i, -(w - it.size) / 2) else list.animateScrollToItem(i, -w / 3) }
-    LazyRow(Modifier.fillMaxWidth(), list, contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(2.dp), verticalAlignment = Alignment.CenterVertically) {
-        itemsIndexed(all, key = { _, m -> m.name }) { _, m -> val me = m == mode; val name = stringResource(m.title); Box(Modifier.height(44.dp).clip(CircleShape).background(if (me) Ink.raised else Color.Transparent).tap(name) { view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK); deck.mode(m) }.padding(horizontal = 15.dp), Alignment.Center) { Say(name, size = 15, color = if (me) Ink.sun else Ink.soft, weight = if (me) FontWeight.Bold else FontWeight.Medium, lines = 1) } }
-        item(key = "all") { RoundButton(R.drawable.ic_plus, stringResource(R.string.all_modes), size = 40.dp, tint = Ink.soft, back = Color.Transparent, onClick = onAll) }
-    }
-}
 
 @Composable
 private fun ShutterButton(deck: Deck, mode: Mode, filming: Boolean, running: Boolean, work: Float?, ready: Boolean, row: Int, onClick: () -> Unit) {
@@ -386,7 +382,7 @@ private fun DuoChoices(deck: Deck, filming: Boolean) {
 @Composable
 private fun pairName(deck: Deck, p: Pair<String, String>): String { val main = deck.rig.main?.mm ?: 24f; @Composable fun one(id: String): String { val c = deck.rig.cam(id) ?: return id; return if (c.front) stringResource(R.string.lens_front) else if (c.mm <= 0 || abs(c.mm / main - 1) < .15f) "1×" else Lenses.label(c.mm / main) + "×" }; return one(p.first) + " + " + one(p.second) }
 
-private enum class Wheel { LENS, LIGHT, ISO, TIME, FOCUS, WHITE }
+private enum class Wheel { LIGHT, ISO, TIME, FOCUS, WHITE }
 
 @Composable
 private fun ProWheels(deck: Deck) {
@@ -394,7 +390,6 @@ private fun ProWheels(deck: Deck) {
     val whites = listOf(null to auto, 2 to stringResource(R.string.wb_bulb), 3 to stringResource(R.string.wb_tube), 5 to stringResource(R.string.wb_sun), 6 to stringResource(R.string.wb_cloud), 8 to stringResource(R.string.wb_shade))
     Column(Modifier.fillMaxWidth().padding(top = 8.dp), Arrangement.spacedBy(6.dp)) {
         when (open) {
-            Wheel.LENS -> Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 14.dp), Arrangement.spacedBy(6.dp)) { val now = deck.step.collectAsStateWithLifecycle().value; Chip(auto, now == null || now.camera == deck.rig.main?.id && deck.rig.main?.physical?.isNotEmpty() == true) { deck.auto() }; for (l in deck.rig.lenses) Chip(lensName(deck, l), now?.camera == l.id && now.zoom == 1f && now == deck.eye(l)) { deck.look(l) } }
             Wheel.LIGHT -> Slide((ev - c.evs.lower).toFloat() / (c.evs.upper - c.evs.lower).coerceAtLeast(1)) { deck.ev((c.evs.lower + it * (c.evs.upper - c.evs.lower)).roundToInt()) }
             Wheel.ISO -> Choices(listOf(null) + Exposure.isos(c.isos!!.lower..c.isos.upper), h.iso, { it?.toString() ?: auto }) { deck.hand(h.copy(iso = it)) }
             Wheel.TIME -> Choices(listOf(null) + Exposure.times(c.times!!.lower..c.times.upper), h.time, { it?.let(Exposure::words) ?: auto }) { deck.hand(h.copy(time = it)) }
@@ -404,7 +399,6 @@ private fun ProWheels(deck: Deck) {
         }
         Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 10.dp), Arrangement.spacedBy(4.dp)) {
             fun flip(w: Wheel) { open = if (open == w) null else w }
-            if (deck.rig.lenses.size > 1) Cell(stringResource(R.string.pro_lens), "${c.mm.roundToInt()} mm", open == Wheel.LENS, false) { flip(Wheel.LENS) }
             Cell(stringResource(R.string.pro_light), "%+.1f".format(deck.evStops()), open == Wheel.LIGHT, ev != 0) { flip(Wheel.LIGHT) }
             if (c.manual) { Cell("ISO", "${h.iso ?: r.iso}", open == Wheel.ISO, h.iso != null) { flip(Wheel.ISO) }; Cell(stringResource(R.string.pro_time), Exposure.words(h.time ?: r.time), open == Wheel.TIME, h.time != null) { flip(Wheel.TIME) } }
             if (c.nearest > 0) Cell(stringResource(R.string.pro_focus), (h.focus ?: r.focus).let { if (it < .05f) "∞" else if (it > 1) "${(100 / it).roundToInt()} cm" else "%.1f m".format(1 / it) }, open == Wheel.FOCUS, h.focus != null) { flip(Wheel.FOCUS) }
@@ -415,7 +409,7 @@ private fun ProWheels(deck: Deck) {
     }
 }
 /** What it is, for somebody who does not count in millimetres. */
-@Composable private fun lensName(deck: Deck, c: io.github.joynix28.camera.cam.Cam): String { val m = deck.rig.main?.mm ?: 24f; val f = c.mm / m; return stringResource(if (c.front) R.string.lens_front else if (f < .8f) R.string.lens_wide else if (f > 1.4f) R.string.lens_tele else R.string.lens_main) + " ${c.mm.roundToInt()} mm" }
+@Composable fun lensName(deck: Deck, c: io.github.joynix28.camera.cam.Cam): String { val m = deck.rig.main?.mm ?: 24f; val f = c.mm / m; return stringResource(if (c.front) R.string.lens_front else if (f < .8f) R.string.lens_wide else if (f > 1.4f) R.string.lens_tele else R.string.lens_main)}
 @Composable private fun Cell(name: String, value: String, open: Boolean, set: Boolean, onClick: () -> Unit) = Column(Modifier.widthIn(min = 62.dp).springy(.05f).clip(RoundedCornerShape(14.dp)).background(if (open) Ink.raised else Color.Transparent).tap("$name $value", onClick = onClick).padding(horizontal = 10.dp, vertical = 7.dp), horizontalAlignment = Alignment.CenterHorizontally) { Say(name, size = 11, color = Ink.soft, lines = 1); Say(value, size = 14, color = if (set) Ink.sun else Ink.white, weight = FontWeight.SemiBold, lines = 1) }
 @Composable private fun <T> Choices(all: List<T>, now: T, name: (T) -> String, set: (T) -> Unit) = Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 14.dp), Arrangement.spacedBy(6.dp)) { for (x in all) Chip(name(x), x == now) { set(x) } }
 @Composable fun Slide(v: Float, modifier: Modifier = Modifier, set: (Float) -> Unit) = Slider(v, set, modifier.padding(horizontal = 20.dp).height(44.dp), colors = SliderDefaults.colors(Ink.sun, Ink.sun, inactiveTrackColor = Ink.raised))
@@ -447,13 +441,6 @@ private fun Bubbles(deck: Deck, mode: Mode, openAi: () -> Unit) {
     }
 }
 
-/** What the mode is for, for a moment, when it is chosen. */
-@Composable
-private fun Hint(mode: Mode, here: Boolean) {
-    var up by remember { mutableStateOf(false) }; var first by remember { mutableStateOf(true) }; LaunchedEffect(mode) { if (first && mode == Mode.AUTO) { first = false; return@LaunchedEffect }; first = false; up = true; delay(2600); up = false }
-    Box(Modifier.fillMaxSize().padding(bottom = 60.dp), Alignment.Center) { AnimatedVisibility(up && here, enter = fadeIn() + scaleIn(initialScale = .9f), exit = fadeOut() + scaleOut(targetScale = .95f)) { Column(Modifier.upright().widthIn(max = 280.dp).clip(RoundedCornerShape(26.dp)).background(Color(0xB3000000)).padding(22.dp), Arrangement.spacedBy(8.dp), Alignment.CenterHorizontally) { Glyph(mode.icon, 34.dp, Ink.sun); Say(stringResource(mode.title), size = 20, weight = FontWeight.Bold); Say(stringResource(mode.about), size = 15, color = Ink.soft, style = androidx.compose.ui.text.TextStyle(textAlign = TextAlign.Center)) } } }
-}
-
 @Composable
 private fun Count(deck: Deck) { val n by deck.countdown.collectAsStateWithLifecycle(); if (n > 0) Box(Modifier.fillMaxSize().padding(bottom = 160.dp), Alignment.Center) { val a = remember(n) { Animatable(1.4f) }; LaunchedEffect(n) { a.animateTo(1f, spring(.5f, 300f)) }; Say("$n", Modifier.upright().graphicsLayer { scaleX = a.value; scaleY = a.value }, 130, Ink.white, FontWeight.Bold, style = androidx.compose.ui.text.TextStyle(shadow = androidx.compose.ui.graphics.Shadow(Color.Black, blurRadius = 30f))) } }
 
@@ -470,10 +457,6 @@ private fun FrontLight(on: Boolean) {
     if (on) Canvas(Modifier.fillMaxSize()) { val t = 30.dp.toPx(); drawRoundRect(Color(0xFFFFF1DC), Offset(t / 2, t / 2), Size(size.width - t, size.height - t), CornerRadius(40.dp.toPx()), Stroke(t)) }
 }
 
-@Composable
-private fun ModesSheet(deck: Deck, mode: Mode, close: () -> Unit) = ModalBottomSheet(close, containerColor = Ink.panel) {
-    Column(Modifier.padding(horizontal = 18.dp).navigationBarsPadding().verticalScrollable(), Arrangement.spacedBy(4.dp)) { for (m in Mode.order(deck.settings.order.value).filter(deck::can)) Row(Modifier.fillMaxWidth().springy(.02f).clip(RoundedCornerShape(18.dp)).background(if (m == mode) Ink.raised else Color.Transparent).tap(stringResource(m.title)) { deck.mode(m); close() }.padding(12.dp), verticalAlignment = Alignment.CenterVertically) { Glyph(m.icon, 26.dp, Ink.sun); Spacer(Modifier.width(16.dp)); Column { Say(stringResource(m.title), size = 16, weight = FontWeight.SemiBold); Say(stringResource(m.about), size = 14, color = Ink.soft) } } }
-}
 @Composable fun Modifier.verticalScrollable(): Modifier = verticalScroll(rememberScrollState())
 
 /** The coach and the voice. */

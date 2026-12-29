@@ -4,17 +4,18 @@ package io.github.joynix28.camera.core
 /** How a mode takes its pictures. */
 enum class Kind { STILL, BURST, SPHERE, FILM, FAST, DUO }
 
-/** The order here is the order at first start. */
-enum class Mode(val kind: Kind) {
-    NIGHT(Kind.BURST), PORTRAIT(Kind.BURST), AUTO(Kind.STILL), VIDEO(Kind.FILM), DUO(Kind.DUO),
-    BACKLIGHT(Kind.BURST), ACTION(Kind.BURST), SPHERE(Kind.SPHERE), PANORAMA(Kind.SPHERE), TRAILS(Kind.BURST), MACRO(Kind.STILL),
-    SLOW(Kind.FAST), LAPSE(Kind.FILM), HIRES(Kind.STILL), SCAN(Kind.BURST), PRO(Kind.STILL);
+/** Where a mode is found: under the thumb, or in the drawer, by family. */
+enum class Family { MAIN, FILM, AROUND, CREATE, FINE }
+
+/** Four modes are always in sight. The Photo mode deals with backlight, movement and darkness by itself. */
+enum class Mode(val kind: Kind, val family: Family) {
+    VIDEO(Kind.FILM, Family.MAIN), AUTO(Kind.STILL, Family.MAIN), PORTRAIT(Kind.BURST, Family.MAIN), NIGHT(Kind.BURST, Family.MAIN),
+    DUO(Kind.DUO, Family.FILM), SLOW(Kind.FAST, Family.FILM), LAPSE(Kind.FILM, Family.FILM),
+    SPHERE(Kind.SPHERE, Family.AROUND), PANORAMA(Kind.SPHERE, Family.AROUND),
+    TRAILS(Kind.BURST, Family.CREATE), MACRO(Kind.STILL, Family.CREATE), SCAN(Kind.BURST, Family.CREATE),
+    PRO(Kind.STILL, Family.FINE), HIRES(Kind.STILL, Family.FINE);
 
     val films get() = kind == Kind.FILM || kind == Kind.FAST || kind == Kind.DUO
 
-    companion object {
-        /** Whatever was saved, every mode is in the list once, and AUTO is never hidden. */
-        fun order(saved: String): List<Mode> { val s = saved.split(',').mapNotNull { n -> entries.find { it.name == n } }.distinct(); return s + entries.filter { it !in s } }
-        fun shown(order: List<Mode>, hidden: Set<String>) = order.filter { it == AUTO || it.name !in hidden }
-    }
+    companion object { val main = entries.filter { it.family == Family.MAIN } }
 }
