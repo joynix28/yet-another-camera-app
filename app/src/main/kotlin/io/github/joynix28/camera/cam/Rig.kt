@@ -67,6 +67,14 @@ class Cam(val id: String, val c: CameraCharacteristics, val listed: Boolean, pri
         return all.filter { fits(it, shape) }.maxByOrNull { it.width.toLong() * it.height } ?: all.maxByOrNull { it.width.toLong() * it.height }
     }
 
+    /** The whole sensor, when the driver gives it. True: the sensor must be told to change its way of reading. */
+    fun whole(format: Int): Pair<Size, Boolean>? {
+        val normal = streams?.getOutputSizes(format)?.maxOfOrNull { it.width.toLong() * it.height } ?: 0
+        val far = if (Build.VERSION.SDK_INT >= 31) c[SCALER_STREAM_CONFIGURATION_MAP_MAXIMUM_RESOLUTION]?.let { m -> (m.getOutputSizes(format)?.toList().orEmpty() + m.getHighResolutionOutputSizes(format)?.toList().orEmpty()) }?.maxByOrNull { it.width.toLong() * it.height } else null
+        val high = still(format, Ratio.R43, 0)
+        return if (far != null && far.width.toLong() * far.height > maxOf(normal, USUAL)) far to true else high?.takeIf { it.width.toLong() * it.height > USUAL }?.let { it to false }
+    }
+
     fun preview(r: Ratio, most: Int = 1920): Size {
         val shape = if (r == Ratio.R11) Ratio.R43 else r; val all = streams?.getOutputSizes(SurfaceTexture::class.java)?.toList().orEmpty()
         return all.filter { fits(it, shape) && it.width <= most && it.height <= 1440 }.maxByOrNull { it.width * it.height } ?: all.filter { it.width <= 1920 }.maxByOrNull { it.width * it.height } ?: Size(1280, 720)
@@ -98,6 +106,7 @@ class Cam(val id: String, val c: CameraCharacteristics, val listed: Boolean, pri
 
     val hlg: Boolean by lazy { Build.VERSION.SDK_INT >= 33 && c[REQUEST_AVAILABLE_DYNAMIC_RANGE_PROFILES]?.supportedProfiles?.contains(DynamicRangeProfiles.HLG10) == true }
     val steady: Set<Int> = c[CONTROL_AVAILABLE_VIDEO_STABILIZATION_MODES]?.toSet().orEmpty()
+    companion object { /** An everyday photo: larger ones are slow, and noisier in the evening. */ const val USUAL = 17_000_000L }
 }
 
 /** Every camera of the phone, those Android lists and those it does not. */
@@ -116,6 +125,11 @@ class Rig(ctx: Context) {
     private fun hiddenIds(): List<String> = if (!xiaomi) emptyList() else (listed.toSet().let { l -> l.mapNotNull { runCatching { cm.getCameraCharacteristics(it).physicalCameraIds }.getOrNull() }.flatten() + (0..9).map(Int::toString) }).filter { it !in listed }
 
     val steps: List<Step> by lazy { val m = main ?: return@lazy emptyList(); Lenses.steps(m.lens, backs.filter { it.id != m.id && it.physical.isEmpty() }.map { Lens(it.id, it.mm, it.zoom.lower, it.zoom.upper, emptyList(), it.listed) }) }
+    /** Which camera to open to look through this lens: itself, or the one it hides behind. */
+    fun door(id: String): String = if (id in listed) id else main?.takeIf { id in it.physical }?.id ?: fronts.find { id in it.physical }?.id ?: id
+
+    /** Every lens one by one, wide to long, then those in front. */
+    val lenses: List<Cam> by lazy { val inside = (main?.physical.orEmpty()).mapNotNull(::cam).filter { it.usable }; val m = main; (if (inside.isEmpty()) listOfNotNull(m) else inside).plus(backs.filter { it.id != m?.id && it.physical.isEmpty() && it.id !in m?.physical.orEmpty() }).distinctBy { it.id }.sortedBy { it.mm } + fronts.filter { it.listed || fronts.none { f -> f.listed } }.sortedBy { it.mm } }
     fun cam(id: String) = all.find { it.id == id }
 
     val together: Set<Set<String>> = if (Build.VERSION.SDK_INT >= 30) runCatching { cm.concurrentCameraIds }.getOrDefault(emptySet()) else emptySet()

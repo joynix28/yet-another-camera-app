@@ -240,4 +240,18 @@
     <string name="welcome_settings">Open the settings</string>
     <string name="welcome_text">A camera that tells you what to do. It needs the camera, and the microphone for films.</string>
     <string name="welcome_title">Take beautiful photos without knowing how.</string>
+    <string name="m_macro">Macro</string>
+    <string name="h_macro">Flowers, insects, details: from very near.</string>
+    <string name="m_hires">Full size</string>
+    <string name="h_hires">Every point of the sensor, to print large or crop. In good light.</string>
+    <string name="pro_lens">Lens</string>
+    <string name="lens_wide">Ultra wide</string>
+    <string name="lens_main">Main</string>
+    <string name="lens_tele">Telephoto</string>
+    <string name="s_mic">Sound</string>
+    <string name="s_mic_text">A plugged-in microphone is used by itself.</string>
+    <string name="mic_all">All around</string>
+    <string name="mic_scene">The scene</string>
+    <string name="mic_me">My voice</string>
+    <string name="mic_none">No sound</string>
 </resources>

@@ -139,7 +139,7 @@ class Duo(private val ctx: Context, private val settings: Settings, private val 
         try {
             val which = when (settings.duoFiles.value) { DuoFiles.ONE -> listOf(-1); DuoFiles.TWO -> listOf(0, 1); DuoFiles.ALL -> listOf(-1, 0, 1) }
             which.forEachIndexed { i, who ->
-                val t = Tape(1080, 1920, 30, null, settings.hevc.value, sound = i == 0); val input = MediaCodec.createPersistentInputSurface(); val film = Film(ctx, t, input); val reel = store.reel(when (who) { 0 -> "_DUO_1"; 1 -> "_DUO_2"; else -> "_DUO" })
+                val t = Tape(1080, 1920, 30, null, settings.hevc.value, mic = if (i == 0) settings.mic.value else io.github.joynix28.camera.core.Mic.NONE); val input = MediaCodec.createPersistentInputSurface(); val film = Film(ctx, t, input); val reel = store.reel(when (who) { 0 -> "_DUO_1"; 1 -> "_DUO_2"; else -> "_DUO" })
                 try { film.begin(reel.fd.fileDescriptor, turn) { filmStop() }; film.start() } catch (e: Exception) { film.stop(); store.drop(reel); input.release(); throw e }
                 tapes += Tape1(Sheet(window(input), 1080, 1920, who, true), film, reel, input)
             }

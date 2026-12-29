@@ -15,6 +15,7 @@ enum class Steady { OFF, NORMAL, STRONG }
 enum class DuoLook { INSET, STACKED, SIDE }
 enum class DuoFiles { ONE, TWO, ALL }
 enum class TrailStyle { WATER, LIGHTS }
+enum class Mic { STEREO, FRONT, BACK, NONE }
 enum class NetUse { WIFI, ANY }
 
 /** One setting: read it, follow it, write it. */
@@ -62,6 +63,7 @@ class Settings(ctx: Context) {
     val hevc = flag("hevc", true)
     val filmHdr = flag("filmHdr", false)
     val steady = one("steady", Steady.NORMAL)
+    val mic = one("mic", Mic.STEREO)
     val lapse = number("lapse", 10)
     val duoLook = one("duoLook", DuoLook.INSET)
     val duoFiles = one("duoFiles", DuoFiles.ONE)

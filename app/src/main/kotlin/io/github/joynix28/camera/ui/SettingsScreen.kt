@@ -59,6 +59,7 @@ import io.github.joynix28.camera.ai.Task
 import io.github.joynix28.camera.cam.Report
 import io.github.joynix28.camera.cam.XiaomiTags
 import io.github.joynix28.camera.core.Grid
+import io.github.joynix28.camera.core.Mic
 import io.github.joynix28.camera.core.Mode
 import io.github.joynix28.camera.core.NetUse
 import io.github.joynix28.camera.core.PhotoFormat
@@ -107,6 +108,7 @@ private fun Main(deck: Deck, open: (Sub) -> Unit) {
             val h = main?.films.orEmpty().map { it.h }.distinct(); val f = main?.films.orEmpty().map { it.fps }.distinct().sorted()
             if (h.isNotEmpty()) Pick(s.filmHeight, R.string.s_size, h.map { it to size(it) }); if (f.isNotEmpty()) Pick(s.filmFps, R.string.s_fps, f.map { it to "$it" }, R.string.s_fps_text)
             Pick(s.steady, R.string.s_steady, listOf(Steady.OFF to off, Steady.NORMAL to stringResource(R.string.st_normal)) + if (main != null && 2 in main.steady) listOf(Steady.STRONG to stringResource(R.string.st_strong)) else emptyList(), R.string.s_steady_text)
+            Pick(s.mic, R.string.s_mic, listOf(Mic.STEREO to stringResource(R.string.mic_all), Mic.BACK to stringResource(R.string.mic_scene), Mic.FRONT to stringResource(R.string.mic_me), Mic.NONE to stringResource(R.string.mic_none)), R.string.s_mic_text)
             Flag(s.hevc, R.string.s_hevc, R.string.s_hevc_text); if (main?.hlg == true) Flag(s.filmHdr, R.string.s_hdr, R.string.s_hdr_text)
         }
         Part(R.string.s_finder) {
@@ -166,7 +168,7 @@ private fun Modes(deck: Deck) {
     fun move(m: Mode, d: Int) { val l = all.toMutableList(); val i = l.indexOf(m); val j = i + d; if (j !in l.indices) return; l.removeAt(i); l.add(j, m); s.order.value = l.joinToString(",") { it.name } }
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp).navigationBarsPadding(), Arrangement.spacedBy(8.dp)) {
         Say(stringResource(R.string.s_modes_how), Modifier.padding(bottom = 6.dp), color = Ink.soft)
-        for (m in all) Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(Ink.panel).padding(start = 14.dp, end = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+        for (m in all.filter(deck::can)) Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(Ink.panel).padding(start = 14.dp, end = 10.dp), verticalAlignment = Alignment.CenterVertically) {
             Glyph(m.icon, 22.dp, if (m.name in hidden) Ink.faint else Ink.sun); Spacer(Modifier.width(12.dp)); Say(stringResource(m.title), Modifier.weight(1f), 16, if (m.name in hidden) Ink.faint else Ink.white, FontWeight.Medium, 1)
             RoundButton(R.drawable.ic_up, stringResource(R.string.up), size = 44.dp, back = Ink.panel, turns = false) { move(m, -1) }; RoundButton(R.drawable.ic_down, stringResource(R.string.down), size = 44.dp, back = Ink.panel, turns = false) { move(m, 1) }
             Switch(m.name !in hidden, { s.hidden.value = if (it) hidden - m.name else hidden + m.name }, enabled = m != Mode.AUTO, colors = SwitchDefaults.colors(checkedThumbColor = Ink.black, checkedTrackColor = Ink.sun, uncheckedTrackColor = Ink.raised, uncheckedBorderColor = Ink.line))

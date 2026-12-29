@@ -15,7 +15,7 @@ ICONS = {
     "sun": "fill/sun-fill", "cloud": "fill/cloud-sun-fill", "photo": "bold/image-bold", "open": "bold/arrow-square-out-bold", "scope": "bold/stethoscope-bold", "qr": "bold/qr-code-bold", "globe": "bold/globe-hemisphere-west-bold",
     "up": "bold/caret-up-bold", "down": "bold/caret-down-bold", "info": "bold/info-bold", "chat": "bold/chat-circle-text-bold", "drop": "fill/drop-fill", "focus": "bold/crosshair-bold", "send": "fill/paper-plane-right-fill", "sharp": "bold/sparkle-bold", "star": "bold/star-bold", "book": "bold/book-open-text-bold", "tilt": "bold/arrows-clockwise-bold",
     "mode_auto": "fill/camera-fill", "mode_portrait": "fill/user-focus-fill", "mode_night": "fill/moon-stars-fill", "mode_backlight": "fill/sun-horizon-fill", "mode_action": "fill/person-simple-run-fill", "mode_video": "fill/video-camera-fill", "mode_duo": "fill/picture-in-picture-fill",
-    "mode_sphere": "fill/globe-hemisphere-west-fill", "mode_panorama": "fill/panorama-fill", "mode_trails": "fill/shooting-star-fill", "mode_slow": "bold/gauge-bold", "mode_lapse": "fill/fast-forward-fill", "mode_scan": "fill/file-text-fill", "mode_pro": "bold/sliders-horizontal-bold",
+    "mode_sphere": "fill/globe-hemisphere-west-fill", "mode_panorama": "fill/panorama-fill", "mode_trails": "fill/shooting-star-fill", "mode_slow": "bold/gauge-bold", "mode_lapse": "fill/fast-forward-fill", "mode_scan": "fill/file-text-fill", "mode_macro": "fill/flower-tulip-fill", "mode_hires": "bold/arrows-out-bold", "mode_pro": "bold/sliders-horizontal-bold",
 }
 
 src, out = pathlib.Path(sys.argv[1]), pathlib.Path(__file__).resolve().parents[2] / "app/src/main/res/drawable"

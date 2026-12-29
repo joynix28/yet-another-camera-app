@@ -51,7 +51,11 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import org.json.JSONObject
 
-class App : Application() { val deck by lazy { Deck(this) } }
+class App : Application() {
+    val deck by lazy { Deck(this) }
+    /** Reading what each camera can do takes a moment: done before the first screen needs it. */
+    override fun onCreate() { super.onCreate(); if (checkSelfPermission(Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) Thread { runCatching { deck.rig.steps } }.start() }
+}
 
 /** Everything there is, and what the buttons do. No screen in here. */
 class Deck(val ctx: Context) {
@@ -83,7 +87,7 @@ class Deck(val ctx: Context) {
     fun allowed(p: String) = ctx.checkSelfPermission(p) == PackageManager.PERMISSION_GRANTED
     val canSee get() = allowed(Manifest.permission.CAMERA)
     val steps: List<Step> get() = if (_front.value) emptyList() else rig.steps
-    private val cam: Cam? get() = if (_front.value) rig.front else rig.cam(_step.value?.camera ?: "") ?: rig.main
+    private val cam: Cam? get() = if (_front.value) _step.value?.camera?.let(rig::cam)?.takeIf { it.front } ?: rig.front else rig.cam(_step.value?.camera ?: "") ?: rig.main
 
     // ---------------------------------------------------------------- waking and sleeping
 
@@ -91,7 +95,7 @@ class Deck(val ctx: Context) {
         if (awake || !canSee) return; awake = true; motion.start()
         scope.launch { apply() }
         watch = scope.launch {
-            launch { merge(settings.ratio.flow.drop(1), settings.format.flow.drop(1), settings.raw.flow.drop(1), settings.filmHeight.flow.drop(1), settings.filmFps.flow.drop(1), settings.hevc.flow.drop(1), settings.filmHdr.flow.drop(1), settings.steady.flow.drop(1), settings.lapse.flow.drop(1), settings.smooth.flow.drop(1), settings.tags.flow.drop(1)).collectLatest { delay(60); apply() } }
+            launch { merge(settings.ratio.flow.drop(1), settings.format.flow.drop(1), settings.raw.flow.drop(1), settings.filmHeight.flow.drop(1), settings.filmFps.flow.drop(1), settings.hevc.flow.drop(1), settings.filmHdr.flow.drop(1), settings.steady.flow.drop(1), settings.lapse.flow.drop(1), settings.smooth.flow.drop(1), settings.tags.flow.drop(1), settings.mic.flow.drop(1)).collectLatest { delay(60); apply() } }
             launch { settings.duoPair.flow.drop(1).collectLatest { if (_double.value) duoSurface?.let(::duoStart) } }
             launch { settings.flash.flow.collect { engine.light(it == Flash.TORCH); engine.flash() } }
             launch { motion.rotation.collect { r -> if (r != null) globe.moved(r) } }
@@ -106,7 +110,7 @@ class Deck(val ctx: Context) {
         if (m == Mode.DUO) { engine.stopped(); motion.spin(false); _double.value = true; return }
         if (_double.value) { duo.stopped(); duoSurface = null; _double.value = false }
         val c = cam ?: return; motion.spin(m.kind == Kind.SPHERE)
-        engine.start(Plan(m, c.id, settings.ratio.value, settings.format.value, settings.raw.value, film(c, m), settings.hevc.value, settings.filmHdr.value && m == Mode.VIDEO, settings.steady.value, settings.lapse.value, settings.smooth.value, settings.tags.value), inside()) }
+        engine.start(Plan(m, c.id, settings.ratio.value, settings.format.value, settings.raw.value, film(c, m), settings.hevc.value, settings.filmHdr.value && m == Mode.VIDEO, settings.steady.value, settings.lapse.value, settings.smooth.value, settings.tags.value, settings.mic.value), inside()) }
     }
     /** The zoom of the camera itself, from the one on the screen. */
     private fun inside(): Float { val s = _step.value; return if (s == null || s.camera == rig.main?.id) _zoom.value else _zoom.value / s.factor }
@@ -124,14 +128,25 @@ class Deck(val ctx: Context) {
     // ---------------------------------------------------------------- the buttons
 
     fun mode(m: Mode) {
-        if (m == _mode.value || engine.state.value.filming || duo.state.value.filming) return
+        if (m == _mode.value || !can(m) || engine.state.value.filming || duo.state.value.filming) return
         cancelCount(); globe.cancel(); _tip.value = null; _mode.value = m; settings.lastMode.value = m; _ev.value = 0
         // A sphere is made with the main lens: its field is the one that is known best.
         if (m.kind == Kind.SPHERE || m == Mode.SLOW) { _front.value = false; _step.value = null; _zoom.value = 1f }
+        else if (m == Mode.MACRO && !_front.value) macro()?.let { _step.value = it; _zoom.value = it.factor }
         else if (m == Mode.PORTRAIT && !_front.value) steps.filter { it.camera == rig.main?.id && it.factor in 1.8f..3.4f }.minByOrNull { it.factor }?.let { _step.value = it; _zoom.value = it.factor }
         else if (!_front.value) { _step.value = null; _zoom.value = 1f }
         scope.launch { apply() }
     }
+    /** The lens that sees nearest: on most phones, the widest. */
+    private fun macro(): Step? { val near = rig.lenses.filter { it.back && it.nearest > 0 }.maxByOrNull { it.nearest } ?: return null; val m = rig.main ?: return null; return if (near.mm < m.mm * .8f) steps.first() else if (near.id == m.id || near.mm in m.mm * .8f..m.mm * 1.2f) null else eye(near) }
+    /** This phone can do it. */
+    fun can(m: Mode) = when (m) { Mode.MACRO -> rig.backs.any { it.nearest > 4f }; Mode.HIRES -> rig.main?.whole(android.graphics.ImageFormat.JPEG) != null; Mode.SLOW -> rig.main?.fast?.isNotEmpty() == true; Mode.SPHERE, Mode.PANORAMA -> motion.canSpin; Mode.DUO -> duo.pairs.isNotEmpty(); else -> true }
+
+    /** One lens and no other, whatever the zoom would have chosen. */
+    fun eye(c: Cam): Step { val f = if (c.front) 1f else c.mm / (rig.main?.mm ?: c.mm); return Step(io.github.joynix28.camera.core.Lenses.label(f), c.id, 1f, f) }
+    fun look(c: Cam) { if (engine.state.value.filming) return; _front.value = c.front; _step.value = eye(c); _zoom.value = if (c.front) 1f else eye(c).factor; scope.launch { apply() } }
+    fun auto() { _step.value = null; _zoom.value = 1f; scope.launch { apply() } }
+
     fun flip() { if (engine.state.value.filming || globe.state.value.running) return; if (_mode.value == Mode.DUO) { duo.swap(); return }; if (rig.front == null || _mode.value.kind == Kind.SPHERE) return; _front.value = !_front.value; _step.value = null; _zoom.value = 1f; _ev.value = 0; scope.launch { apply() } }
     fun step(s: Step) { val same = (s.camera == cam?.id); if (!same && engine.state.value.filming) return; _step.value = s; _zoom.value = s.factor; if (same) engine.zoom(inside()) else scope.launch { apply() } }
     fun zoom(z: Float) { val c = cam ?: return; val f = _step.value?.takeIf { it.camera != rig.main?.id && !_front.value }?.factor ?: 1f; val v = z.coerceIn(c.zoom.lower * f, c.zoom.upper * f); _zoom.value = v; engine.zoom(v / f) }
@@ -146,6 +161,9 @@ class Deck(val ctx: Context) {
         val m = _mode.value; val busy = engine.state.value.filming || duo.state.value.filming || globe.state.value.running || engine.state.value.work != null
         val t = settings.timer.value; if (t > 0 && !busy && m.kind != Kind.SPHERE) { counting = scope.launch { for (i in t downTo 1) { _count.value = i; delay(1000) }; _count.value = 0; counting = null; fire() } } else fire()
     }
+    /** The finger stays down. @return true when a burst begins */
+    fun hold(): Boolean { if (_mode.value.kind != Kind.STILL || _mode.value == Mode.HIRES || engine.state.value.work != null) return false; cancelCount(); engine.rowBegin(); return true }
+    fun letGo() = engine.rowEnd()
     private fun cancelCount() { counting?.cancel(); counting = null; _count.value = 0 }
     private fun fire() {
         when (_mode.value.kind) {

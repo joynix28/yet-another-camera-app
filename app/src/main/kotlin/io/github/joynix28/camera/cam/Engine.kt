@@ -57,7 +57,7 @@ import java.io.ByteArrayOutputStream
 import java.util.concurrent.Executor
 
 /** Everything that needs another session when it changes. */
-data class Plan(val mode: Mode, val camera: String, val ratio: Ratio, val format: PhotoFormat, val raw: Boolean, val film: Cam.FilmSize?, val hevc: Boolean, val hdr: Boolean, val steady: Steady, val lapse: Int, val smooth: Boolean, val tags: Set<String>)
+data class Plan(val mode: Mode, val camera: String, val ratio: Ratio, val format: PhotoFormat, val raw: Boolean, val film: Cam.FilmSize?, val hevc: Boolean, val hdr: Boolean, val steady: Steady, val lapse: Int, val smooth: Boolean, val tags: Set<String>, val mic: io.github.joynix28.camera.core.Mic)
 
 /** The wheels of the Pro mode. Null: the camera decides. */
 data class Hand(val iso: Int? = null, val time: Long? = null, val focus: Float? = null, val white: Int? = null)
@@ -71,7 +71,7 @@ enum class Trouble { NO_CAMERA, BUSY, SESSION, SAVE, FILM, MEMORY, NOBODY }
 
 data class State(
     val ready: Boolean = false, val camera: Cam? = null, val view: Size = Size(4, 3), val filming: Boolean = false, val paused: Boolean = false, val filmedSince: Long = 0, val filmedBefore: Long = 0,
-    /** Work on a photo: 0..1, or null. */ val work: Float? = null, val holding: Boolean = false, val shots: Int = 0, val dropped: List<String> = emptyList(),
+    /** Work on a photo: 0..1, or null. */ val work: Float? = null, /** Photos of the burst being taken. */ val row: Int = 0, val holding: Boolean = false, val shots: Int = 0, val dropped: List<String> = emptyList(),
 )
 
 /** One camera, one session at a time. Every call to Camera2 is made on [handler]. */
@@ -100,7 +100,7 @@ class Engine(private val ctx: Context, private val settings: Settings, private v
     private var persistent: Surface? = null; private var film: Film? = null; private var reel: Store.Reel? = null; private var filmTape: Tape? = null
     private var job: Job? = null
     private var age = 0 // sessions so far: what arrives from an older one is ignored
-    private var tries = 0
+    private var tries = 0; private var wholeSensor = false
 
     // What a request is made of
     @Volatile var zoom = 1f; private set
@@ -110,11 +110,11 @@ class Engine(private val ctx: Context, private val settings: Settings, private v
 
     fun start(p: Plan, z: Float) = handler.post {
         if (p == plan && device != null) { zoom = z; refresh(); return@post }
-        val same = cam?.id == p.camera && device != null
+        val same = device != null && device?.id == rig.door(p.camera)
         if (_state.value.filming) endFilm()
         plan = p; zoom = z; spot = null; held = false; ev = 0; sphereLock = false; tries = 0
         dropSession()
-        if (!same) { closeDevice(); open(p.camera) } else size()
+        if (!same) { closeDevice(); open(p.camera) } else { cam = rig.cam(p.camera) ?: rig.main; size() }
     }
     fun stop() = handler.post { if (_state.value.filming) endFilm(); plan = null; dropSession(); closeDevice(); _state.update { it.copy(ready = false, camera = null) } }
     /** Same, and only comes back once the camera is free for somebody else. */
@@ -159,10 +159,10 @@ class Engine(private val ctx: Context, private val settings: Settings, private v
     @SuppressLint("MissingPermission")
     private fun open(id: String) {
         val c = rig.cam(id) ?: rig.main; if (c == null) { trouble.value = Trouble.NO_CAMERA; return }
-        cam = c; opening = c.id; size()
+        val door = rig.door(c.id); cam = c; opening = door; size()
         try {
-            rig.cm.openCamera(c.id, object : CameraDevice.StateCallback() {
-                override fun onOpened(d: CameraDevice) { if (plan == null || cam?.id != d.id) { d.close(); return }; opening = null; device = d; build() }
+            rig.cm.openCamera(door, object : CameraDevice.StateCallback() {
+                override fun onOpened(d: CameraDevice) { if (plan == null || cam?.let { rig.door(it.id) } != d.id) { d.close(); return }; opening = null; device = d; build() }
                 override fun onDisconnected(d: CameraDevice) { d.close(); if (device === d) { device = null; dropSession() } }
                 override fun onError(d: CameraDevice, e: Int) {
                     d.close(); if (device === d || opening == d.id) { device = null; opening = null; dropSession(); if (plan != null && tries++ < 3) handler.postDelayed({ plan?.let { if (device == null && opening == null) open(it.camera) } }, 400L * tries) else trouble.value = Trouble.BUSY }
@@ -194,21 +194,23 @@ class Engine(private val ctx: Context, private val settings: Settings, private v
             outs += Out(OutputConfiguration(s), false) {}
             if (p.mode.films) {
                 val f = p.film ?: c.films.firstOrNull() ?: Cam.FilmSize(1280, 720, 30)
-                val t = when (p.mode) { Mode.SLOW -> Tape(f.w, f.h, 30, f.fps.toDouble(), p.hevc); Mode.LAPSE -> Tape(f.w, f.h, 30, 30.0 / p.lapse, p.hevc); else -> Tape(f.w, f.h, f.fps, null, p.hevc || p.hdr, p.hdr && c.hlg) }
+                val t = when (p.mode) { Mode.SLOW -> Tape(f.w, f.h, 30, f.fps.toDouble(), p.hevc); Mode.LAPSE -> Tape(f.w, f.h, 30, 30.0 / p.lapse, p.hevc); else -> Tape(f.w, f.h, f.fps, null, p.hevc || p.hdr, p.hdr && c.hlg, p.mic) }
                 val input = MediaCodec.createPersistentInputSurface(); persistent = input; filmTape = t; film = Film(ctx, t, input).also { it.warm() }
                 outs += Out(OutputConfiguration(input), false) {}
                 if (p.mode == Mode.VIDEO && f.fps <= 60 && f.w <= 3840) c.still(ImageFormat.JPEG, Ratio.R169, 9_000_000)?.let { z -> photos = jpegs(z, ImageFormat.JPEG); outs += Out(OutputConfiguration(photos!!.surface), true) { photos?.close(); photos = null } }
                 if (f.fps <= 30) looker(c, r, 640).let { outs += Out(OutputConfiguration(it), true) { looks?.close(); looks = null } }
                 if (Build.VERSION.SDK_INT >= 33 && t.hdr) outs.take(2).forEach { it.o.dynamicRangeProfile = DynamicRangeProfiles.HLG10 }
             } else {
-                val yuv = p.mode.kind != Kind.STILL
-                val fmt = when { yuv -> ImageFormat.YUV_420_888; p.format == PhotoFormat.HEIC && c.still(ImageFormat.HEIC, r) != null -> ImageFormat.HEIC; p.format == PhotoFormat.ULTRA_HDR && Build.VERSION.SDK_INT >= 34 && c.still(ImageFormat.JPEG_R, r) != null -> ImageFormat.JPEG_R; else -> ImageFormat.JPEG }
-                val z = c.still(fmt, r, if (p.mode.kind == Kind.SPHERE) 3_200_000 else if (yuv) 13_000_000 else 0) ?: Size(1280, 960)
+                val yuv = p.mode.kind != Kind.STILL; val all = if (p.mode == Mode.HIRES) c.whole(ImageFormat.JPEG) else null
+                val fmt = when { all != null -> ImageFormat.JPEG; yuv -> ImageFormat.YUV_420_888; p.format == PhotoFormat.HEIC && c.still(ImageFormat.HEIC, r) != null -> ImageFormat.HEIC; p.format == PhotoFormat.ULTRA_HDR && Build.VERSION.SDK_INT >= 34 && c.still(ImageFormat.JPEG_R, r) != null -> ImageFormat.JPEG_R; else -> ImageFormat.JPEG }
+                val z = all?.first ?: c.still(fmt, r, if (p.mode.kind == Kind.SPHERE) 3_200_000 else if (yuv) 13_000_000 else Cam.USUAL) ?: Size(1280, 960); wholeSensor = all?.second == true
                 photos = if (yuv) ImageReader.newInstance(z.width, z.height, fmt, 5).apply { setOnImageAvailableListener(::arrived, lab) } else jpegs(z, fmt)
-                outs += Out(OutputConfiguration(photos!!.surface), false) {}
+                outs += Out(OutputConfiguration(photos!!.surface).also { if (wholeSensor && Build.VERSION.SDK_INT >= 31) it.addSensorPixelModeUsed(CameraMetadata.SENSOR_PIXEL_MODE_MAXIMUM_RESOLUTION) }, false) {}
                 looker(c, r, if (yuv) 640 else 1280).let { outs += Out(OutputConfiguration(it), true) { looks?.close(); looks = null } }
                 if (p.raw && c.raw && p.mode == Mode.PRO) c.still(ImageFormat.RAW_SENSOR, Ratio.R43, Long.MAX_VALUE)?.let { q -> raws = ImageReader.newInstance(q.width, q.height, ImageFormat.RAW_SENSOR, 2).apply { setOnImageAvailableListener({ rawArrived(it) }, lab) }; outs += Out(OutputConfiguration(raws!!.surface), true) { raws?.close(); raws = null } }
             }
+            // A lens behind another camera: every picture must be taken from it, not from the one the driver prefers.
+            if (d.id != c.id) outs.forEach { it.o.setPhysicalCameraId(c.id) }
             ask(d, outs, mine)
         } catch (e: Exception) { android.util.Log.w(TAG, "build", e); building = false; dropSession(); trouble.value = Trouble.SESSION }
     }
@@ -249,7 +251,7 @@ class Engine(private val ctx: Context, private val settings: Settings, private v
         // Focus
         val afs = c.c[android.hardware.camera2.CameraCharacteristics.CONTROL_AF_AVAILABLE_MODES]?.toSet().orEmpty()
         val focus = hand.focus?.takeIf { p.mode == Mode.PRO }
-        val af = when { focus != null -> CameraMetadata.CONTROL_AF_MODE_OFF; spot != null -> CameraMetadata.CONTROL_AF_MODE_AUTO; p.mode.films -> CameraMetadata.CONTROL_AF_MODE_CONTINUOUS_VIDEO; else -> CameraMetadata.CONTROL_AF_MODE_CONTINUOUS_PICTURE }
+        val af = when { focus != null -> CameraMetadata.CONTROL_AF_MODE_OFF; spot != null && p.mode != Mode.MACRO -> CameraMetadata.CONTROL_AF_MODE_AUTO; p.mode == Mode.MACRO && CameraMetadata.CONTROL_AF_MODE_MACRO in afs && spot != null -> CameraMetadata.CONTROL_AF_MODE_MACRO; p.mode.films -> CameraMetadata.CONTROL_AF_MODE_CONTINUOUS_VIDEO; else -> CameraMetadata.CONTROL_AF_MODE_CONTINUOUS_PICTURE }
         if (af in afs) b.set(CaptureRequest.CONTROL_AF_MODE, af); if (focus != null) b.set(CaptureRequest.LENS_FOCUS_DISTANCE, focus)
         spot?.let { s -> val m = arrayOf(meter(s)); if ((c.c[android.hardware.camera2.CameraCharacteristics.CONTROL_MAX_REGIONS_AF] ?: 0) > 0) b.set(CaptureRequest.CONTROL_AF_REGIONS, m); if ((c.c[android.hardware.camera2.CameraCharacteristics.CONTROL_MAX_REGIONS_AE] ?: 0) > 0) b.set(CaptureRequest.CONTROL_AE_REGIONS, m) }
         // Light
@@ -342,20 +344,30 @@ class Engine(private val ctx: Context, private val settings: Settings, private v
     private val pendings = java.util.concurrent.ConcurrentLinkedQueue<Pending>()
     private val rawResults = java.util.concurrent.ConcurrentHashMap<Long, Pair<TotalCaptureResult, Pending>>(); private val rawImages = HashMap<Long, android.media.Image>()
 
-    private fun still(p: Plan) {
-        val s = session ?: return; val reader = photos ?: return; val t = System.currentTimeMillis()
+    private fun still(p: Plan, tail: String = "", then: () -> Unit = {}) {
+        val s = session ?: return; val reader = photos ?: return; val t = if (tail.isEmpty()) System.currentTimeMillis() else rowStart
         try {
-            val b = base(CameraDevice.TEMPLATE_STILL_CAPTURE); b.addTarget(reader.surface); raws?.let { b.addTarget(it.surface) }
+            val b = base(CameraDevice.TEMPLATE_STILL_CAPTURE); b.addTarget(reader.surface); if (tail.isEmpty()) raws?.let { b.addTarget(it.surface) }; if (wholeSensor && Build.VERSION.SDK_INT >= 31) b.set(CaptureRequest.SENSOR_PIXEL_MODE, CameraMetadata.SENSOR_PIXEL_MODE_MAXIMUM_RESOLUTION)
             val f = facts(t); b.set(CaptureRequest.JPEG_ORIENTATION, f.turn); b.set(CaptureRequest.JPEG_QUALITY, settings.quality.value.toByte()); f.place?.let { b.set(CaptureRequest.JPEG_GPS_LOCATION, it) }
             if (CaptureRequest.CONTROL_ENABLE_ZSL.name in cam!!.keys && raws == null && settings.flash.value != Flash.ON && p.mode == Mode.AUTO) b.set(CaptureRequest.CONTROL_ENABLE_ZSL, true)
-            val pend = Pending(f, store.name("IMG_", t)); pendings += pend
+            val pend = Pending(f, store.name("IMG_", t, tail)); pendings += pend
             s.capture(b.build(), object : CameraCaptureSession.CaptureCallback() {
                 override fun onCaptureStarted(s: CameraCaptureSession, q: CaptureRequest, ts: Long, n: Long) { shutter() }
-                override fun onCaptureCompleted(s: CameraCaptureSession, q: CaptureRequest, r: TotalCaptureResult) { if (raws != null) { rawResults[r[CaptureResult.SENSOR_TIMESTAMP] ?: 0] = r to pend; lab.post { pairRaw() } } }
-                override fun onCaptureFailed(s: CameraCaptureSession, q: CaptureRequest, e: CaptureFailure) { pendings.remove(pend); trouble.value = Trouble.SAVE }
+                override fun onCaptureCompleted(s: CameraCaptureSession, q: CaptureRequest, r: TotalCaptureResult) { then(); if (raws != null && tail.isEmpty()) { rawResults[r[CaptureResult.SENSOR_TIMESTAMP] ?: 0] = r to pend; lab.post { pairRaw() } } }
+                override fun onCaptureFailed(s: CameraCaptureSession, q: CaptureRequest, e: CaptureFailure) { pendings.remove(pend); pressing = false; trouble.value = Trouble.SAVE }
             }, handler)
         } catch (e: Exception) { android.util.Log.w(TAG, "still", e); trouble.value = Trouble.SAVE }
     }
+    // The finger stays on the button: one photo after the other until it leaves, thirty at most.
+    @Volatile private var pressing = false; private var rowStart = 0L
+    fun rowBegin() = handler.post { val p = plan ?: return@post; if (session == null || p.mode.kind != Kind.STILL || p.mode == Mode.HIRES || pressing) return@post; pressing = true; rowStart = System.currentTimeMillis(); _state.update { it.copy(row = 0) }; next(p) }
+    fun rowEnd() { pressing = false; handler.postDelayed({ if (!pressing) _state.update { it.copy(row = 0) } }, 900) }
+    private fun next(p: Plan) {
+        if (!pressing || plan !== p || session == null) return; val n = _state.value.row + 1; if (n > 30) { pressing = false; return }
+        if (pendings.size > 3) { handler.postDelayed({ next(p) }, 40); return } // the memory is full: waits for the oldest to be written
+        _state.update { it.copy(row = n) }; still(p, "_BURST%02d".format(n)) { next(p) }
+    }
+
     /** A photo while filming. */
     private fun snapshot() { val p = plan ?: return; if (photos != null) still(p) }
 

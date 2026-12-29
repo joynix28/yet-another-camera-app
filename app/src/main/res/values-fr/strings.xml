@@ -239,4 +239,18 @@
     <string name="welcome_settings">Ouvrir les réglages</string>
     <string name="welcome_text">Un appareil photo qui te dit quoi faire. Il a besoin de la caméra, et du micro pour les vidéos.</string>
     <string name="welcome_title">De belles photos sans rien y connaître.</string>
+    <string name="m_macro">Macro</string>
+    <string name="h_macro">Fleurs, insectes, détails : de tout près.</string>
+    <string name="m_hires">Haute déf.</string>
+    <string name="h_hires">Tous les points du capteur, pour imprimer en grand ou recadrer. Avec une bonne lumière.</string>
+    <string name="pro_lens">Objectif</string>
+    <string name="lens_wide">Ultra grand-angle</string>
+    <string name="lens_main">Principal</string>
+    <string name="lens_tele">Téléobjectif</string>
+    <string name="s_mic">Son</string>
+    <string name="s_mic_text">Un micro branché est utilisé tout seul.</string>
+    <string name="mic_all">Tout autour</string>
+    <string name="mic_scene">La scène</string>
+    <string name="mic_me">Ma voix</string>
+    <string name="mic_none">Sans son</string>
 </resources>

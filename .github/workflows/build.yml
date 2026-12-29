@@ -4,7 +4,7 @@ name: Build
 # A versionName that is new in app/build.gradle.kts also publishes that version.
 on:
   push:
-    branches: ['**']
+    branches-ignore: [device-test]
   pull_request:
   workflow_dispatch:
 
@@ -98,12 +98,14 @@ jobs:
             dist/ya-camera-${{ steps.apk.outputs.version }}.apk
             dist/sha256.txt
 
-  # Every mode, on an emulator with two pretend cameras. The pictures are in the "device-test" artifact.
+  # Every mode, on an emulator with two pretend cameras. The pictures are on the "device-test" branch, which holds the last run only.
   device:
     needs: apk
     if: github.event_name != 'pull_request'
     runs-on: ubuntu-latest
     timeout-minutes: 40
+    permissions:
+      contents: write # keeps the pictures on the "device-test" branch
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
@@ -124,6 +126,11 @@ jobs:
           emulator-options: -no-window -gpu swiftshader_indirect -no-audio -no-boot-anim -no-snapshot -camera-back virtualscene -camera-front emulated
           disable-animations: false
           script: python3 tools/device/run.py dist/ya-camera.apk device-test
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with: { name: device-test, path: device-test/ }
+      - name: Keep the pictures and the log
+        if: always() && github.ref_name == 'main'
+        run: |
+          [ -d device-test ] || exit 0
+          cd device-test; for f in *.png; do convert "$f" -resize 40% -quality 82 "${f%.png}.jpg" && rm "$f"; done
+          git init -q -b device-test; git config user.name ci; git config user.email ci@users.noreply.github.com
+          git add -A; git commit -qm "Test of ${{ github.sha }}"
+          git push -qf "https://x-access-token:${{ github.token }}@github.com/$GITHUB_REPOSITORY" device-test
