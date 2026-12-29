@@ -425,7 +425,12 @@ class Engine(private val ctx: Context, private val settings: Settings, private v
 
     private class Pending(val facts: Facts, val name: String, val k: Float = 1f, val at: Long = 0, val portrait: Boolean = false)
     /** When the button was pressed, on the clock of the film that never stops. */
-    private fun moment() = if (rewind != null) painter.now / 1000 else 0L
+    private fun moment(): Long {
+        val w = rewind ?: return 0; val at = painter.now / 1000; if (at <= 0) return 0; val f = java.io.File(ctx.cacheDir, "moving-$at.mp4")
+        // Written at once: once the photo is developed, what came before the button would be forgotten.
+        val t = java.util.concurrent.FutureTask { val p = w.write(at, f); if (p >= 0) f to p else null }; tapes[at] = t; Thread(t, "moving").start(); return at
+    }
+    private val tapes = java.util.concurrent.ConcurrentHashMap<Long, java.util.concurrent.FutureTask<Pair<java.io.File, Long>?>>()
     private val tail get() = if (rewind != null) "_MP" else ""
     private val pendings = java.util.concurrent.ConcurrentLinkedQueue<Pending>()
     private val rawResults = java.util.concurrent.ConcurrentHashMap<Long, Pair<TotalCaptureResult, Pending>>(); private val rawImages = HashMap<Long, android.media.Image>()
@@ -504,7 +509,7 @@ class Engine(private val ctx: Context, private val settings: Settings, private v
         while (rawImages.size > 1) { val k = rawImages.keys.min(); rawImages.remove(k)?.close() }
     }
 
-    private fun save(last: Boolean = true, at: Long = 0, write: () -> Uri) { try { val u = write(); if (last) _last.value = u; val w = rewind; if (at > 0 && w != null) Thread { val f = java.io.File(ctx.cacheDir, "moving-$at.mp4"); runCatching { val t = w.write(at, f); if (t >= 0) store.animate(u, f, t) else android.util.Log.w(TAG, "moving: nothing kept") }.onFailure { android.util.Log.w(TAG, "moving", it) }; f.delete() }.start() } catch (e: OutOfMemoryError) { trouble.value = Trouble.MEMORY } catch (e: Exception) { android.util.Log.w(TAG, "save", e); trouble.value = Trouble.SAVE } }
+    private fun save(last: Boolean = true, at: Long = 0, write: () -> Uri) { try { val u = write(); if (last) _last.value = u; val w = tapes.remove(at); if (w != null) Thread { runCatching { val x = w.get(); if (x != null) { store.animate(u, x.first, x.second); x.first.delete() } }.onFailure { android.util.Log.w(TAG, "moving", it) } }.start() } catch (e: OutOfMemoryError) { trouble.value = Trouble.MEMORY } catch (e: Exception) { android.util.Log.w(TAG, "save", e); trouble.value = Trouble.SAVE } }
 
     // ---------------------------------------------------------------- several frames, one photo
 

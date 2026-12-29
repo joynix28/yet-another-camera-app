@@ -34,8 +34,8 @@ internal class Rewind(val w: Int, val h: Int) {
     /** Waits for what follows the button, then writes it all. Never on the main thread. @return where the photo stands in the film, in microseconds, or -1 */
     fun write(at: Long, to: File): Long {
         val end = at + AFTER; for (i in 0 until 60) { if (synchronized(bits) { (bits.lastOrNull()?.at ?: 0) >= end }) break; Thread.sleep(50) }
-        val f: MediaFormat; val l: List<Bit>; synchronized(bits) { f = format ?: return -1; val all = bits.toList(); val from = all.indexOfLast { it.key && it.at <= at - BEFORE }.takeIf { it >= 0 } ?: all.indexOfFirst { it.key }; if (from < 0) return -1; l = all.drop(from).filter { it.at <= end } }
-        if (l.size < 3) return -1
+        val f: MediaFormat; val l: List<Bit>; synchronized(bits) { f = format ?: return -1.also { Log.w("Rewind", "no format, ${bits.size} pictures") }; val all = bits.toList(); val from = all.indexOfLast { it.key && it.at <= at - BEFORE }.takeIf { it >= 0 } ?: all.indexOfFirst { it.key }; if (from < 0) { Log.w("Rewind", "no key among ${all.size}"); return -1 }; l = all.drop(from).filter { it.at <= end } }
+        Log.i("Rewind", "${l.size} pictures, ${(l.last().at - l[0].at) / 1000} ms"); if (l.size < 3) return -1
         val m = MediaMuxer(to.path, MediaMuxer.OutputFormat.MUXER_OUTPUT_MPEG_4); try { val t = m.addTrack(f); m.start(); val x = MediaCodec.BufferInfo(); for (b in l) { x.set(0, b.d.size, b.at - l[0].at, if (b.key) MediaCodec.BUFFER_FLAG_KEY_FRAME else 0); m.writeSampleData(t, ByteBuffer.wrap(b.d), x) }; m.stop() } finally { m.release() }
         return (at - l[0].at).coerceAtLeast(0)
     }
