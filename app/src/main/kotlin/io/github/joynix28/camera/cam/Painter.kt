@@ -55,7 +55,7 @@ internal class Painter(private val people: (ByteBuffer) -> FloatArray) {
     private var screen: Sheet? = null; private var film: Sheet? = null; private var tape: Sheet? = null
     private var tex = 0; private var st: SurfaceTexture? = null; private var input: Surface? = null; private var iw = 0; private var ih = 0; private var turn = 90; private var front = false; private val m = FloatArray(16)
     private var lut = 0; private var lutOf: ByteArray? = null; private var a: Pad? = null; private var b: Pad? = null; private var c: Pad? = null; private var eye: Pad? = null; private var note: Pad? = null
-    private var mask = 0; private var maskNow = FloatArray(0); private var maskNew: FloatArray? = null; private var maskTurn = 0; @Volatile private var thinking = false; private var hasMask = false; private var peeked = 0L; private var snap: Snap? = null; private var lost = 0
+    private var mask = 0; private var maskNow = FloatArray(0); private var maskNew: FloatArray? = null; private var maskTurn = 0; @Volatile private var thinking = false; private var hasMask = false; private var nobody = false; private var peeked = 0L; private var snap: Snap? = null; private var lost = 0
     private class Snap(val w: Int, val h: Int, val turn: Int, val done: (Bitmap?) -> Unit)
 
     /** On the painter's thread, and back only when it is done: the caller is about to give the surface away. */
@@ -106,7 +106,7 @@ internal class Painter(private val people: (ByteBuffer) -> FloatArray) {
             // Some sensors count the time the phone slept, the microphone never does.
             val raw = x.timestamp; val slept = SystemClock.elapsedRealtimeNanos() - System.nanoTime(); now = if (slept > 50_000_000 && kotlin.math.abs(SystemClock.elapsedRealtimeNanos() - raw) < kotlin.math.abs(System.nanoTime() - raw)) raw - slept else raw
             val br = brush; table(br.table); if (br.people) look() else hasMask = false
-            val blurred = br.blur > 0 && hasMask; if (blurred) blur(br); if (br.bloom > 0) halo()
+            val blurred = br.blur > 0 && hasMask && !nobody; if (blurred) blur(br); if (br.bloom > 0) halo()
             screen?.let { sheet(it, br, UP, blurred, beyond, 0, br.falseColour) }; film?.let { sheet(it, br, lying(false), blurred, 1f, now) }; tape?.let { sheet(it, br, UP, blurred, 1f, now) }
             EGL14.eglMakeCurrent(dpy, idle, idle, glc); val t = SystemClock.uptimeMillis(); val p = peek; if (p != null && t - peeked > 95) { peeked = t; peekNow(p) }; snap?.let { snap = null; it.done(snapNow(it)) }; lost = 0
         } catch (e: RuntimeException) { if (lost++ < 3) Log.w(TAG, "picture", e) }
@@ -121,7 +121,7 @@ internal class Painter(private val people: (ByteBuffer) -> FloatArray) {
 
     /** Looks for people on another thread, a little behind, and moves gently from one answer to the next. */
     private fun look() {
-        maskNew?.let { new -> maskNew = null; if (!hasMask || maskNow.size != new.size) maskNow = new else for (i in new.indices) maskNow[i] = maskNow[i] * .35f + new[i] * .65f; hasMask = true
+        maskNew?.let { new -> maskNew = null; if (!hasMask || maskNow.size != new.size) maskNow = new else for (i in new.indices) maskNow[i] = maskNow[i] * .35f + new[i] * .65f; hasMask = true; var sum = 0f; for (v in maskNow) sum += v; nobody = sum / maskNow.size < .02f // as in the photo: nobody, no blur
             val p = ByteBuffer.allocateDirect(new.size); for (v in maskNow) p.put((v * 255).toInt().coerceIn(0, 255).toByte()); p.rewind(); if (mask == 0) { val x = IntArray(1); GLES20.glGenTextures(1, x, 0); mask = x[0]; GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, mask); soft(GLES20.GL_TEXTURE_2D) } else GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, mask)
             GLES20.glTexImage2D(GLES20.GL_TEXTURE_2D, 0, GLES20.GL_LUMINANCE, N, N, 0, GLES20.GL_LUMINANCE, GLES20.GL_UNSIGNED_BYTE, p) }
         if (thinking) return; thinking = true; if (held != maskTurn) { maskTurn = held; hasMask = false }

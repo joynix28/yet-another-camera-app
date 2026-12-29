@@ -17,17 +17,30 @@ Elle s'installe **à côté** de l'appli de Xiaomi et ne la modifie pas. Ni root
 
 Quatre sous le pouce : **Vidéo**, **Photo**, **Portrait**, **Nuit**. La Photo s'adapte seule au contre-jour, au mouvement et à l'obscurité ; appui long pour une rafale. Le reste est rangé dans **Plus** :
 
-- **Vidéo** : Deux caméras en même temps, Ralenti, Accéléré
+- **Vidéo** : Cinéma (24 i/s, 2.39:1, flou), Deux caméras en même temps, Ralenti, Accéléré
 - **Tout autour** : 360°, Panorama
 - **Créer** : Pose longue, Macro, Document
-- **Précision** : Pro, Haute définition
+- **Précision** : Pro, Ultra HD (50 millions de points reconstruits)
 
 Un mode que le téléphone ne permet pas n'est pas affiché. Zoom continu jusqu'à 50× en photo, l'objectif actif est toujours affiché.
+
+## Les effets
+
+Le bouton palette, sur l'image, ouvre tout ce qui se voit en direct, en photo comme en vidéo :
+
+- **Style** : 42 styles rangés en couleurs, pellicules, cinéma, ambiances et noir et blanc, plus ta propre table `.cube`
+- **Visage** : peau lissée, éclat, teint uni, avec des réglages prêts à l'emploi
+- **Ouverture** (Portrait et Cinéma) : de f/1 à f/16, flou rond, hexagonal, ovale ou en tourbillon
+- **Jeu** : miroir, kaléidoscope, bulle, mosaïque, vieille cassette, croquis
+- **Lumière** : exposition, ombres, clairs, contraste, saturation, chaleur
+
+Ce que font les autres appareils photo est comparé dans [docs/COMPARATIF.md](docs/COMPARATIF.md).
 
 ## La qualité
 
 | Réglage | Ce qui se passe |
 |---|---|
+| **Xiaomi** (ou ta marque) | Le traitement du fabricant, quand Android le prête aux autres applis |
 | **Rapide** | Une image, finie par le téléphone |
 | **Fusion** | 4 à 8 images du téléphone alignées et réunies |
 | **RAW** | 4 à 13 images prises directement au capteur, réunies au sous-pixel, puis développées avec la lumière et les couleurs du viseur |
