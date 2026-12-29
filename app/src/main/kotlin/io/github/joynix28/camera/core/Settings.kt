@@ -44,6 +44,7 @@ class Settings(ctx: Context) {
     val engine = one("engine", Quality.RAW)
     val style = one("style", Style.NATURAL)
     /** Millions of points, 0: what the lens gives. */
+    val bright = flag("bright", true)
     val points = number("points", 0)
     val sharp = one("sharp", Level.MID)
     val clean = one("clean", Level.MID)

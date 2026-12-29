@@ -25,6 +25,7 @@ internal object Native {
     @JvmStatic external fun stackFinish(s: Long, tone: FloatArray): Long
     @JvmStatic external fun frameCrop(f: Long, zoom: Float, ratio: Float, side: Int): Long
     @JvmStatic external fun frameFollow(f: Long, seen: Long, tone: Float, colour: Float)
+    @JvmStatic external fun frameLook(f: Long, tone: Float, colour: Float)
     @JvmStatic external fun frameStyle(f: Long, m: FloatArray)
     @JvmStatic external fun raw(w: Int, h: Int, cfa: Int, black: FloatArray, white: Float): Long
     @JvmStatic external fun rawAdd(r: Long, b: ByteBuffer, stride: Int)
@@ -58,6 +59,8 @@ internal class Frame private constructor(internal var p: Long) : AutoCloseable {
     fun crop(zoom: Float, ratio: Float, side: Int) = own(Native.frameCrop(p, zoom, ratio, side))
     /** Takes the light and the colours of the same scene as the phone showed it. */
     fun follow(seen: Frame, tone: Float, colour: Float) = Native.frameFollow(p, seen.p, tone, colour)
+    /** Middle tones open, colours a little warmer. */
+    fun look(tone: Float, colour: Float) = Native.frameLook(p, tone, colour)
     fun style(m: FloatArray) = Native.frameStyle(p, m)
     fun scan() = Native.frameScan(p)
     fun portrait(mask: FloatArray, mw: Int, mh: Int, strength: Float) = Native.framePortrait(p, mask, mw, mh, strength)

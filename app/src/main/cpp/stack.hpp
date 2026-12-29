@@ -137,7 +137,7 @@ inline Nv21 render(std::vector<float>& Y, std::vector<float>& C, int w, int h, c
         parallel(h, [&](int a, int b) {
             for (int y = a; y < b; y++) for (int x = 0; x < w; x++) {
                 size_t i = (size_t)y * w + x; float v = Y[i];
-                if (t.sharpen > 0 && x > 0 && y > 0 && x < w - 1 && y < h - 1) { float m = (Y[i - 1] + Y[i + 1] + Y[i - w] + Y[i + w]) * .25f, d = v - m; v += std::clamp(d * t.sharpen * 1.6f, -14.f, 14.f); }
+                if (t.sharpen > 0 && x > 0 && y > 0 && x < w - 1 && y < h - 1) { float m = (Y[i - 1] + Y[i + 1] + Y[i - w] + Y[i + w]) * .25f, d = v - m; v += std::clamp(d * t.sharpen * 2.2f / (1 + std::abs(d) / 7), -11.f, 11.f); /* fine textures more than edges that are already sharp */ }
                 { float X = (x + .5f) / K - .5f, Q = (y + .5f) / K - .5f, under = sample(fa, lw, lh, X, Q) * Y[i] + sample(fb, lw, lh, X, Q) * 255.f, k = lut[(int)(std::clamp(under / 255.f, 0.f, 1.f) * 1024)]; v = v * k + (Y[i] - under) * k * t.relief; }
                 if (v > 218) v = 255 - 37 * std::exp(-(v - 218) / 37);       // a soft shoulder instead of a burnt edge
                 static const float D[16] = {0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5};

@@ -34,6 +34,7 @@ static Tone tone(JNIEnv* e, jfloatArray a) { float v[9] = {1, 0, 0, 0, 1, 0, 0, 
 FN(jlong, stackFinish)(JNIEnv* e, jclass, jlong s, jfloatArray t) { return reinterpret_cast<jlong>(new Nv21(at<Stack>(s)->finish(tone(e, t)))); }
 FN(jlong, frameCrop)(JNIEnv*, jclass, jlong f, jfloat zoom, jfloat ratio, jint side) { return reinterpret_cast<jlong>(new Nv21(crop(*at<Nv21>(f), zoom, ratio, side))); }
 FN(void, frameFollow)(JNIEnv*, jclass, jlong f, jlong seen, jfloat tone, jfloat colour) { follow(*at<Nv21>(f), *at<Nv21>(seen), tone, colour); }
+FN(void, frameLook)(JNIEnv*, jclass, jlong f, jfloat tone, jfloat colour) { look(*at<Nv21>(f), tone, colour); }
 FN(void, frameStyle)(JNIEnv* e, jclass, jlong f, jfloatArray m) { float v[12]; e->GetFloatArrayRegion(m, 0, 12, v); style(*at<Nv21>(f), v); }
 struct RawJob { RawStack s; Sensor k; std::vector<float> shade; };
 FN(jlong, raw)(JNIEnv* e, jclass, jint w, jint h, jint cfa, jfloatArray black, jfloat white) { Sensor k; k.cfa = cfa; k.white = white; e->GetFloatArrayRegion(black, 0, 4, k.black); return reinterpret_cast<jlong>(new RawJob{RawStack(w, h, k), k, {}}); }

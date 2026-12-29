@@ -276,4 +276,6 @@
     <string name="s_contrast">Contrast</string>
     <string name="s_dng">RAW file in Pro</string>
     <string name="s_dng_text">A DNG beside the photo, to develop on a computer.</string>
+    <string name="s_bright">Bright rendering</string>
+    <string name="s_bright_text">Opens the middle tones and warms the colours, close to what the big makers do. Off: closer to what the sensor saw.</string>
 </resources>

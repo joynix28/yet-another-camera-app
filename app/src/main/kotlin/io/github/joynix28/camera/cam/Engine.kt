@@ -283,7 +283,8 @@ class Engine(private val ctx: Context, private val settings: Settings, private v
         if (template == CameraDevice.TEMPLATE_STILL_CAPTURE) {
             // The best the phone's own circuits can do on each frame, whatever the time it takes.
             fun best(k: CaptureRequest.Key<Int>, modes: IntArray?, v: Int) { if (modes?.contains(v) == true) b.set(k, v) }
-            best(CaptureRequest.NOISE_REDUCTION_MODE, c.c[android.hardware.camera2.CameraCharacteristics.NOISE_REDUCTION_AVAILABLE_NOISE_REDUCTION_MODES], CameraMetadata.NOISE_REDUCTION_MODE_HIGH_QUALITY); best(CaptureRequest.EDGE_MODE, c.c[android.hardware.camera2.CameraCharacteristics.EDGE_AVAILABLE_EDGE_MODES], if (p.many) CameraMetadata.EDGE_MODE_FAST else CameraMetadata.EDGE_MODE_HIGH_QUALITY)
+            best(CaptureRequest.NOISE_REDUCTION_MODE, c.c[android.hardware.camera2.CameraCharacteristics.NOISE_REDUCTION_AVAILABLE_NOISE_REDUCTION_MODES], CameraMetadata.NOISE_REDUCTION_MODE_HIGH_QUALITY); if (p.many) best(CaptureRequest.NOISE_REDUCTION_MODE, c.c[android.hardware.camera2.CameraCharacteristics.NOISE_REDUCTION_AVAILABLE_NOISE_REDUCTION_MODES], CameraMetadata.NOISE_REDUCTION_MODE_MINIMAL) // cleaned one by one, the frames lose the fine textures that joining them would have saved
+            best(CaptureRequest.EDGE_MODE, c.c[android.hardware.camera2.CameraCharacteristics.EDGE_AVAILABLE_EDGE_MODES], if (p.many) CameraMetadata.EDGE_MODE_OFF else CameraMetadata.EDGE_MODE_HIGH_QUALITY)
             best(CaptureRequest.COLOR_CORRECTION_ABERRATION_MODE, c.c[android.hardware.camera2.CameraCharacteristics.COLOR_CORRECTION_AVAILABLE_ABERRATION_MODES], CameraMetadata.COLOR_CORRECTION_ABERRATION_MODE_HIGH_QUALITY); best(CaptureRequest.HOT_PIXEL_MODE, c.c[android.hardware.camera2.CameraCharacteristics.HOT_PIXEL_AVAILABLE_HOT_PIXEL_MODES], CameraMetadata.HOT_PIXEL_MODE_HIGH_QUALITY); best(CaptureRequest.TONEMAP_MODE, c.c[android.hardware.camera2.CameraCharacteristics.TONEMAP_AVAILABLE_TONE_MAP_MODES], CameraMetadata.TONEMAP_MODE_HIGH_QUALITY)
             if (bayers != null && c.c[android.hardware.camera2.CameraCharacteristics.STATISTICS_INFO_AVAILABLE_LENS_SHADING_MAP_MODES]?.contains(1) == true) b.set(CaptureRequest.STATISTICS_LENS_SHADING_MAP_MODE, CameraMetadata.STATISTICS_LENS_SHADING_MAP_MODE_ON)
         }
@@ -525,6 +526,7 @@ class Engine(private val ctx: Context, private val settings: Settings, private v
                 j.seen?.let { like -> // the viewfinder shows what is left once the zoom is cut
                     val zoomed = k / j.cut; if (zoomed > 1.02f) { first = first.use { it.crop(zoomed, 0f, maxOf(it.w, it.h)) }; k /= zoomed }
                     first.follow(like, if (j.recipe.night) .45f else .75f, .9f) }
+                if (settings.bright.value && j.mode != Mode.TRAILS && j.mode != Mode.SCAN) first.look(if (j.recipe.night) .4f else .8f, .8f)
                 if (j.mode == Mode.PORTRAIT) { val m = person.mask(first, j.facts.turn); if (m.average() < .02) trouble.value = Trouble.NOBODY else first.portrait(m, io.github.joynix28.camera.lab.Person.N, io.github.joynix28.camera.lab.Person.N, settings.bokeh.value) }
                 if (j.mode == Mode.SCAN) first.scan()
                 last(first, k).use { store.frame(it, j.name, settings.quality.value, j.facts) }

@@ -275,4 +275,6 @@
     <string name="s_contrast">Contraste</string>
     <string name="s_dng">Fichier RAW en Pro</string>
     <string name="s_dng_text">Un DNG à côté de la photo, à développer sur ordinateur.</string>
+    <string name="s_bright">Rendu lumineux</string>
+    <string name="s_bright_text">Ouvre les tons moyens et réchauffe les couleurs, proche de ce que font les grands fabricants. Coupé : plus fidèle au capteur.</string>
 </resources>
