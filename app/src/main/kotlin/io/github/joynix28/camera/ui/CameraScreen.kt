@@ -232,12 +232,15 @@ private fun Finder(deck: Deck, double: Boolean, mode: Mode) {
             v.scaleX = beyond; v.scaleY = beyond; if (size.width > 4) v.surfaceTexture?.let { v.surfaceTextureListener?.onSurfaceTextureSizeChanged(it, v.width, v.height) }
         })
         else AndroidView({ c -> SurfaceView(c).apply {
+            var came = false; var asked = 0
             holder.addCallback(object : SurfaceHolder.Callback {
-                override fun surfaceCreated(h: SurfaceHolder) = Unit
+                override fun surfaceCreated(h: SurfaceHolder) { came = true; if (asked > 1) android.util.Log.i("Duo", "viewfinder, double $double, came after $asked askings") }
                 override fun surfaceChanged(h: SurfaceHolder, f: Int, w: Int, hh: Int) { if (double) { if (w == 1080 && hh == 1920) deck.duoSurface(h.surface, w, hh) } else deck.engine.screen(h.surface, w, hh) }
                 override fun surfaceDestroyed(h: SurfaceHolder) { if (double) deck.duoSurface(null, 0, 0) else deck.engine.screen(null, 0, 0) }
             })
             if (double) holder.setFixedSize(1080, 1920)
+            // Android makes the surface while a frame is being drawn. From one view to another of the same size nothing moves, no frame follows, and the screen could stay black: ask until it is there.
+            post(object : Runnable { override fun run() { if (came || asked >= 40) return; asked++; requestLayout(); invalidate(); if (asked % 5 == 0) { visibility = View.INVISIBLE; visibility = View.VISIBLE }; postDelayed(this, 100) } })
             deck.grab = { val b = android.graphics.Bitmap.createBitmap(180, 240, android.graphics.Bitmap.Config.ARGB_8888); val d = CompletableDeferred<Boolean>(); try { PixelCopy.request(this, b, { d.complete(it == PixelCopy.SUCCESS) }, android.os.Handler(android.os.Looper.getMainLooper())) } catch (_: IllegalArgumentException) { d.complete(false) }; if (kotlinx.coroutines.withTimeoutOrNull(120) { d.await() } == true) b else null }
         } }, Modifier.fillMaxSize().semantics { contentDescription = "viewfinder" }, update = { v -> v.scaleX = beyond; v.scaleY = beyond; if (!double && size.width > 4) v.holder.setFixedSize(size.width, size.height) })
     }
