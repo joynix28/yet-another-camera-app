@@ -16,9 +16,13 @@ struct Sensor {
 };
 
 // Which colour stands where: 0 red, 1 green, 2 blue
-#ifndef KW
-#define KW .95f // width of the brush on a plain wall, in points of the sensor
-#define KN .42f // and across a fine line
+#ifndef KW // the last ones are what measures on made-up and real scenes gave
+#define KW .32f // width of the brush on a plain wall, in points of the sensor, when there is no grain
+#define KN .30f // and across a fine line
+#define KG .90f // on a plain wall when there is a lot of grain
+#define G0 2.8f // difference between two frames where that begins, and where it is all there
+#define G1 9.f
+#define KC .85f // for the colours, which the eye sees less finely
 #endif
 inline const int* mosaic(int cfa) { static const int P[4][4] = {{0, 1, 1, 2}, {1, 0, 2, 1}, {1, 2, 0, 1}, {2, 1, 1, 0}}; return P[cfa & 3]; }
 
@@ -28,7 +32,7 @@ inline const int* mosaic(int cfa) { static const int P[4][4] = {{0, 1, 1, 2}, {1
  * (Wronski et al., Handheld Multi-Frame Super-Resolution, 2019). What moved by itself is left out.
  */
 class RawStack {
-    const int w, h; Sensor s; float boost = 1, kept_ = 0;
+    const int w, h; Sensor s; float boost = 1, kept_ = 0, grit = 99; /* what differs between two frames of the same place: the grain, and it alone */
     struct Shot { std::vector<uint16_t> d; std::vector<Shift> f; std::vector<float> m; };
     std::vector<Shot> shots; std::vector<uint8_t> ref; Gray r2, r4; int gw = 0, gh = 0;
     static constexpr int B = 8;
@@ -47,6 +51,7 @@ class RawStack {
 
 public:
     RawStack(int w_, int h_, const Sensor& s_) : w(w_ & ~3), h(h_ & ~3), s(s_) {}
+    float roughness() const { return grit; }
     int count() const { return (int)shots.size(); }
     float kept() const { return shots.size() > 1 ? kept_ / (shots.size() - 1) : 1.f; }
     void sensor(const Sensor& x) { s = x; }
@@ -65,7 +70,7 @@ public:
             float s1 = 0, s2 = 0; for (int j = 0; j < B; j++) { const uint8_t *u = &ref[(size_t)(Y + j) * W + X], *v = &f[(size_t)(Y + j + iy) * W + X + ix], *q = v + W; for (int i = 0; i < B; i++) { float e = (v[i] * (1 - fx) + v[i + 1] * fx) * (1 - fy) + (q[i] * (1 - fx) + q[i + 1] * fx) * fy - u[i]; s1 += e; s2 += std::abs(e); } } c.mean = s2 / (B * B); c.bias = std::abs(s1) / (B * B);
         } });
         auto median = [&](float Cell::*m) { std::vector<float> v; for (size_t i = 0; i < cell.size(); i += 4) if (cell[i].*m < 1e5f) v.push_back(cell[i].*m); if (v.empty()) return 1.f; std::nth_element(v.begin(), v.begin() + v.size() / 2, v.end()); return v[v.size() / 2]; };
-        float nm = std::max(1.2f, median(&Cell::mean)), nb = std::max(.6f, median(&Cell::bias)); std::vector<float> g(cell.size());
+        float still = median(&Cell::mean); grit = std::min(grit, still); float nm = std::max(1.2f, still), nb = std::max(.6f, median(&Cell::bias)); std::vector<float> g(cell.size());
         for (size_t i = 0; i < cell.size(); i++) g[i] = std::min(std::clamp(1.f - (cell[i].mean - 2.0f * nm) / (1.8f * nm), 0.f, 1.f), std::clamp(1.f - (cell[i].bias - 4.f * nb) / (4.f * nb), 0.f, 1.f));
         o.m = g; for (int y = 0; y < bh; y++) for (int x = 0; x < bw; x++) { float k = g[(size_t)y * bw + x]; for (int j = -1; j <= 1; j++) for (int i = -1; i <= 1; i++) { int X = x + i, Y = y + j; if (X >= 0 && Y >= 0 && X < bw && Y < bh) k = std::min(k, g[(size_t)Y * bw + X] + .35f); } o.m[(size_t)y * bw + x] = k; }
         double k = 0; for (float v : o.m) k += v; kept_ += (float)(k / o.m.size()); shots.push_back(std::move(o));
@@ -78,35 +83,72 @@ public:
         float lo = .5f, hi = 48; for (int i = 0; i < 18; i++) { float m = std::sqrt(lo * hi); double t = 0; for (float v : l) t += std::pow(std::min(1.f, v * m), 1 / 2.2f); (t / l.size() < goal ? lo : hi) = m; } return std::sqrt(lo * hi);
     }
 
-    // light: what multiplies the picture, 1 = as measured
-    Nv21 finish(float light, const Tone& tone) {
+    // light: what multiplies the picture, 1 = as measured.
+    // zoom: only the middle is developed, and on a finer grid than the sensor's: each frame of a hand that shakes measured other places,
+    // so there is more to draw than one frame holds. Up to twice as fine; beyond that nothing more is known.
+    // want: points asked along the width, 0 for as many as the sensor has.
+    Nv21 finish(float light, const Tone& tone, float zoom = 1, int want = 0) {
+        zoom = std::max(1.f, zoom); const float ask = zoom * std::max(1.f, (float)want / w); const bool near = ask > 1.15f; const float fine = near ? std::min(ask, shots.size() > 3 ? 2.f : shots.size() > 1 ? 1.5f : 1.f) : 1; const int ow = near ? (int)(w / zoom * fine) & ~3 : w, oh = near ? (int)(h / zoom * fine) & ~3 : h; const float left = (w - ow / fine) * .5f, up = (h - oh / fine) * .5f;
         const int* cfa = mosaic(s.cfa); int W = hw(), H = hh(), bw = W / B, bh = H / B; auto mx = [&](int x) { return x < 0 ? -x : x >= w ? 2 * w - 2 - x : x; }; auto my = [&](int y) { return y < 0 ? -y : y >= h ? 2 * h - 2 - y : y; };
         std::vector<float> shade; if (s.shade && s.sw > 1 && s.sh > 1) shade.assign(s.shade, s.shade + (size_t)s.sw * s.sh * 4);
         float norm[4]; for (int q = 0; q < 4; q++) norm[q] = 1 / (s.white - s.black[q]);
-        // The first frame alone, light and balance. May be a little below zero: cutting it there would tint the dark.
-        std::vector<float> v((size_t)w * h); const auto& d0 = shots[0].d; parallel(h, [&](int a, int b) { for (int y = a; y < b; y++) for (int x = 0; x < w; x++) { int q = (y & 1) * 2 + (x & 1); v[(size_t)y * w + x] = (d0[(size_t)y * w + x] - s.black[q]) * norm[q] * s.gain[cfa[q]]; } });
-        // Its green everywhere, along the edges and not across them (Hamilton and Adams).
-        std::vector<float> G((size_t)w * h);
-        parallel(h, [&](int a, int b) { for (int y = a; y < b; y++) { const float *c = &v[(size_t)y * w], *u1 = &v[(size_t)my(y - 1) * w], *d1 = &v[(size_t)my(y + 1) * w], *u2 = &v[(size_t)my(y - 2) * w], *d2 = &v[(size_t)my(y + 2) * w]; for (int x = 0; x < w; x++) {
-            if (cfa[(y & 1) * 2 + (x & 1)] == 1) { G[(size_t)y * w + x] = c[x]; continue; }
-            float l1 = c[mx(x - 1)], r1 = c[mx(x + 1)], l2 = c[mx(x - 2)], rr = c[mx(x + 2)], lx = 2 * c[x] - l2 - rr, ly = 2 * c[x] - u2[x] - d2[x], dx = std::abs(l1 - r1) + std::abs(lx), dy = std::abs(u1[x] - d1[x]) + std::abs(ly);
-            float gx = (l1 + r1) * .5f + lx * .25f, gy = (u1[x] + d1[x]) * .5f + ly * .25f, wx = 1 / (dx * dx + 1e-6f), wy = 1 / (dy * dy + 1e-6f), g = (gx * wx + gy * wy) / (wx + wy);
-            float lo = std::min({l1, r1, u1[x], d1[x]}), hi = std::max({l1, r1, u1[x], d1[x]}); G[(size_t)y * w + x] = std::clamp(g, lo - (hi - lo) * .25f, hi + (hi - lo) * .25f);
-        } } });
+        const int n = (int)shots.size();
+        // Light and balance; may be a little below zero: cutting it there would tint the dark. Then green everywhere, along the edges and not across them (Hamilton and Adams).
+        auto green = [&](const std::vector<uint16_t>& d, std::vector<float>& v, std::vector<float>& G) {
+            v.resize((size_t)w * h); G.resize((size_t)w * h); parallel(h, [&](int a, int b) { for (int y = a; y < b; y++) for (int x = 0; x < w; x++) { int q = (y & 1) * 2 + (x & 1); v[(size_t)y * w + x] = (d[(size_t)y * w + x] - s.black[q]) * norm[q] * s.gain[cfa[q]]; } });
+            parallel(h, [&](int a, int b) { for (int y = a; y < b; y++) { const float *c = &v[(size_t)y * w], *u1 = &v[(size_t)my(y - 1) * w], *d1 = &v[(size_t)my(y + 1) * w], *u2 = &v[(size_t)my(y - 2) * w], *d2 = &v[(size_t)my(y + 2) * w]; for (int x = 0; x < w; x++) {
+                if (cfa[(y & 1) * 2 + (x & 1)] == 1) { G[(size_t)y * w + x] = c[x]; continue; }
+                float l1 = c[mx(x - 1)], r1 = c[mx(x + 1)], l2 = c[mx(x - 2)], rr = c[mx(x + 2)], lx = 2 * c[x] - l2 - rr, ly = 2 * c[x] - u2[x] - d2[x], dx = std::abs(l1 - r1) + std::abs(lx), dy = std::abs(u1[x] - d1[x]) + std::abs(ly);
+                float gx = (l1 + r1) * .5f + lx * .25f, gy = (u1[x] + d1[x]) * .5f + ly * .25f, wx = 1 / (dx * dx + 1e-6f), wy = 1 / (dy * dy + 1e-6f), g = (gx * wx + gy * wy) / (wx + wy);
+                float lo = std::min({l1, r1, u1[x], d1[x]}), hi = std::max({l1, r1, u1[x], d1[x]}); G[(size_t)y * w + x] = std::clamp(g, lo - (hi - lo) * .25f, hi + (hi - lo) * .25f);
+            } } });
+        };
+        // The same for every frame, kept small: a green for each point, so that the light is drawn with all the samples and not with half of them.
+        const float ZERO = 2000, UNIT = 24000; auto pack = [&](const std::vector<float>& G) { std::vector<uint16_t> o(G.size()); parallel(h, [&](int a, int b) { for (size_t i = (size_t)a * w; i < (size_t)b * w; i++) o[i] = (uint16_t)std::clamp(G[i] * UNIT + ZERO, 0.f, 65535.f); }, 64); return o; };
+        std::vector<float> v, G; std::vector<std::vector<uint16_t>> greens(n); if (n > 1) { for (int k = n - 1; k >= 0; k--) { green(shots[k].d, v, G); greens[k] = pack(G); } } else green(shots[0].d, v, G);
         // The shape of the brush at each place: long along an edge, small on fine detail, round and wide where all is plain.
-        struct Brush { float a, b, c; }; std::vector<Brush> br((size_t)W * H); int n = (int)shots.size();
+        struct Brush { float a, b, c; }; std::vector<Brush> br((size_t)W * H);
         if (n > 1) {
             std::vector<float> q(ref.begin(), ref.end()), xx((size_t)W * H), xy(xx.size()), yy(xx.size()), t; box(q, t, W, H, 1); q.swap(t);
             for (int y = 1; y < H - 1; y++) for (int x = 1; x < W - 1; x++) { size_t i = (size_t)y * W + x; float gx = (q[i + 1] - q[i - 1]) * .5f, gy = (q[i + W] - q[i - W]) * .5f; xx[i] = gx * gx; xy[i] = gx * gy; yy[i] = gy * gy; }
-            box(xx, t, W, H, 2); xx.swap(t); box(xy, t, W, H, 2); xy.swap(t); box(yy, t, W, H, 2); yy.swap(t); std::vector<float> e; for (size_t i = 0; i < xx.size(); i += 53) e.push_back(xx[i] + yy[i]); std::nth_element(e.begin(), e.begin() + e.size() * 3 / 10, e.end()); float noise = std::max(.4f, e[e.size() * 3 / 10]) * 1.6f;
+            box(xx, t, W, H, 2); xx.swap(t); box(xy, t, W, H, 2); xy.swap(t); box(yy, t, W, H, 2); yy.swap(t); std::vector<float> e; for (size_t i = 0; i < xx.size(); i += 53) e.push_back(xx[i] + yy[i]); std::nth_element(e.begin(), e.begin() + e.size() * 3 / 10, e.end()); float noise = std::max(.4f, e[e.size() * 3 / 10]) * 1.6f; const float grain = std::clamp((grit - G0) / (G1 - G0), 0.f, 1.f), kw = KW + (KG - KW) * grain, kn = KN; /* the more grain, the wider the brush on plain places */
             parallel(H, [&](int a, int b) { for (int y = a; y < b; y++) for (int x = 0; x < W; x++) { size_t i = (size_t)y * W + x; float tr = xx[i] + yy[i], df = std::sqrt((xx[i] - yy[i]) * (xx[i] - yy[i]) + 4 * xy[i] * xy[i]), l1 = (tr + df) / 2, l2 = std::max(0.f, (tr - df) / 2); float k1 = l1 / (l1 + noise), k2 = l2 / (l2 + noise); // how sure there is something across, along
-                float s1 = KW + (KN - KW) * k1, s2 = KW + (KN - KW) * k2, a1 = 1 / (s1 * s1), a2 = 1 / (s2 * s2); float cx = 1, cy = 0; if (df > 1e-6f) { cx = std::sqrt(std::max(0.f, (1 + (xx[i] - yy[i]) / df) / 2)); cy = std::sqrt(std::max(0.f, 1 - cx * cx)) * (xy[i] < 0 ? -1.f : 1.f); } br[i] = {a1 * cx * cx + a2 * cy * cy, (a1 - a2) * cx * cy, a1 * cy * cy + a2 * cx * cx}; } });
+                float s1 = kw + (kn - kw) * k1, s2 = kw + (kn - kw) * k2, a1 = 1 / (s1 * s1), a2 = 1 / (s2 * s2); float cx = 1, cy = 0; if (df > 1e-6f) { cx = std::sqrt(std::max(0.f, (1 + (xx[i] - yy[i]) / df) / 2)); cy = std::sqrt(std::max(0.f, 1 - cx * cx)) * (xy[i] < 0 ? -1.f : 1.f); } br[i] = {a1 * cx * cx + a2 * cy * cy, (a1 - a2) * cx * cy, a1 * cy * cy + a2 * cx * cx}; } });
         }
         static const auto bell = [] { std::vector<float> t(1026); for (int i = 0; i < 1026; i++) t[i] = std::exp(-.5f * i / 64.f); return t; }();
-        std::vector<float> Y((size_t)w * h), C((size_t)w * h / 2); const float* M = s.ccm;
+        std::vector<float> Y((size_t)ow * oh), C((size_t)ow * oh / 2); const float* M = s.ccm;
         static const auto curve = [] { std::vector<float> t(4097); for (int i = 0; i <= 4096; i++) { float x = i / 1024.f; t[i] = x <= .0031308f ? 12.92f * x : 1.055f * std::pow(x, 1 / 2.4f) - .055f; } return t; }(); // up to four times white
         auto gamma = [&](float x) { if (x < .0031308f) return 12.92f * x; if (x < .02f) return 1.055f * std::pow(x, 1 / 2.4f) - .055f; x = std::min(x, 3.99f); float q = x * 1024; int i = (int)q; return curve[i] + (curve[i + 1] - curve[i]) * (q - i); };
-        parallel(h / 2, [&](int a, int b) { std::vector<Shift> sh(n); std::vector<float> ro(n); for (int yy = a; yy < b; yy++) for (int xx = 0; xx < W; xx++) {
+        // All the frames at any place: the light with a fine brush, then what red and blue add to it with a wide one.
+        const float wide = 1 / (KC * KC); auto merged = [&](float x, float y, const Shift* sh, const float* ro, const Brush& e, float fine, float* rgb) {
+            float num = 0, den = 1e-9f, dn[3] = {0, 0, 0}, dd[3] = {1e-9f, 1e-9f, 1e-9f};
+            for (int k = 0; k < n; k++) { float r = 1, px = x, py = y; if (k) { r = ro[k]; if (r <= .02f) continue; px += 2 * sh[k].x; py += 2 * sh[k].y; } int cx = (int)std::floor(px + .5f), cy = (int)std::floor(py + .5f); if (cx < 1 || cy < 1 || cx > w - 2 || cy > h - 2) { if (k) continue; cx = std::clamp(cx, 1, w - 2); cy = std::clamp(cy, 1, h - 2); }
+                const uint16_t *q = &shots[k].d[(size_t)(cy - 1) * w], *p = &greens[k][(size_t)(cy - 1) * w]; float dy = cy - 1 - py;
+                for (int J = -1; J <= 1; J++, dy += 1, q += w, p += w) { int row = ((cy + J) & 1) * 2; float dx = cx - 1 - px; for (int I = -1; I <= 1; I++, dx += 1) {
+                    float z = (e.a * dx * dx + 2 * e.b * dx * dy + e.c * dy * dy) * fine, g = p[cx + I]; if (z < 15.9f) { float t = bell[(int)(z * 64)] * r; num += t * g; den += t; }
+                    int at = row + ((cx + I) & 1), c = cfa[at]; if (c != 1) { float t = bell[std::min(1025, (int)((dx * dx + dy * dy) * wide * 64))] * r; dn[c] += t * ((q[cx + I] - s.black[at]) * norm[at] * s.gain[c] - (g - ZERO) / UNIT); dd[c] += t; } } } }
+            rgb[1] = (num / den - ZERO) / UNIT; rgb[0] = rgb[1] + dn[0] / dd[0]; rgb[2] = rgb[1] + dn[2] / dd[2]; };
+        // One frame alone, at a point of the sensor.
+        auto alone = [&](int x, int y, float* rgb) { x = std::clamp(x, 0, w - 1); y = std::clamp(y, 0, h - 1); int i = x & 1, j = y & 1, me = cfa[j * 2 + i]; size_t ix = (size_t)y * w + x; float g = G[ix]; rgb[1] = g; auto diff = [&](int X, int Q) { size_t q = (size_t)my(Q) * w + mx(X); return v[q] - G[q]; };
+            for (int c : {0, 2}) { if (me == c) { rgb[c] = v[ix]; continue; } float d; if (me == 1) { bool row = cfa[j * 2 + (i ^ 1)] == c; d = row ? (diff(x - 1, y) + diff(x + 1, y)) * .5f : (diff(x, y - 1) + diff(x, y + 1)) * .5f; }
+                else { float a1 = diff(x - 1, y - 1), a2 = diff(x + 1, y + 1), b1 = diff(x + 1, y - 1), b2 = diff(x - 1, y + 1), ga = std::abs(a1 - a2) + 1e-4f, gb = std::abs(b1 - b2) + 1e-4f; d = ((a1 + a2) * gb + (b1 + b2) * ga) / (2 * (ga + gb)); } rgb[c] = g + d; } };
+        if (near) parallel(oh / 2, [&](int a, int b) { std::vector<Shift> sh(n); std::vector<float> ro(n); for (int yy = a; yy < b; yy++) for (int xx = 0; xx < ow / 2; xx++) {
+            float cx0 = left + (2 * xx + 1) / fine - .5f, cy0 = up + (2 * yy + 1) / fine - .5f, hx = cx0 * .5f - .25f, hy = cy0 * .5f - .25f; // middle of the four points, on the sensor and at half size
+            float cv = 0, cu = 0, others = 0; const Brush e = n > 1 ? br[(size_t)std::clamp((int)(hy + .5f), 0, H - 1) * W + std::clamp((int)(hx + .5f), 0, W - 1)] : Brush{1, 0, 1};
+            for (int k = 1; k < n; k++) { ro[k] = sample(shots[k].m, bw, bh, (hx + .5f) / B - .5f, (hy + .5f) / B - .5f); if (ro[k] > .02f) { sh[k] = at(shots[k].f, gw, gh, hx + .5f, hy + .5f); others += ro[k]; } }
+            float sure = std::clamp((others - .6f) / 2.4f, 0.f, 1.f), lens[4] = {1, 1, 1, 1};
+            if (!shade.empty()) { float X = std::clamp(hx / W, 0.f, 1.f) * (s.sw - 1), Q = std::clamp(hy / H, 0.f, 1.f) * (s.sh - 1); int x0 = std::min((int)X, s.sw - 2), y0 = std::min((int)Q, s.sh - 2); float fx = X - x0, fy = Q - y0; for (int k = 0; k < 4; k++) { auto z = [&](int i, int j) { return shade[((size_t)j * s.sw + i) * 4 + k]; }; lens[k] = (z(x0, y0) * (1 - fx) + z(x0 + 1, y0) * fx) * (1 - fy) + (z(x0, y0 + 1) * (1 - fx) + z(x0 + 1, y0 + 1) * fx) * fy; } }
+            for (int j = 0; j < 2; j++) for (int i = 0; i < 2; i++) {
+                float x = left + (2 * xx + i + .5f) / fine - .5f, y = up + (2 * yy + j + .5f) / fine - .5f, rgb[3] = {0, 0, 0};
+                if (sure < 1) { int X = (int)std::floor(x), Q = (int)std::floor(y); float fx = x - X, fy = y - Q, p[3]; for (int J = 0; J < 2; J++) for (int I = 0; I < 2; I++) { alone(X + I, Q + J, p); float g = (I ? fx : 1 - fx) * (J ? fy : 1 - fy); for (int c = 0; c < 3; c++) rgb[c] += p[c] * g; } }
+                if (sure > 0) { float m[3]; merged(x, y, sh.data(), ro.data(), e, 1.15f, m); for (int c = 0; c < 3; c++) rgb[c] = sure >= 1 ? m[c] : rgb[c] + (m[c] - rgb[c]) * sure; }
+                rgb[0] *= lens[0]; rgb[1] *= (lens[1] + lens[2]) * .5f; rgb[2] *= lens[3]; for (float& c : rgb) c = std::min(c, 1.f);
+                float top = std::max({rgb[0], rgb[1], rgb[2]}), burnt = std::clamp((top - .92f) / .08f, 0.f, 1.f), o[3]; for (int c = 0; c < 3; c++) o[c] = M[c * 3] * rgb[0] + M[c * 3 + 1] * rgb[1] + M[c * 3 + 2] * rgb[2]; float lum = .2126f * o[0] + .7152f * o[1] + .0722f * o[2];
+                for (float& c : o) { c = (c + (lum - c) * burnt * .8f) * light; if (c < 0) c = -.004f * (1 - std::exp(c / .004f)); c = gamma(c) * 255; } float l = .299f * o[0] + .587f * o[1] + .114f * o[2]; Y[(size_t)(2 * yy + j) * ow + 2 * xx + i] = l; cv += (o[0] - l) * .713f; cu += (o[2] - l) * .564f;
+            }
+            size_t q = ((size_t)yy * (ow / 2) + xx) * 2; C[q] = cv * .25f; C[q + 1] = cu * .25f;
+        } }, 8);
+        else parallel(h / 2, [&](int a, int b) { std::vector<Shift> sh(n); std::vector<float> ro(n); for (int yy = a; yy < b; yy++) for (int xx = 0; xx < W; xx++) {
             float cv = 0, cu = 0, others = 0; const Brush& e = br[(size_t)yy * W + xx];
             for (int k = 1; k < n; k++) { ro[k] = sample(shots[k].m, bw, bh, (xx + .5f) / B - .5f, (yy + .5f) / B - .5f); if (ro[k] > .02f) { sh[k] = at(shots[k].f, gw, gh, xx + .5f, yy + .5f); others += ro[k]; } }
             float sure = std::clamp((others - .6f) / 2.4f, 0.f, 1.f), lens[4] = {1, 1, 1, 1};
@@ -116,10 +158,7 @@ public:
                 if (sure < 1) { float g = G[ix]; rgb[1] = g; auto diff = [&](int X, int Yq) { size_t q = (size_t)my(Yq) * w + mx(X); return v[q] - G[q]; };
                     for (int c : {0, 2}) { if (me == c) { rgb[c] = v[ix]; continue; } float d; if (me == 1) { bool row = cfa[j * 2 + (i ^ 1)] == c; d = row ? (diff(x - 1, y) + diff(x + 1, y)) * .5f : (diff(x, y - 1) + diff(x, y + 1)) * .5f; }
                         else { float a1 = diff(x - 1, y - 1), a2 = diff(x + 1, y + 1), b1 = diff(x + 1, y - 1), b2 = diff(x - 1, y + 1), ga = std::abs(a1 - a2) + 1e-4f, gb = std::abs(b1 - b2) + 1e-4f; d = ((a1 + a2) * gb + (b1 + b2) * ga) / (2 * (ga + gb)); } rgb[c] = g + d; } }
-                if (sure > 0) { float num[3] = {0, 0, 0}, den[3] = {1e-9f, 1e-9f, 1e-9f};
-                    for (int k = 0; k < n; k++) { float r = 1, px = x, py = y; if (k) { r = ro[k]; if (r <= .02f) continue; px += 2 * sh[k].x; py += 2 * sh[k].y; } int cx = (int)std::floor(px + .5f), cy = (int)std::floor(py + .5f); if (cx < 1 || cy < 1 || cx > w - 2 || cy > h - 2) { if (k) continue; cx = std::clamp(cx, 1, w - 2); cy = std::clamp(cy, 1, h - 2); }
-                        const uint16_t* q = &shots[k].d[(size_t)(cy - 1) * w]; float dy = cy - 1 - py; for (int J = -1; J <= 1; J++, dy += 1, q += w) { int row = ((cy + J) & 1) * 2; float dx = cx - 1 - px; for (int I = -1; I <= 1; I++, dx += 1) { float z = e.a * dx * dx + 2 * e.b * dx * dy + e.c * dy * dy; if (z > 15.9f) continue; int at = row + ((cx + I) & 1), c = cfa[at]; float g = bell[(int)(z * 64)] * r; num[c] += g * (q[cx + I] - s.black[at]) * norm[at]; den[c] += g; } } }
-                    for (int c = 0; c < 3; c++) { float m = num[c] / den[c] * s.gain[c]; rgb[c] += ((den[c] > 1e-4f ? m : rgb[c]) - rgb[c]) * (sure < 1 ? sure : 1); if (sure >= 1) rgb[c] = m; } }
+                if (sure > 0) { float m[3]; merged(x, y, sh.data(), ro.data(), e, 1.f, m); for (int c = 0; c < 3; c++) rgb[c] = sure >= 1 ? m[c] : rgb[c] + (m[c] - rgb[c]) * sure; }
                 rgb[0] *= lens[0]; rgb[1] *= (lens[1] + lens[2]) * .5f; rgb[2] *= lens[3]; for (float& c : rgb) c = std::min(c, 1.f); // burnt stays white, not pink
                 float top = std::max({rgb[0], rgb[1], rgb[2]}), burnt = std::clamp((top - .92f) / .08f, 0.f, 1.f); // near the limit the colours are not to be trusted
                 float o[3]; for (int c = 0; c < 3; c++) o[c] = M[c * 3] * rgb[0] + M[c * 3 + 1] * rgb[1] + M[c * 3 + 2] * rgb[2]; float lum = .2126f * o[0] + .7152f * o[1] + .0722f * o[2];
@@ -127,7 +166,7 @@ public:
             }
             size_t q = ((size_t)yy * W + xx) * 2; C[q] = cv * .25f; C[q + 1] = cu * .25f;
         } }, 8);
-        std::vector<float>().swap(G); std::vector<float>().swap(v); lone(Y, w, h); shots.clear(); shots.shrink_to_fit(); return render(Y, C, w, h, tone);
+        std::vector<float>().swap(G); std::vector<float>().swap(v); lone(Y, ow, oh); shots.clear(); shots.shrink_to_fit(); return render(Y, C, ow, oh, tone);
     }
 };
 

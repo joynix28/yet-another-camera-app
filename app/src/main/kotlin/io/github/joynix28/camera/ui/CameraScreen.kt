@@ -186,10 +186,10 @@ fun CameraScreen(deck: Deck, here: Boolean, locked: Boolean, onReview: () -> Uni
                     if (state.filming) RoundButton(if (state.paused) R.drawable.ic_play else R.drawable.ic_pause, stringResource(if (state.paused) R.string.resume else R.string.pause), size = 56.dp, back = Ink.raised) { deck.engine.filmPause() }
                     else if (globe.running) RoundButton(R.drawable.ic_close, stringResource(R.string.cancel), size = 56.dp, back = Ink.raised) { deck.globe.cancel() }
                     else Thumb(deck, locked, duo.filming, onReview)
-                    ShutterButton(deck, mode, filming, globe.running, state.work, state.ready || duo.ready, state.row) { view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP); deck.shutter() }
+                    ShutterButton(deck, mode, filming, globe.running, state.work, state.seen || duo.ready, state.row) { view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP); deck.shutter() }
                     if (filming && (state.filming && mode in FILMS || duo.filming)) RoundButton(R.drawable.ic_mode_auto, stringResource(R.string.photo_too), size = 56.dp, back = Ink.raised) { if (duo.filming) deck.duo.shoot() else deck.engine.shoot() }
                     else if (mode == Mode.DUO) RoundButton(R.drawable.ic_swap, stringResource(R.string.swap), size = 56.dp, back = Ink.raised) { deck.flip() }
-                    else RoundButton(R.drawable.ic_flip, stringResource(R.string.flip), size = 56.dp, back = Ink.raised, enabled = !busy && mode.kind != Kind.SPHERE && mode != Mode.HIRES && mode != Mode.SLOW) { deck.flip() }
+                    else RoundButton(R.drawable.ic_flip, stringResource(R.string.flip), size = 56.dp, back = Ink.raised, enabled = !busy && mode.kind != Kind.SPHERE && mode != Mode.SLOW) { deck.flip() }
                 }
             }
             Count(deck); if (state.hold) Still()
@@ -213,7 +213,7 @@ private fun Finder(deck: Deck, double: Boolean, mode: Mode) {
     var ring by remember { mutableStateOf<Offset?>(null) }; var rung by remember { mutableLongStateOf(0L) }; val view = LocalView.current
     LaunchedEffect(mode) { ring = null }
     LaunchedEffect(rung, state.holding, ev) { if (ring != null && !state.holding) { delay(4500); ring = null } }
-    val painted = state.painted && !double; val beyond = if (double || painted) 1f else remember(zoom, state.camera) { deck.beyond(zoom) }
+    val painted = state.painted && !double; val beyond = if (double || painted) 1f else remember(zoom, state.camera, state.seen) { deck.beyond(zoom) }
     key(double, painted) {
         AndroidView({ c -> SurfaceView(c).apply {
             var came = false; var asked = 0
@@ -241,7 +241,7 @@ private fun Finder(deck: Deck, double: Boolean, mode: Mode) {
             }
             if (up && !pinched && !held) {
                 if (moved.getDistance() < viewConfiguration.touchSlop * 1.5f) { ring = first.position; rung++; deck.release(); deck.engine.touch(first.position.x / this.size.width, first.position.y / this.size.height, false) }
-                else if (abs(moved.x) > 120 && abs(moved.x) > abs(moved.y) * 1.8f) { val l = Mode.main; val i = l.indexOf(deck.mode.value); if (i >= 0) l.getOrNull(if (moved.x < 0) i + 1 else i - 1)?.let(deck::mode) }
+                else if (abs(moved.x) > 120 && abs(moved.x) > abs(moved.y) * 1.8f) { val l = deck.bar(); val i = l.indexOf(deck.mode.value); if (i >= 0) l.getOrNull(if (moved.x < 0) i + 1 else i - 1)?.let(deck::mode) }
             }
         }
     })

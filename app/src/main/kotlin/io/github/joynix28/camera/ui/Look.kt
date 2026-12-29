@@ -54,7 +54,8 @@ import androidx.compose.ui.unit.sp
 object Ink {
     val black = Color(0xFF000000); val panel = Color(0xFF15161A); val raised = Color(0xFF202228); val line = Color(0x1FFFFFFF)
     val white = Color(0xFFF7F5F0); val soft = Color(0xB3F7F5F0); val faint = Color(0x73F7F5F0)
-    /** The user's own choices. */ val sun = Color(0xFFFFB547)
+    /** The user's own choices, in the colour the user chose. */ var sun by mutableStateOf(Color(0xFFFFB547))
+    val accents = listOf(0xFFFFB547, 0xFFFF7A45, 0xFFFF6B9D, 0xFFB79CFF, 0xFF6FB6FF, 0xFF7BE07B, 0xFFF7F5F0).map { Color(it) }
     /** What the machine says. */ val mint = Color(0xFF7CF5C4)
     val red = Color(0xFFFF453A); val glass = Color(0x66000000)
 }

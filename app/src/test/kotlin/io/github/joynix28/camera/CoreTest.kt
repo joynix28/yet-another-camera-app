@@ -82,6 +82,10 @@ class CoreTest {
     }
     @Test fun adviceWaitsToBeSureAndDoesNotNag() { val a = Advice(); val d = scene(ev = .5f); assertNull(a.hear(d, Mode.AUTO, 0)); assertNull(a.hear(d, Mode.AUTO, 500)); assertEquals(Tip.DARK, a.hear(d, Mode.AUTO, 1300)); assertEquals(Tip.DARK, a.hear(d, Mode.AUTO, 4000)); assertNull(a.hear(d, Mode.AUTO, 7000)) }
 
+    @Test fun wheelsAreObeyed() {
+        val t = 50_000L..10_000_000_000L; val i = 50..12800; val a = Recipes.hand(8_000_000, 100, t, i, true, .1f, .1f, 0f, true, true); assertEquals(8_000_000L, a.shot.time); assertEquals(100, a.shot.iso); assertTrue(a.shot.frames > 3); assertEquals(1f, a.shot.gain)
+        assertEquals(1, Recipes.hand(2_000_000_000, 100, t, i, true, .1f, .1f, 0f, true, true).shot.frames)
+    }
     @Test fun fourModesInSight() { assertEquals(listOf(Mode.VIDEO, Mode.AUTO, Mode.PORTRAIT, Mode.NIGHT), Mode.main) }
     @Test fun panes() { val c = Panes.cut(9f / 16, 9f / 8); assertEquals(.25f, c.y0, 1e-3f); assertEquals(0f, c.x0, 1e-3f); val (a, b) = Panes.of(DuoLook.INSET, 1f, 0f); assertEquals(1f, a.w, 0f); assertEquals(1f, b.x + b.w, 1e-3f) }
     @Test fun masksAreTurnedBack() { val n = 4; val up = FloatArray(16); up[3] = 1f /* top right once upright */; val b = Turns.back(up, n, 90); assertEquals(1f, b[0], 0f) /* the sensor's top left */; assertEquals(1f, b.sum(), 0f); assertEquals(1f, Turns.back(up, n, 180)[12], 0f); assertEquals(1f, Turns.back(up, n, 270)[15], 0f) }

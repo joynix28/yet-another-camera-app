@@ -43,7 +43,19 @@ class Settings(ctx: Context) {
     val raw = flag("raw", false)
     val engine = one("engine3", Quality.RAW)
     /** The system version on which the maker's processing stayed silent: not asked again until it changes. */
-    val makerBad = text("makerBad", "")
+    val makerSilent = text("makerSilent2", "")
+    /** Photos it was asked for and never gave, in a row. */
+    val makerLost = number("makerLost", 0)
+    /** How a lens hidden behind the main camera is asked for: 0 beside the usual viewfinder, 1 for everything, 2 never. Learnt from what the driver accepts. */
+    val lensWay = number("lensWay", 0)
+    private val lensWayOf = text("lensWayOf", "")
+    init { if (lensWayOf.value != android.os.Build.DISPLAY) { lensWay.value = 0; makerLost.value = 0; lensWayOf.value = android.os.Build.DISPLAY } }
+    /** The modes under the thumb, in order. */
+    val bar = text("bar", Mode.main.joinToString(",") { it.name })
+    /** The colour of what is chosen. */
+    val accent = number("accent", 0)
+    /** The user's own looks: a name and all that goes with it. */
+    val saved = text("saved", "[]")
     val style = one("style", Style.NATURAL)
     val strength = part("strength", 1f)
     val shadows = part("shadows", 0f)
@@ -104,6 +116,15 @@ class Settings(ctx: Context) {
 
     /** All that is painted over the picture. */
     val taste: List<Setting<*>> get() = listOf(style, strength, shadows, lights, punch, colour, warm, smooth2, glow, even, fstop, bokeh, cineStyle, cineStop, cineBars, falseColour, trick)
+
+    // A look: the style, the light, the face, the aperture and the finish, under one name.
+    private val words get() = listOf("style" to style, "bokehShape" to bokeh, "cineStyle" to cineStyle, "trick" to trick, "sharp" to sharp, "clean" to clean, "contrast" to contrast, "hdrPhoto" to hdr, "engine3" to engine, "ratio" to ratio)
+    private val parts get() = listOf("strength" to strength, "shadows" to shadows, "lights" to lights, "punch" to punch, "colour" to colour, "warm" to warm, "faceSmooth" to smooth2, "faceGlow" to glow, "faceEven" to even, "fstop" to fstop, "cineStop" to cineStop)
+    fun looks(): List<Pair<String, org.json.JSONObject>> = runCatching { val a = org.json.JSONArray(saved.value); List(a.length()) { a.getJSONObject(it) }.map { it.getString("name") to it } }.getOrDefault(emptyList())
+    fun keep(name: String) { val o = org.json.JSONObject().put("name", name); for ((k, s) in words) o.put(k, (s.value as Enum<*>).name); for ((k, s) in parts) o.put(k, s.value.toDouble()); write(looks().filter { it.first != name }.map { it.second } + o) }
+    fun forget(name: String) = write(looks().filter { it.first != name }.map { it.second })
+    private fun write(l: List<org.json.JSONObject>) { saved.value = org.json.JSONArray(l).toString() }
+    fun wear(o: org.json.JSONObject) { for ((k, s) in words) { @Suppress("UNCHECKED_CAST") val x = s as Setting<Enum<*>>; x.value.declaringJavaClass.enumConstants?.find { (it as Enum<*>).name == o.optString(k) }?.let { x.value = it as Enum<*> } }; for ((k, s) in parts) if (o.has(k)) s.value = o.getDouble(k).toFloat() }
 
     // Habits
     val sound = flag("sound", true)

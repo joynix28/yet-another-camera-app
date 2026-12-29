@@ -75,7 +75,8 @@ internal class Painter(private val people: (ByteBuffer) -> FloatArray) {
         val x = SurfaceTexture(tex).apply { setDefaultBufferSize(w, hh) }; st = x; x.setOnFrameAvailableListener({ if (it === st) frame() }, h); Surface(x).also { input = it }
     }.getOrThrow()
     fun shut() = wait { shutHere() }
-    private fun shutHere() { input?.release(); st?.release(); input = null; st = null; if (tex != 0) GLES20.glDeleteTextures(1, intArrayOf(tex), 0); tex = 0; snap?.done?.invoke(null); snap = null }
+    /** The camera may still have pictures on their way: what they are written to stays a little longer than its use. */
+    private fun shutHere() { val i = input; val s = st; val t = tex; if (s != null) { s.setOnFrameAvailableListener(null); h.postDelayed({ i?.release(); s.release(); if (t != 0) { EGL14.eglMakeCurrent(dpy, idle, idle, glc); GLES20.glDeleteTextures(1, intArrayOf(t), 0) } }, 1200) }; input = null; st = null; tex = 0; snap?.done?.invoke(null); snap = null }
     /** What is seen now, without the paint, head up. */
     fun snap(w: Int, hh: Int, turn: Int, done: (Bitmap?) -> Unit) { h.post { if (st == null) done(null) else { snap?.done?.invoke(null); snap = Snap(w, hh, turn, done) } } }
 

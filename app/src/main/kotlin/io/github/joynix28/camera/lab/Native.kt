@@ -35,7 +35,7 @@ internal object Native {
     @JvmStatic external fun frameInto(f: Long, b: Bitmap): Boolean
     @JvmStatic external fun raw(w: Int, h: Int, cfa: Int, black: FloatArray, white: Float): Long
     @JvmStatic external fun rawAdd(r: Long, b: ByteBuffer, stride: Int)
-    @JvmStatic external fun rawFinish(r: Long, gain: FloatArray, ccm: FloatArray, shade: FloatArray?, sw: Int, sh: Int, goal: Float, tone: FloatArray): Long
+    @JvmStatic external fun rawFinish(r: Long, gain: FloatArray, ccm: FloatArray, shade: FloatArray?, sw: Int, sh: Int, goal: Float, tone: FloatArray, zoom: Float, want: Int): Long
     @JvmStatic external fun rawFree(r: Long)
     @JvmStatic external fun stackFree(s: Long)
     @JvmStatic external fun sphere(): Long
@@ -95,11 +95,11 @@ internal class Frame private constructor(internal var p: Long) : AutoCloseable {
 internal class Colours(val gain: FloatArray, val ccm: FloatArray, val shade: FloatArray?, val sw: Int, val sh: Int)
 
 /** Raw frames, from the sensor to the photo. */
-internal class RawStack(w: Int, h: Int, cfa: Int, black: FloatArray, white: Float) : AutoCloseable {
+internal class RawStack(val w: Int, val h: Int, cfa: Int, black: FloatArray, white: Float) : AutoCloseable {
     private var p = Native.raw(w, h, cfa, black, white)
     fun add(i: Image) { val a = i.planes[0]; Native.rawAdd(p, a.buffer, a.rowStride) }
-    /** @param goal how bright the viewfinder was, 0..1 */
-    fun finish(c: Colours, goal: Float, t: Tone) = Frame.own(Native.rawFinish(p, c.gain, c.ccm, c.shade, c.sw, c.sh, goal, t.numbers()))
+    /** @param goal how bright the viewfinder was, 0..1. @param zoom only the middle, on a finer grid. @param want points asked along the width, 0: as many as the sensor has */
+    fun finish(c: Colours, goal: Float, t: Tone, zoom: Float = 1f, want: Int = 0) = Frame.own(Native.rawFinish(p, c.gain, c.ccm, c.shade, c.sw, c.sh, goal, t.numbers(), zoom, want))
     override fun close() { if (p != 0L) { Native.rawFree(p); p = 0 } }
 }
 

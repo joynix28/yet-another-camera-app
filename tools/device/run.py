@@ -53,6 +53,19 @@ for f, extra in [("painter", "--es quality FUSION --es style VIVID"), ("maker", 
     if comes(f"silent {f}", n, 60): time.sleep(2); k = len(media("images")); sh("input keyevent KEYCODE_CAMERA"); (fresh("images", k) or bad.append(f"silent {f}: no photo"))
     alive(f); start("--es fault none --es quality RAW --es style NATURAL --es mode PRO"); time.sleep(5)
 sh(f"am force-stop {APP}"); start("--es mode AUTO"); time.sleep(6)
+# Somebody in a hurry: modes and qualities one after the other, without waiting for a picture. The last one must show, and take its photo.
+HURRY = [("VIDEO", "RAW"), ("PRO", "FAST"), ("AUTO", "FAST"), ("AUTO", "RAW"), ("HIRES", "RAW"), ("NIGHT", "FUSION"), ("PRO", "RAW"), ("CINEMA", "RAW"), ("AUTO", "FUSION")]
+for i in range(4):
+    for m, q in HURRY[i:] + HURRY[:i]: start(f"--es mode {m} --es quality {q}"); time.sleep(.15 * i)
+    last = HURRY[i - 1][0]; kind = "video" if last in ("VIDEO", "CINEMA") else "images"; time.sleep(5); shot(f"hurry-{i}"); n = len(media(kind)); sh("input keyevent KEYCODE_CAMERA"); time.sleep(4)
+    if kind == "video": sh("input keyevent KEYCODE_CAMERA")
+    print("hurry", last, fresh(kind, n) or bad.append(f"hurry {i}, {last}: nothing saved")); alive(f"hurry {i}")
+# The mode changes, and the app leaves the screen, right after the button: the photo must be there all the same.
+for m, then in [("AUTO", "mode"), ("NIGHT", "mode"), ("AUTO", "home")]:
+    start(f"--es mode {m} --es quality RAW"); time.sleep(5); n = len(media("images")); sh("input keyevent KEYCODE_CAMERA"); start("--es mode VIDEO") if then == "mode" else sh("input keyevent KEYCODE_HOME"); (fresh("images", n) or bad.append(f"{m} then {then}: photo lost")); alive(f"{m} then {then}")
+for m, extra in [("PRO", "--es quality RAW"), ("PRO", "--es quality FAST"), ("AUTO", "--es quality RAW --es zoom 4"), ("HIRES", "--es zoom 1"), ("HIRES", "--es zoom 2")]:
+    start(f"--es mode {m} {extra}"); time.sleep(5); n = len(media("images")); sh("input keyevent KEYCODE_CAMERA"); time.sleep(6); print(m, extra, fresh("images", n) or bad.append(f"{m} {extra}: nothing saved")); alive(f"{m} {extra}")
+start("--es zoom 1 --es mode AUTO --es quality RAW"); time.sleep(4)
 # Styles, face, aperture and moving photos, by the painter.
 for name, extra, wait in [("classic", "--es mode AUTO --es style CLASSIC", 9), ("mono", "--es mode AUTO --es style MONO_HARD --es quality FAST", 6), ("face", "--es mode PORTRAIT --es style NATURAL --es quality FUSION --es fstop 1.4 --es face 1", 14), ("kaleido", "--es mode AUTO --es style TOKYO --es face 0 --es trick KALEIDO", 9), ("sketch", "--es mode AUTO --es style NATURAL --es trick SKETCH", 9), ("dreamy", "--es mode AUTO --es style DREAMY --es trick NONE", 9), ("moving", "--es mode AUTO --es style NATURAL --es face 0 --es quality FUSION --es moving on", 14)]:
     start(extra); time.sleep(5); shot(f"fx-{name}"); n = len(media("images")); sh("input keyevent KEYCODE_CAMERA"); time.sleep(wait); got = fresh("images", n); print(name, got); alive(name)
@@ -60,7 +73,7 @@ for name, extra, wait in [("classic", "--es mode AUTO --es style CLASSIC", 9), (
 start("--es mode VIDEO --es moving off --es style CINE"); time.sleep(5); shot("fx-film"); n = len(media("video")); sh("input keyevent KEYCODE_CAMERA"); time.sleep(5); sh("input keyevent KEYCODE_CAMERA"); time.sleep(4); alive("styled film")
 if not fresh("video", n): bad.append("styled film: nothing saved")
 start("--es mode AUTO --es style NATURAL --es quality MAKER"); time.sleep(5); alive("back to plain")
-if tap("Effects"): time.sleep(3); shot("fx-panel"); tap("Cinema"); time.sleep(1); shot("fx-panel-cinema"); tap("Light"); time.sleep(1); shot("fx-panel-light"); tap("Face"); time.sleep(1); shot("fx-panel-face"); tap("Fun"); time.sleep(1); shot("fx-panel-fun"); sh("input keyevent KEYCODE_BACK"); time.sleep(1)
+if tap("Effects"): time.sleep(3); shot("fx-panel"); tap("Cinema"); time.sleep(1); shot("fx-panel-cinema"); tap("Light"); time.sleep(1); shot("fx-panel-light"); tap("Face"); time.sleep(1); shot("fx-panel-face"); tap("Fun"); time.sleep(1); shot("fx-panel-fun"); tap("Mine"); time.sleep(1); tap("Keep"); time.sleep(1); shot("fx-panel-mine"); sh("input keyevent KEYCODE_BACK"); time.sleep(1)
 start("--es mode CINEMA --es fstop 2"); time.sleep(5)
 if tap("Effects"): time.sleep(2); tap("Aperture"); time.sleep(1); shot("fx-panel-aperture"); sh("input keyevent KEYCODE_BACK")
 # The film and the two cameras have views of the same size: from one to the other, the second must still come up.

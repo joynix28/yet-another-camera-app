@@ -57,6 +57,7 @@ import io.github.joynix28.camera.R
 import io.github.joynix28.camera.core.Family
 import io.github.joynix28.camera.core.Grid
 import io.github.joynix28.camera.core.Kind
+import io.github.joynix28.camera.core.Level
 import io.github.joynix28.camera.core.Lenses
 import io.github.joynix28.camera.core.Mode
 import io.github.joynix28.camera.core.Quality
@@ -76,10 +77,10 @@ internal fun Status(deck: Deck, mode: Mode, open: Boolean, modifier: Modifier, o
     val s = deck.settings; val ratio by s.ratio.flow.collectAsStateWithLifecycle(); val h by s.filmHeight.flow.collectAsStateWithLifecycle(); val f by s.filmFps.flow.collectAsStateWithLifecycle(); val lapse by s.lapse.flow.collectAsStateWithLifecycle(); val q by s.engine.flow.collectAsStateWithLifecycle(); val mp by s.points.flow.collectAsStateWithLifecycle(); val t by s.timer.flow.collectAsStateWithLifecycle(); val st by deck.engine.state.collectAsStateWithLifecycle(); val raw by s.raw.flow.collectAsStateWithLifecycle()
     val bits = when (mode) {
         Mode.VIDEO, Mode.CINEMA -> remember(h, f, st.camera, mode) { deck.filmNow() }?.let { listOf(size(it.h), "${it.fps} fps") }.orEmpty(); Mode.SLOW -> remember(st.camera) { deck.filmNow() }?.let { listOf(size(it.h), "${it.fps} fps") }.orEmpty(); Mode.LAPSE -> listOf("$lapse×"); Mode.DUO -> listOf("HD"); Mode.SPHERE, Mode.PANORAMA -> emptyList()
-        else -> { val n = remember(q, mp, ratio, st.camera, mode) { deck.points() }; listOfNotNull(if (n > 0) "$n MP" else null, "${ratio.w}:${ratio.h}", if (mode == Mode.PRO) (if (raw) "RAW" else null) else if (st.lent) maker else if ((q == Quality.RAW || q == Quality.MAKER) && deck.hasRaw && mode != Mode.HIRES && mode != Mode.SCAN && mode != Mode.TRAILS) "RAW" else null) }
+        else -> { val n = remember(q, mp, ratio, st.camera, mode) { deck.points() }; listOfNotNull(if (n > 0) "$n MP" else null, "${ratio.w}:${ratio.h}", if (mode == Mode.PRO) (if (raw) "RAW + DNG" else if (q != Quality.FAST && q != Quality.FUSION && deck.hasRaw) "RAW" else null) else if (st.lent) maker else if ((q == Quality.RAW || q == Quality.MAKER) && deck.hasRaw && mode != Mode.HIRES && mode != Mode.SCAN && mode != Mode.TRAILS) "RAW" else null) }
     } + listOfNotNull(if (t > 0) "$t s" else null)
     val a by animateFloatAsState(if (open) 180f else 0f, label = "arrow"); val name = stringResource(R.string.panel)
-    Row(modifier.height(48.dp).springy(.05f).tap(name, onClick = onClick).semantics { contentDescription = name }.padding(horizontal = 14.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) { for (b in bits) Say(b, size = 14, weight = FontWeight.SemiBold, color = if (b == "RAW" || b == maker || b.endsWith(" s")) Ink.sun else Ink.white, lines = 1); Glyph(R.drawable.ic_down, 16.dp, Ink.soft, Modifier.graphicsLayer { rotationZ = a }) }
+    Row(modifier.height(48.dp).springy(.05f).tap(name, onClick = onClick).semantics { contentDescription = name }.padding(horizontal = 14.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) { for (b in bits) Say(b, size = 14, weight = FontWeight.SemiBold, color = if (b.startsWith("RAW") || b == maker || b.endsWith(" s")) Ink.sun else Ink.white, lines = 1); Glyph(R.drawable.ic_down, 16.dp, Ink.soft, Modifier.graphicsLayer { rotationZ = a }) }
 }
 
 /** A choice between a few things, all in sight. */
@@ -92,17 +93,25 @@ internal fun <T> Segments(all: List<Pair<T, String>>, now: T, set: (T) -> Unit) 
 internal val maker: String = android.os.Build.MANUFACTURER.replaceFirstChar { it.uppercase() }
 @Composable private fun <T> Pick(title: Int, v: T, set: (T) -> Unit, all: List<Pair<T, String>>) = Column(Modifier.fillMaxWidth(), Arrangement.spacedBy(6.dp)) { Say(stringResource(title), size = 13, color = Ink.soft, weight = FontWeight.Medium); Segments(all, v, set) }
 
+/** Every lens and how many points its sensor has. What is chosen here stays, whatever the zoom and the mode. */
+@Composable
+private fun Eyes(deck: Deck) { val all = remember { deck.rig.lenses }; if (all.size < 2) return; val pinned by deck.pinned.collectAsStateWithLifecycle(); val eye by deck.eye.collectAsStateWithLifecycle(); val main = deck.rig.main?.mm ?: 24f
+    Column(Modifier.fillMaxWidth(), Arrangement.spacedBy(6.dp)) { Say(stringResource(R.string.p_lens), size = 13, color = Ink.soft, weight = FontWeight.Medium); val l = listOf("" to stringResource(R.string.auto_short)) + all.map { it.id to (if (it.front) stringResource(R.string.lens_front) else Lenses.label(it.mm / main) + "×") }; Segments(l, if (pinned) eye ?: "" else "") { id -> if (id.isEmpty()) deck.auto() else all.find { it.id == id }?.let(deck::look) }
+        all.find { it.id == eye && pinned }?.let { c -> Say("${lensName(deck, c)} · ${c.mm.roundToInt()} mm · f/${c.aperture} · ${deck.sensor(c)} MP", size = 12, color = Ink.faint) } } }
+
 /** What is changed often, for this mode and nothing else. */
 @Composable
 internal fun Panel(deck: Deck, mode: Mode, onSettings: () -> Unit) {
     val s = deck.settings; val off = stringResource(R.string.off); val c = deck.lens(); val photo = !mode.films && mode.kind != Kind.SPHERE; val q by s.engine.flow.collectAsStateWithLifecycle()
     Column(Modifier.padding(horizontal = 12.dp).fillMaxWidth().clip(RoundedCornerShape(26.dp)).background(Color(0xF517181C)).tap {}.heightIn(max = 560.dp).verticalScroll(rememberScrollState()).padding(18.dp), Arrangement.spacedBy(14.dp)) {
         if (photo) {
+            Eyes(deck)
             if (mode != Mode.HIRES) Line(R.string.s_ratio, s.ratio, Ratio.entries.map { it to "${it.w}:${it.h}" })
-            if (mode in setOf(Mode.AUTO, Mode.PORTRAIT, Mode.NIGHT, Mode.MACRO)) { Pick(R.string.s_engine, if (q == Quality.MAKER && !deck.maker) (if (deck.hasRaw) Quality.RAW else Quality.FUSION) else q, { s.engine.value = it }, listOfNotNull(if (deck.maker) Quality.MAKER to maker else null, Quality.FAST to stringResource(R.string.q_fast), Quality.FUSION to stringResource(R.string.q_fusion), if (deck.hasRaw) Quality.RAW to "RAW" else null)); Say(stringResource(when (if (q == Quality.MAKER && !deck.maker) (if (deck.hasRaw) Quality.RAW else Quality.FUSION) else q) { Quality.MAKER -> R.string.q_maker_text; Quality.FAST -> R.string.q_fast_text; Quality.FUSION -> R.string.q_fusion_text; Quality.RAW -> R.string.q_raw_text }), size = 12, color = Ink.faint) }
-            if (mode != Mode.HIRES) Line(R.string.s_points, s.points, listOf(0 to stringResource(R.string.auto_short), 3 to "3", 8 to "8", 12 to "12", 25 to "25", 50 to "50")) else Line(R.string.s_points, s.points, listOf(25 to "25 MP", 50 to "50 MP"))
-            if (mode in setOf(Mode.AUTO, Mode.PORTRAIT, Mode.MACRO, Mode.HIRES)) Line(R.string.p_hdr, s.hdr, listOf(Hdr.OFF to off, Hdr.AUTO to stringResource(R.string.auto_short), Hdr.ON to stringResource(R.string.on)))
+            val lends = deck.maker && mode != Mode.PRO && mode != Mode.HIRES; if (mode in io.github.joynix28.camera.cam.Plan.RAWS) { Pick(R.string.s_engine, if (q == Quality.MAKER && !lends) (if (deck.hasRaw) Quality.RAW else Quality.FUSION) else q, { s.engine.value = it }, listOfNotNull(if (lends) Quality.MAKER to maker else null, if (mode != Mode.HIRES) Quality.FAST to stringResource(R.string.q_fast) else null, Quality.FUSION to stringResource(R.string.q_fusion), if (deck.hasRaw) Quality.RAW to "RAW" else null)); Say(stringResource(when (if (q == Quality.MAKER && !lends) (if (deck.hasRaw) Quality.RAW else Quality.FUSION) else q) { Quality.MAKER -> R.string.q_maker_text; Quality.FAST -> R.string.q_fast_text; Quality.FUSION -> R.string.q_fusion_text; Quality.RAW -> R.string.q_raw_text }), size = 12, color = Ink.faint) }
+            if (mode != Mode.HIRES) Line(R.string.s_points, s.points, listOf(0 to stringResource(R.string.auto_short), 3 to "3", 8 to "8", 12 to "12", 25 to "25", 50 to "50")) else Line(R.string.s_points, s.points, listOf(25 to "25 MP", 50 to "50 MP")); Say(stringResource(R.string.s_points_text), size = 12, color = Ink.faint)
+            if (mode in setOf(Mode.AUTO, Mode.PORTRAIT, Mode.MACRO, Mode.HIRES, Mode.PRO)) Line(R.string.p_hdr, s.hdr, listOf(Hdr.OFF to off, Hdr.AUTO to stringResource(R.string.auto_short), Hdr.ON to stringResource(R.string.on)))
             if (mode == Mode.AUTO) { Line(R.string.p_freeze, s.freeze, listOf(false to stringResource(R.string.auto_short), true to stringResource(R.string.p_freeze_on))) }
+            val three = listOf(Level.LOW to stringResource(R.string.l_low), Level.MID to stringResource(R.string.l_mid), Level.HIGH to stringResource(R.string.l_high)); if (mode in io.github.joynix28.camera.cam.Plan.RAWS && q != Quality.FAST) { Line(R.string.s_sharp, s.sharp, three); Line(R.string.s_clean, s.clean, three); Line(R.string.s_contrast, s.contrast, three) }
             if (mode in setOf(Mode.AUTO, Mode.PORTRAIT, Mode.NIGHT, Mode.MACRO)) Line(R.string.p_moving, s.moving, listOf(false to off, true to stringResource(R.string.on)))
             Line(R.string.timer, s.timer, listOf(0 to off, 3 to "3 s", 10 to "10 s"))
         }
@@ -125,8 +134,8 @@ internal fun LensTag(deck: Deck, active: String?, open: Boolean, modifier: Modif
     Column(modifier.padding(10.dp), Arrangement.spacedBy(6.dp)) {
         Row(Modifier.height(32.dp).springy(.05f).clip(CircleShape).background(Color(0x80000000)).tap(name, onClick = onClick).padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) { if (pinned) { Glyph(R.drawable.ic_lock, 12.dp, Ink.sun); Spacer(Modifier.width(6.dp)) }; Say(name, size = 12, weight = FontWeight.SemiBold, lines = 1); Say("  ${c.mm.roundToInt()} mm  f/${c.aperture}", size = 12, color = Ink.soft, lines = 1) }
         AnimatedVisibility(open, enter = fadeIn(), exit = fadeOut()) { Column(Modifier.clip(RoundedCornerShape(20.dp)).background(Color(0xF017181C)).padding(6.dp)) {
-            @Composable fun one(t: String, d: String, on: Boolean, go: () -> Unit) = Row(Modifier.width(230.dp).clip(RoundedCornerShape(15.dp)).background(if (on) Ink.raised else Color.Transparent).tap(t) { go(); onClick() }.padding(horizontal = 14.dp, vertical = 10.dp), Arrangement.SpaceBetween, Alignment.CenterVertically) { Say(t, size = 14, weight = FontWeight.SemiBold, color = if (on) Ink.sun else Ink.white); Say(d, size = 12, color = Ink.soft) }
-            one(stringResource(R.string.lens_auto), "", !pinned) { deck.auto() }; for (l in deck.rig.lenses) one(lensName(deck, l), "${l.mm.roundToInt()} mm · f/${l.aperture}", pinned && eye == l.id) { deck.look(l) }
+            @Composable fun one(t: String, d: String, on: Boolean, go: () -> Unit) = Row(Modifier.width(264.dp).clip(RoundedCornerShape(15.dp)).background(if (on) Ink.raised else Color.Transparent).tap(t) { go(); onClick() }.padding(horizontal = 14.dp, vertical = 10.dp), Arrangement.SpaceBetween, Alignment.CenterVertically) { Say(t, size = 14, weight = FontWeight.SemiBold, color = if (on) Ink.sun else Ink.white); Say(d, size = 12, color = Ink.soft) }
+            one(stringResource(R.string.lens_auto), "", !pinned) { deck.auto() }; for (l in deck.rig.lenses) one(lensName(deck, l), "${l.mm.roundToInt()} mm · f/${l.aperture} · ${deck.sensor(l)} MP", pinned && eye == l.id) { deck.look(l) }
         } }
     }
 }
@@ -152,10 +161,11 @@ internal fun ZoomBar(deck: Deck) {
 internal fun ModeBar(deck: Deck, mode: Mode, onMore: () -> Unit) {
     val view = LocalView.current
     @Composable fun word(t: String, on: Boolean, go: () -> Unit) = Box(Modifier.height(44.dp).springy(.05f).tap(t) { view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK); go() }.padding(horizontal = 11.dp), Alignment.Center) { Say(t, size = 15, color = if (on) Ink.sun else Ink.white, weight = if (on) FontWeight.Bold else FontWeight.Medium, lines = 1) }
-    Row(Modifier.fillMaxWidth(), Arrangement.Center, Alignment.CenterVertically) {
-        if (mode.family == Family.MAIN) { for (m in Mode.main) word(stringResource(m.title), m == mode) { deck.mode(m) }; word(stringResource(R.string.more), false, onMore) }
+    val names by deck.settings.bar.flow.collectAsStateWithLifecycle(); val all = remember(names) { deck.bar(names) }; val scroll = rememberScrollState(); val i = all.indexOf(mode); LaunchedEffect(i, scroll.maxValue) { if (i >= 0 && scroll.maxValue in 1..99_999) scroll.animateScrollTo(scroll.maxValue * i / all.size.coerceAtLeast(1)) }
+    Box(Modifier.fillMaxWidth(), Alignment.Center) { Row(Modifier.horizontalScroll(scroll), Arrangement.Center, Alignment.CenterVertically) {
+        if (i >= 0) { for (m in all) word(stringResource(m.title), m == mode) { deck.mode(m) }; word(stringResource(R.string.more), false, onMore) }
         else { Row(Modifier.height(40.dp).springy(.04f).clip(CircleShape).background(Ink.raised).tap(stringResource(R.string.close)) { deck.mode(Mode.AUTO) }.padding(start = 16.dp, end = 12.dp), verticalAlignment = Alignment.CenterVertically) { Glyph(mode.icon, 18.dp, Ink.sun); Spacer(Modifier.width(9.dp)); Say(stringResource(mode.title), size = 15, color = Ink.sun, weight = FontWeight.Bold); Spacer(Modifier.width(10.dp)); Glyph(R.drawable.ic_close, 14.dp, Ink.soft) }; Spacer(Modifier.width(6.dp)); word(stringResource(R.string.more), false, onMore) }
-    }
+    } }
 }
 
 /** Every other mode, by family, each with what it is for. */
@@ -163,10 +173,12 @@ internal fun ModeBar(deck: Deck, mode: Mode, onMore: () -> Unit) {
 internal fun Drawer(deck: Deck, mode: Mode, onSettings: () -> Unit, close: () -> Unit) = Column(Modifier.fillMaxSize().background(Color(0xFA08090B)).tap {}.statusBarsPadding().navigationBarsPadding()) {
     Row(Modifier.fillMaxWidth().padding(start = 22.dp, end = 10.dp, top = 8.dp), Arrangement.SpaceBetween, Alignment.CenterVertically) { Say(stringResource(R.string.more), size = 28, weight = FontWeight.Bold); Row { RoundButton(R.drawable.ic_gear, stringResource(R.string.settings), back = Color.Transparent, turns = false, onClick = onSettings); RoundButton(R.drawable.ic_close, stringResource(R.string.close), back = Color.Transparent, turns = false, onClick = close) } }
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).padding(bottom = 20.dp)) {
-        for ((f, t) in listOf(Family.FILM to R.string.f_film, Family.AROUND to R.string.f_around, Family.CREATE to R.string.f_create, Family.FINE to R.string.f_fine)) { val l = Mode.entries.filter { it.family == f && deck.can(it) }; if (l.isEmpty()) continue
+        for ((f, t) in listOf(Family.FILM to R.string.f_film, Family.AROUND to R.string.f_around, Family.CREATE to R.string.f_create, Family.FINE to R.string.f_fine)) { val under = deck.bar(); val l = Mode.entries.filter { it.family == f && deck.can(it) || f == Family.FILM && it.family == Family.MAIN && it !in under }; if (l.isEmpty()) continue
             Say(stringResource(t), Modifier.padding(start = 6.dp, top = 20.dp, bottom = 10.dp), 14, Ink.soft, FontWeight.SemiBold)
             for (pair in l.chunked(2)) Row(Modifier.fillMaxWidth().padding(bottom = 10.dp), Arrangement.spacedBy(10.dp)) { for (m in pair) Column(Modifier.weight(1f).height(128.dp).springy(.03f).clip(RoundedCornerShape(22.dp)).background(if (m == mode) Color(0xFF3A2E17) else Ink.panel).tap(stringResource(m.title)) { deck.mode(m); close() }.padding(16.dp), Arrangement.SpaceBetween) { Glyph(m.icon, 28.dp, Ink.sun); Column { Say(stringResource(m.title), size = 16, weight = FontWeight.SemiBold, lines = 1); Say(stringResource(m.about), size = 12, color = Ink.soft, lines = 2, style = TextStyle(lineHeight = 16.sp)) } }; if (pair.size == 1) Spacer(Modifier.weight(1f)) }
         }
+        // What the phone keeps for itself, 50 million points or 4K at 60, is one touch away in its own camera.
+        val ctx = androidx.compose.ui.platform.LocalContext.current; val own = remember { ctx.packageManager.getLaunchIntentForPackage("com.android.camera") }; if (own != null) { val t = stringResource(R.string.own_camera, maker); Row(Modifier.fillMaxWidth().padding(top = 20.dp).springy(.02f).clip(RoundedCornerShape(22.dp)).background(Ink.panel).tap(t) { runCatching { ctx.startActivity(own.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)) }; close() }.padding(16.dp), verticalAlignment = Alignment.CenterVertically) { Glyph(R.drawable.ic_open, 24.dp, Ink.sun); Spacer(Modifier.width(14.dp)); Column { Say(t, size = 16, weight = FontWeight.SemiBold); Say(stringResource(R.string.own_camera_text, maker), size = 12, color = Ink.soft) } } }
     }
 }
 

@@ -359,4 +359,16 @@
     <string name="lut_wrong">Ce n’est pas une table de couleurs .cube.</string>
     <string name="pro_false">Carte expo</string>
     <string name="e_maker">Le téléphone ne répond pas avec le traitement de la marque. Le RAW prend le relais.</string>
+    <string name="p_lens">Caméra</string>
+    <string name="s_points_text">Les capteurs donnent 12 millions de points aux applis. 25 et 50 sont dessinés à partir de plusieurs photos : plus de détails en bonne lumière, sans bouger.</string>
+    <string name="own_camera">Appareil photo %1$s</string>
+    <string name="own_camera_text">Pour ce que %1$s garde pour lui : le capteur 50 MP entier, la 4K à 60.</string>
+    <string name="fx_mine">Mes looks</string>
+    <string name="fx_keep">Garder</string>
+    <string name="fx_drop_on">Touchez ce qui doit partir</string>
+    <string name="fx_mine_text">Réglez le style, la lumière, le visage et la qualité à votre goût, puis gardez-les sous un nom.</string>
+    <string name="s_mine">À votre façon</string>
+    <string name="s_bar">Modes sous le pouce</string>
+    <string name="s_bar_text">Touchez-les dans l’ordre voulu, sept au plus. Les autres restent dans Plus.</string>
+    <string name="s_accent">Couleur</string>
 </resources>

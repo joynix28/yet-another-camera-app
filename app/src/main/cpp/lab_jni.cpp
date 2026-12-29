@@ -46,10 +46,10 @@ FN(jbyteArray, frameShine)(JNIEnv* e, jclass, jlong f) { auto o = shine(*at<Nv21
 struct RawJob { RawStack s; Sensor k; std::vector<float> shade; };
 FN(jlong, raw)(JNIEnv* e, jclass, jint w, jint h, jint cfa, jfloatArray black, jfloat white) { Sensor k; k.cfa = cfa; k.white = white; e->GetFloatArrayRegion(black, 0, 4, k.black); return reinterpret_cast<jlong>(new RawJob{RawStack(w, h, k), k, {}}); }
 FN(void, rawAdd)(JNIEnv* e, jclass, jlong r, jobject b, jint stride) { auto* p = reinterpret_cast<const uint16_t*>(mem(e, b)); if (p) at<RawJob>(r)->s.add(p, stride / 2); }
-FN(jlong, rawFinish)(JNIEnv* e, jclass, jlong r, jfloatArray gain, jfloatArray ccm, jfloatArray shade, jint sw, jint sh, jfloat goal, jfloatArray t) {
+FN(jlong, rawFinish)(JNIEnv* e, jclass, jlong r, jfloatArray gain, jfloatArray ccm, jfloatArray shade, jint sw, jint sh, jfloat goal, jfloatArray t, jfloat zoom, jint want) {
     auto* j = at<RawJob>(r); e->GetFloatArrayRegion(gain, 0, 3, j->k.gain); e->GetFloatArrayRegion(ccm, 0, 9, j->k.ccm);
     if (shade && e->GetArrayLength(shade) >= sw * sh * 4) { j->shade.resize((size_t)sw * sh * 4); e->GetFloatArrayRegion(shade, 0, sw * sh * 4, j->shade.data()); j->k.shade = j->shade.data(); j->k.sw = sw; j->k.sh = sh; }
-    j->s.sensor(j->k); return reinterpret_cast<jlong>(new Nv21(j->s.finish(j->s.lightFor(goal), tone(e, t))));
+    j->s.sensor(j->k); return reinterpret_cast<jlong>(new Nv21(j->s.finish(j->s.lightFor(goal), tone(e, t), zoom, want)));
 }
 FN(void, rawFree)(JNIEnv*, jclass, jlong r) { delete at<RawJob>(r); }
 FN(void, stackFree)(JNIEnv*, jclass, jlong s) { delete at<Stack>(s); }

@@ -50,6 +50,13 @@ object Recipes {
     }
     fun portrait(time: Long, iso: Int, times: LongRange, isos: IntRange, white: Float, raw: Boolean = false, hdr: Hdr = Hdr.AUTO): Recipe = auto(time, iso, times, isos, .05f, white, .14f, false, raw, hdr).let { it.copy(tone = it.tone.copy(sharpen = it.tone.sharpen * .7f, contrast = .24f, relief = .22f)) }
 
+    /** The user holds the wheels: what was chosen is kept to the letter, and only the number of frames is decided here. */
+    fun hand(time: Long, iso: Int, times: LongRange, isos: IntRange, set: Boolean, black: Float, white: Float, motion: Float, still: Boolean, raw: Boolean, hdr: Hdr = Hdr.AUTO): Recipe {
+        if (!set) return auto(time, iso, times, isos, black, white, motion, still, raw, hdr)
+        val t = time.coerceIn(times.first, times.last); val i = iso.coerceIn(isos.first, isos.last); val n = if (t > S / 4) 1 else if (t > S / 15) 4 else if (i < 200) 6 else 8
+        return Recipe(Shot(t, i, n, 1f), finish(Tone(1f, .08f, .2f, 0f, 1.05f, contrast = .34f, relief = .45f), i.toDouble(), raw))
+    }
+
     /**
      * Grain and sharpness. The numbers come from measures on real photos put through a pretend sensor: beyond them the picture
      * looks painted. The frames of FUSION are asked with as little cleaning as the phone allows: joining them does it better.

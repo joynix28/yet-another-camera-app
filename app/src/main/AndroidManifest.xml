@@ -15,6 +15,8 @@
     <uses-feature android:name="android.hardware.microphone" android:required="false"/>
 
     <queries>
+        <!-- The phone's own camera, to open it from the list of modes. -->
+        <package android:name="com.android.camera"/>
         <intent><action android:name="android.intent.action.VIEW"/><data android:mimeType="video/*"/></intent>
         <intent><action android:name="android.intent.action.VIEW"/><data android:mimeType="image/*"/></intent>
         <intent><action android:name="android.intent.action.VIEW"/><data android:scheme="https"/></intent>

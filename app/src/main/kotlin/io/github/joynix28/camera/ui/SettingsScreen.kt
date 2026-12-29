@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
@@ -97,6 +98,12 @@ fun SettingsScreen(deck: Deck, back: () -> Unit) {
 private fun Main(deck: Deck, open: (Sub) -> Unit) {
     val s = deck.settings; val uri = LocalUriHandler.current; val on = stringResource(R.string.on); val off = stringResource(R.string.off); val count by deck.keys.count.collectAsStateWithLifecycle(); val main = deck.rig.main
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).navigationBarsPadding().padding(bottom = 30.dp)) {
+        Part(R.string.s_mine) {
+            val names by s.bar.flow.collectAsStateWithLifecycle(); val bar = remember(names) { deck.bar(names) }; Say(stringResource(R.string.s_bar), size = 16, weight = FontWeight.Medium); Say(stringResource(R.string.s_bar_text), size = 14, color = Ink.soft)
+            // In the order they are touched. The Photo mode always stays: it is where the app opens.
+            for (l in io.github.joynix28.camera.core.Mode.entries.filter(deck::can).chunked(3)) Row(Modifier.horizontalScroll(rememberScrollState()), Arrangement.spacedBy(8.dp)) { for (m in l) { val i = bar.indexOf(m); Chip((if (i >= 0) "${i + 1}  " else "") + stringResource(m.title), i >= 0) { val n = if (i >= 0) bar - m else if (bar.size < 7) bar + m else bar; if (io.github.joynix28.camera.core.Mode.AUTO in n) s.bar.value = n.joinToString(",") { it.name } } } }
+            val a by s.accent.flow.collectAsStateWithLifecycle(); Say(stringResource(R.string.s_accent), Modifier.padding(top = 8.dp), 16, weight = FontWeight.Medium); Row(Modifier.padding(vertical = 4.dp), Arrangement.spacedBy(12.dp)) { Ink.accents.forEachIndexed { i, c -> androidx.compose.foundation.layout.Box(Modifier.size(if (i == a) 38.dp else 30.dp).clip(androidx.compose.foundation.shape.CircleShape).background(c).tap("${i + 1}") { s.accent.value = i; Ink.sun = c }) } }
+        }
         Part(R.string.s_photo) {
             Pick(s.format, R.string.s_format, buildList { add(PhotoFormat.JPEG to "JPEG"); if (main?.still(android.graphics.ImageFormat.HEIC, s.ratio.value) != null) add(PhotoFormat.HEIC to "HEIC"); if (android.os.Build.VERSION.SDK_INT >= 34) add(PhotoFormat.ULTRA_HDR to "Ultra HDR") }, R.string.s_format_text)
             Pick(s.quality, R.string.s_quality, listOf(85 to stringResource(R.string.q_light), 95 to stringResource(R.string.q_high), 100 to stringResource(R.string.q_max)))

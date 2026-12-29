@@ -360,4 +360,16 @@
     <string name="lut_wrong">This is not a .cube table of colours.</string>
     <string name="pro_false">Exposure map</string>
     <string name="e_maker">This phone does not answer with the maker’s processing. RAW takes over.</string>
+    <string name="p_lens">Camera</string>
+    <string name="s_points_text">The sensors give 12 million points to apps. 25 and 50 are drawn from several photos: more detail in good light, held still.</string>
+    <string name="own_camera">%1$s camera</string>
+    <string name="own_camera_text">For what %1$s keeps to itself: the whole 50 MP sensor, 4K at 60.</string>
+    <string name="fx_mine">Mine</string>
+    <string name="fx_keep">Keep</string>
+    <string name="fx_drop_on">Touch what must go</string>
+    <string name="fx_mine_text">Set the style, the light, the face and the quality as you like, then keep them under a name.</string>
+    <string name="s_mine">Your way</string>
+    <string name="s_bar">Modes under the thumb</string>
+    <string name="s_bar_text">Touch them in the order you want, seven at most. The others stay in More.</string>
+    <string name="s_accent">Colour</string>
 </resources>

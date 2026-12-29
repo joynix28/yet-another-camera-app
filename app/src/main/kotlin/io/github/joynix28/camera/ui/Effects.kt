@@ -79,7 +79,7 @@ internal fun EffectsButton(deck: Deck, mode: Mode, open: Boolean, modifier: Modi
     }
 }
 
-private enum class Tab(val title: Int, val icon: Int) { STYLE(R.string.s_style, R.drawable.ic_palette), FACE(R.string.fx_face, R.drawable.ic_face), FUN(R.string.fx_fun, R.drawable.ic_wand), BLUR(R.string.fx_aperture, R.drawable.ic_aperture), LIGHT(R.string.fx_light, R.drawable.ic_sun) }
+private enum class Tab(val title: Int, val icon: Int) { STYLE(R.string.s_style, R.drawable.ic_palette), FACE(R.string.fx_face, R.drawable.ic_face), FUN(R.string.fx_fun, R.drawable.ic_wand), BLUR(R.string.fx_aperture, R.drawable.ic_aperture), LIGHT(R.string.fx_light, R.drawable.ic_sun), MINE(R.string.fx_mine, R.drawable.ic_star) }
 
 /** Styles, face, aperture, light. What is moved shows at once in the viewfinder above. */
 @Composable
@@ -90,7 +90,7 @@ internal fun Effects(deck: Deck, mode: Mode, close: () -> Unit) {
             Row(Modifier.weight(1f).horizontalScroll(rememberScrollState())) { for (t in tabs) { val on = t == tab; Row(Modifier.height(38.dp).springy(.05f).clip(CircleShape).background(if (on) Ink.raised else Color.Transparent).tap(stringResource(t.title)) { tab = t }.padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) { Glyph(t.icon, 17.dp, if (on) Ink.sun else Ink.soft); Spacer(Modifier.width(6.dp)); Say(stringResource(t.title), size = 13, color = if (on) Ink.white else Ink.soft, weight = FontWeight.SemiBold, lines = 1) } } }
             RoundButton(R.drawable.ic_check, stringResource(R.string.close), size = 38.dp, tint = Ink.black, back = Ink.sun, turns = false, onClick = close)
         }
-        Box(Modifier.fillMaxWidth().height(208.dp)) { when (tab) { Tab.STYLE -> Styles(deck, mode); Tab.FACE -> Face(deck); Tab.FUN -> Fun(deck); Tab.BLUR -> Blur(deck, mode); Tab.LIGHT -> Light(deck) } }
+        Box(Modifier.fillMaxWidth().height(208.dp)) { when (tab) { Tab.STYLE -> Styles(deck, mode); Tab.FACE -> Face(deck); Tab.FUN -> Fun(deck); Tab.BLUR -> Blur(deck, mode); Tab.LIGHT -> Light(deck); Tab.MINE -> Mine(deck, mode) } }
     }
 }
 
@@ -135,6 +135,18 @@ private fun Blur(deck: Deck, mode: Mode) {
         Say(stringResource(R.string.fx_aperture_text), Modifier.padding(horizontal = 20.dp), 12, Ink.faint, style = TextStyle(textAlign = TextAlign.Center))
     }
 }
+
+/** Looks the user made: the style, the light, the face, the aperture, the finish and the quality, all at once. */
+@Composable
+private fun Mine(deck: Deck, mode: Mode) { val s = deck.settings; val all by s.saved.flow.collectAsStateWithLifecycle(); val looks = remember(all) { s.looks() }; var name by remember { mutableStateOf("") }; var drop by remember { mutableStateOf(false) }; val style = stringResource(deck.style(mode).value.title); val view = LocalView.current
+    Column(Modifier.verticalScrollable().padding(horizontal = 16.dp), Arrangement.spacedBy(12.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            androidx.compose.material3.OutlinedTextField(name, { name = it.take(24) }, Modifier.weight(1f), placeholder = { Say(style, color = Ink.faint) }, singleLine = true, shape = RoundedCornerShape(18.dp))
+            Chip(stringResource(R.string.fx_keep), true, icon = R.drawable.ic_plus) { val base = name.trim().ifEmpty { style }; var n = base; var i = 2; if (name.isBlank()) while (looks.any { it.first == n }) n = "$base ${i++}"; s.keep(n); name = ""; view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK) } }
+        if (looks.isEmpty()) Say(stringResource(R.string.fx_mine_text), size = 13, color = Ink.soft)
+        else { for (l in looks.chunked(3)) Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp)) { for ((n, o) in l) Box(Modifier.weight(1f).height(48.dp).springy(.05f).clip(RoundedCornerShape(16.dp)).background(if (drop) Color(0xFF4A1F1D) else Ink.raised).tap(n) { if (drop) s.forget(n) else s.wear(o); view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK) }.padding(horizontal = 8.dp), Alignment.Center) { Say(n, size = 13, weight = FontWeight.SemiBold, lines = 1) }; repeat(3 - l.size) { Spacer(Modifier.weight(1f)) } }
+            Chip(stringResource(if (drop) R.string.fx_drop_on else R.string.delete), drop, icon = R.drawable.ic_trash) { drop = !drop } }
+    } }
 
 @Composable
 private fun Light(deck: Deck) { val s = deck.settings; val ev by deck.ev.collectAsStateWithLifecycle(); val c = deck.lens()
