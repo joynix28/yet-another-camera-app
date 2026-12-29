@@ -190,8 +190,9 @@ class Duo(private val ctx: Context, private val settings: Settings, private val 
 
     /** The first camera sets the pace: thirty pictures a second, whatever the other does. */
     private fun frame(e: Eye) {
-        val s = screen ?: return; if (eyes.isEmpty()) return; current(idle)
-        if (e.fresh) { e.st.updateTexImage(); e.st.getTransformMatrix(e.m); e.fresh = false; e.seen = true }
+        // A picture of the cameras just closed can still be waiting in line.
+        val s = screen ?: return; if (eyes.none { it === e }) return; current(idle)
+        if (e.fresh) { e.fresh = false; try { e.st.updateTexImage() } catch (x: RuntimeException) { android.util.Log.w("Duo", "picture lost", x); return }; e.st.getTransformMatrix(e.m); e.seen = true }
         if (e !== eyes[0] && eyes[0].seen) return
         // Some sensors count the time the phone slept, the microphone never does.
         val raw = eyes[0].st.timestamp; val slept = SystemClock.elapsedRealtimeNanos() - System.nanoTime(); val time = if (slept > 50_000_000 && kotlin.math.abs(SystemClock.elapsedRealtimeNanos() - raw) < kotlin.math.abs(System.nanoTime() - raw)) raw - slept else raw

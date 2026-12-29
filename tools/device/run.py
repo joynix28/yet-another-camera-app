@@ -36,6 +36,7 @@ ready = lambda: len(re.findall(r"Duo\s*\(\s*\d+\): ready", adb("logcat", "-d", "
 for i in range(6):
     start("--es mode " + ("LAPSE" if i % 2 else "VIDEO")); time.sleep(4); n = ready(); start("--es mode DUO"); time.sleep(6)
     if ready() == n: bad.append(f"DUO: no picture, round {i + 1}"); shot(f"duo-round-{i + 1}")
+    start("--es mode DUO"); time.sleep(3); alive(f"DUO again, round {i + 1}") # opened again over itself, as when another pair is chosen
 alive("rounds")
 start("--es mode SPHERE"); time.sleep(4); shot("mode-SPHERE"); sh("input keyevent KEYCODE_CAMERA"); time.sleep(5); shot("mode-SPHERE-running"); alive("SPHERE"); start("--es mode AUTO"); time.sleep(3)
 if tap("Switch camera"): time.sleep(4); shot("front"); sh("input keyevent KEYCODE_CAMERA"); time.sleep(4); alive("front"); tap("Switch camera"); time.sleep(2)
