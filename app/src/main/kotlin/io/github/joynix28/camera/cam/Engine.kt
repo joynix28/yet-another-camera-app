@@ -149,8 +149,9 @@ class Engine(private val ctx: Context, private val settings: Settings, private v
     suspend fun stopped() { val d = CompletableDeferred<Unit>(); stop(); fun gone(n: Int) { if (leaving == null || n > 40) d.complete(Unit) else handler.postDelayed({ gone(n + 1) }, 40) }; handler.post { gone(0) }; withTimeoutOrNull(2500) { d.await() } }
 
     /** The screen says a surface is no more. It may say so after having given the next one: only the one in use matters. */
-    fun gone(s: Surface) { if (screen === s) screen(null, 0, 0) else Journal.note("an old surface left") }
-    fun screen(s: Surface?, w: Int, h: Int) = handler.post { Journal.note("surface ${s != null} $w x $h"); if (s == null) { screen = null; if (session != null || maker != null) dropSession(); if (painting) painter.screen(null, 0, 0) } else { val new = s !== screen || screenSize != Size(w, h); screen = s; screenSize = Size(w, h); if (new) { if (session != null || maker != null || building) dropSession(); build() } } }
+    fun gone(s: Surface) = handler.post { if (screen === s) shown(null, 0, 0) else Journal.note("an old surface left") }
+    fun screen(s: Surface?, w: Int, h: Int) = handler.post { shown(s, w, h) }
+    private fun shown(s: Surface?, w: Int, h: Int) { Journal.note("surface ${s != null} $w x $h"); if (s == null) { screen = null; if (session != null || maker != null) dropSession(); if (painting) painter.screen(null, 0, 0) } else { val new = s !== screen || screenSize != Size(w, h); screen = s; screenSize = Size(w, h); if (new) { if (session != null || maker != null || building) dropSession(); build() } } }
     fun zoom(z: Float, k: Float = 1f) = handler.post { val c = cam ?: return@post; cut = k; if (painting) painter.beyond = k; zoom = z.coerceIn(c.zoom.lower, c.zoom.upper); refresh() }
     fun light(on: Boolean) = handler.post { torch = on; refresh() }
     fun flash() = handler.post { refresh() }
