@@ -23,7 +23,7 @@ def tap(text):
         time.sleep(1)
     (out / f"missing-{re.sub('[^a-zA-Z]', '_', text)}.xml").write_text(x); bad.append(f"no button {text}"); return False
 
-adb("wait-for-device"); sh("settings put global window_animation_scale 1"); print(adb("install", "-r", "-g", apk)); sh("svc power stayon true"); adb("logcat", "-G", "16M"); adb("logcat", "-c"); adb("logcat", "-b", "crash", "-c")
+adb("wait-for-device"); sh("settings put global window_animation_scale 1"); print(adb("install", "-r", "-g", apk)); sh("settings put global hide_error_dialogs 1"); sh("am force-stop com.google.android.apps.nexuslauncher"); sh("svc power stayon true"); adb("logcat", "-G", "16M"); adb("logcat", "-c"); adb("logcat", "-b", "crash", "-c")
 w, h = map(int, re.search(r"(\d+)x(\d+)", sh("wm size")).groups()); start("--es mode AUTO"); time.sleep(6); shot("00-photo"); alive("start")
 for mode, wait, kind in [("DUO", 8, "video"), ("AUTO", 4, "images"), ("NIGHT", 14, "images"), ("PORTRAIT", 14, "images"), ("SCAN", 8, "images"), ("TRAILS", 16, "images"), ("HIRES", 8, "images"), ("PRO", 5, "images"), ("VIDEO", 6, "video"), ("LAPSE", 6, "video"), ("CINEMA", 6, "video"), ("DUO", 8, "video"), ("SLOW", 4, "video")]:
     start(f"--es mode {mode}"); time.sleep(4); shot(f"mode-{mode}"); n = len(media(kind))

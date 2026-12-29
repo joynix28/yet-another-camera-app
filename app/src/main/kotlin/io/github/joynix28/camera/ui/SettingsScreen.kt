@@ -98,7 +98,7 @@ private fun Main(deck: Deck, open: (Sub) -> Unit) {
     val s = deck.settings; val uri = LocalUriHandler.current; val on = stringResource(R.string.on); val off = stringResource(R.string.off); val count by deck.keys.count.collectAsStateWithLifecycle(); val main = deck.rig.main
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).navigationBarsPadding().padding(bottom = 30.dp)) {
         Part(R.string.s_photo) {
-            Pick(s.format, R.string.s_format, buildList { add(PhotoFormat.JPEG to "JPEG"); if (main?.still(android.graphics.ImageFormat.HEIC, s.ratio.value) != null) add(PhotoFormat.HEIC to "HEIC"); if (android.os.Build.VERSION.SDK_INT >= 34 && main?.still(android.graphics.ImageFormat.JPEG_R, s.ratio.value) != null) add(PhotoFormat.ULTRA_HDR to "Ultra HDR") }, R.string.s_format_text)
+            Pick(s.format, R.string.s_format, buildList { add(PhotoFormat.JPEG to "JPEG"); if (main?.still(android.graphics.ImageFormat.HEIC, s.ratio.value) != null) add(PhotoFormat.HEIC to "HEIC"); if (android.os.Build.VERSION.SDK_INT >= 34) add(PhotoFormat.ULTRA_HDR to "Ultra HDR") }, R.string.s_format_text)
             Pick(s.quality, R.string.s_quality, listOf(85 to stringResource(R.string.q_light), 95 to stringResource(R.string.q_high), 100 to stringResource(R.string.q_max)))
             val three = listOf(Level.LOW to stringResource(R.string.l_low), Level.MID to stringResource(R.string.l_mid), Level.HIGH to stringResource(R.string.l_high)); Pick(s.sharp, R.string.s_sharp, three); Pick(s.clean, R.string.s_clean, three, R.string.s_clean_text); Pick(s.contrast, R.string.s_contrast, three)
             if (main?.raw == true) Flag(s.raw, R.string.s_dng, R.string.s_dng_text)
