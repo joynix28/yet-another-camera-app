@@ -41,10 +41,15 @@ class CoreTest {
     @Test fun stylesDoWhatTheySay() {
         fun chroma(c: FloatArray): Float = c.maxOrNull()!! - c.minOrNull()!!
         val base = floatArrayOf(.6f, .45f, .35f); val v = look(Style.VIVID, .6f, .45f, .35f); assertTrue(chroma(v) > chroma(base) * 1.2f); assertTrue(chroma(look(Style.CLASSIC, .6f, .45f, .35f)) < chroma(v) * .8f)
-        for (s in Style.entries.filter { it.shelf == Shelf.MONO && it != Style.SEPIA }) assertTrue("$s", chroma(look(s, .8f, .2f, .3f)) < .01f)
+        for (s in Style.entries.filter { it.shelf == Shelf.MONO && it != Style.SEPIA && it != Style.MONO_BLUE }) assertTrue("$s", chroma(look(s, .8f, .2f, .3f)) < .01f)
         val dark = look(Style.CINE, .2f, .2f, .2f); val light = look(Style.CINE, .7f, .7f, .7f); assertTrue("cold shadows, warm lights", dark[2] > dark[0] && light[0] > light[2])
         val half = look(Style.VIVID, .6f, .45f, .35f, k = .5f); assertEquals((base[0] + v[0]) / 2, half[0], .002f); assertTrue(look(Style.NATURAL, .1f, .1f, .1f, Adjust(shadows = 1f))[0] > .15f); assertEquals(1f, look(Style.NATURAL, 1f, 1f, 1f, Adjust(shadows = 1f, lights = 1f, contrast = 1f))[1], .01f)
     }
+    @Test fun aTableFromAnotherProgram() {
+        val swap = buildString { appendLine("TITLE \"swap\""); appendLine("# made here"); appendLine("LUT_3D_SIZE 2"); for (b in 0..1) for (g in 0..1) for (r in 0..1) appendLine("$b $g $r") }; val t = Cube.read(swap.lineSequence())!!; val c = Cube.at(t, .8f, .4f, .1f); assertEquals(.1f, c[0], .01f); assertEquals(.4f, c[1], .01f); assertEquals(.8f, c[2], .01f)
+        assertNull(Cube.read(sequenceOf("hello"))); assertNull(Cube.read(sequenceOf("LUT_3D_SIZE 2", "0 0 0"))); assertNull(Cube.read(sequenceOf("LUT_1D_SIZE 2", "0 0 0", "1 1 1"))); val half = Looks.table(t, .5f, Adjust()); val i = 32 * 3; assertEquals(128f, (half[i].toInt() and 255).toFloat(), 1.5f)
+    }
+    @Test fun greyStaysGreyWhereColoursMix() { for (s in Style.entries) s.grade.mix?.let { m -> for (r in 0..2) assertEquals("$s", 1f, m[r * 3] + m[r * 3 + 1] + m[r * 3 + 2], .001f) } }
     @Test fun aWideApertureBlursMore() { assertEquals(0f, Aperture.blur(16f), 0f); var last = 2f; for (f in Aperture.stops) { val b = Aperture.blur(f); assertTrue(b <= last && b in 0f..1f); last = b }; assertEquals("f/1.4", Aperture.words(1.4f)); assertEquals("f/2", Aperture.words(2f)); assertEquals("f/16", Aperture.words(16f)) }
     @Test fun hdrByHand() { val on = Recipes.auto(4_000_000, 60, times, isos, .02f, 0f, 0f, false, false, Hdr.ON); val off = Recipes.auto(4_000_000, 60, times, isos, .3f, .12f, 0f, false, false, Hdr.OFF); assertTrue(on.tone.shadows > off.tone.shadows + .2f); assertTrue("keeps the sky", on.shot.time.toDouble() * on.shot.iso < off.shot.time.toDouble() * off.shot.iso) }
     @Test fun aMovingPhotoSaysWhereItsFilmIs() { val x = Xmp.moving(1234, 1_500_000); assertTrue(x.contains("MotionPhoto=\"1\"") && x.contains("Item:Length=\"1234\"") && x.contains("TimestampUs=\"1500000\"")); val j = byteArrayOf(-1, -40, -1, -31, 0, 4, 1, 2, -1, -39); assertTrue(Xmp.into(j, x).size > j.size + x.length) }

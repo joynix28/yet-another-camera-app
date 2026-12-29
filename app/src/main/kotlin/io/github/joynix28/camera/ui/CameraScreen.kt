@@ -164,7 +164,7 @@ fun CameraScreen(deck: Deck, here: Boolean, locked: Boolean, onReview: () -> Uni
             if (panel || lenses || effects) Box(Modifier.fillMaxSize().tap { panel = false; lenses = false; effects = false })
             // ---- top
             Box(Modifier.padding(top = top).height(56.dp).fillMaxWidth().padding(horizontal = 10.dp)) {
-                if (filming) Box(Modifier.align(Alignment.Center)) { FilmClock(state.filmedSince.takeIf { state.filming } ?: duo.since, state.filmedBefore, state.paused) }
+                if (filming) Box(Modifier.align(Alignment.Center)) { FilmClock(state.filmedSince.takeIf { state.filming } ?: duo.since, state.filmedBefore, state.paused, if (state.filming && mode in FILMS) deck.engine::loud else null) }
                 else if (globe.running) Say(stringResource(R.string.sphere_count, globe.done.size, globe.aims.size), Modifier.align(Alignment.Center), 17, weight = FontWeight.SemiBold)
                 else {
                     if ((mode.kind == Kind.STILL || mode in FILMS) && (state.camera?.hasFlash == true || front)) Box(Modifier.align(Alignment.CenterStart)) { FlashButton(flash, mode, front) { s.flash.value = it } }
@@ -177,7 +177,7 @@ fun CameraScreen(deck: Deck, here: Boolean, locked: Boolean, onReview: () -> Uni
             Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth().navigationBarsPadding().padding(bottom = 14.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                 if (!panel && !effects) Bubbles(deck, mode, { sheet = true }); Spacer(Modifier.height(10.dp))
                 if (!globe.running && !globe.building) { if (mode == Mode.DUO) DuoChoices(deck, duo.filming) else ZoomBar(deck) }
-                AnimatedVisibility(mode == Mode.PRO && !busy) { ProWheels(deck) }
+                AnimatedVisibility((mode == Mode.PRO && !busy || mode == Mode.CINEMA && !effects) && !panel) { ProWheels(deck, mode) }
                 AnimatedVisibility(mode == Mode.TRAILS && state.work == null) { TrailChoices(deck) }
                 Spacer(Modifier.height(if (tall) 14.dp else 18.dp))
                 Box(Modifier.fillMaxWidth().height(44.dp)) { androidx.compose.animation.AnimatedVisibility(!busy, enter = fadeIn(), exit = fadeOut()) { ModeBar(deck, mode) { drawer = true } } }
@@ -330,9 +330,11 @@ internal fun FlashButton(f: Flash, mode: Mode, front: Boolean, set: (Flash) -> U
 fun size(h: Int) = when (h) { 4320 -> "8K"; 2160 -> "4K UHD"; 1080 -> "Full HD"; 720 -> "HD"; else -> "$h" }
 
 @Composable
-private fun FilmClock(since: Long, before: Long, paused: Boolean) {
+private fun FilmClock(since: Long, before: Long, paused: Boolean, loud: (() -> Float)?) {
     val now by produceState(SystemClock.elapsedRealtime(), since, paused) { while (true) { value = SystemClock.elapsedRealtime(); delay(200) } }; val t = ((before + if (paused) 0 else now - since) / 1000).coerceAtLeast(0)
-    Row(Modifier.clip(CircleShape).background(if (paused) Ink.raised else Ink.red).padding(horizontal = 16.dp, vertical = 8.dp)) { Say("%02d:%02d".format(t / 60, t % 60), size = 17, weight = FontWeight.Bold) }
+    Row(Modifier.clip(CircleShape).background(if (paused) Ink.raised else Ink.red).padding(horizontal = 16.dp, vertical = 8.dp)) { Say("%02d:%02d".format(t / 60, t % 60), size = 17, weight = FontWeight.Bold)
+        // Red at the end: too loud, the sound will crackle.
+        if (loud != null) { val l by produceState(0f, loud) { while (true) { val v = kotlin.math.sqrt(loud()); value = maxOf(v, value * .8f); delay(80) } }; Canvas(Modifier.padding(start = 12.dp).align(Alignment.CenterVertically).size(58.dp, 12.dp)) { for (i in 0 until 10) drawRoundRect(if (i / 10f < l) (if (i > 8) Ink.sun else Ink.white) else Color(0x55FFFFFF), Offset(i * size.width / 10, 0f), Size(size.width / 14, size.height), CornerRadius(2f)) } } }
 }
 
 // -------------------------------------------------------------------- bottom
@@ -379,14 +381,14 @@ private val FILMS = setOf(Mode.VIDEO, Mode.CINEMA)
 private enum class Wheel { LIGHT, ISO, TIME, FOCUS, WHITE }
 
 @Composable
-private fun ProWheels(deck: Deck) {
+private fun ProWheels(deck: Deck, mode: Mode) {
     val h by deck.hand.collectAsStateWithLifecycle(); val ev by deck.ev.collectAsStateWithLifecycle(); val r by deck.engine.reading.collectAsStateWithLifecycle(); val c = deck.lens() ?: return; var open by remember { mutableStateOf<Wheel?>(null) }; val auto = stringResource(R.string.auto_short); val raw by deck.settings.raw.flow.collectAsStateWithLifecycle()
     val whites = listOf(null to auto, 2 to stringResource(R.string.wb_bulb), 3 to stringResource(R.string.wb_tube), 5 to stringResource(R.string.wb_sun), 6 to stringResource(R.string.wb_cloud), 8 to stringResource(R.string.wb_shade))
     Column(Modifier.fillMaxWidth().padding(top = 8.dp), Arrangement.spacedBy(6.dp)) {
         when (open) {
             Wheel.LIGHT -> Slide((ev - c.evs.lower).toFloat() / (c.evs.upper - c.evs.lower).coerceAtLeast(1)) { deck.ev((c.evs.lower + it * (c.evs.upper - c.evs.lower)).roundToInt()) }
             Wheel.ISO -> Choices(listOf(null) + Exposure.isos(c.isos!!.lower..c.isos.upper), h.iso, { it?.toString() ?: auto }) { deck.hand(h.copy(iso = it)) }
-            Wheel.TIME -> Choices(listOf(null) + Exposure.times(c.times!!.lower..c.times.upper), h.time, { it?.let(Exposure::words) ?: auto }) { deck.hand(h.copy(time = it)) }
+            Wheel.TIME -> Choices(listOf(null) + (if (mode == Mode.CINEMA) listOf(1_000_000_000L / 48) else emptyList()) + Exposure.times(c.times!!.lower..(if (mode == Mode.CINEMA) minOf(c.times.upper, 1_000_000_000L / 24) else c.times.upper)), h.time, { if (it == 1_000_000_000L / 48) "180° · 1/48" else it?.let(Exposure::words) ?: auto }) { deck.hand(h.copy(time = it)) }
             Wheel.FOCUS -> Row(verticalAlignment = Alignment.CenterVertically) { Chip(auto, h.focus == null, Modifier.padding(start = 14.dp)) { deck.hand(h.copy(focus = null)) }; Slide(1 - kotlin.math.sqrt((h.focus ?: r.focus) / c.nearest.coerceAtLeast(.1f)).coerceIn(0f, 1f)) { deck.hand(h.copy(focus = (1 - it) * (1 - it) * c.nearest)) } }
             Wheel.WHITE -> Choices(whites.map { it.first }, h.white, { w -> whites.first { it.first == w }.second }) { deck.hand(h.copy(white = it)) }
             null -> Unit
@@ -397,7 +399,8 @@ private fun ProWheels(deck: Deck) {
             if (c.manual) { Cell("ISO", "${h.iso ?: r.iso}", open == Wheel.ISO, h.iso != null) { flip(Wheel.ISO) }; Cell(stringResource(R.string.pro_time), Exposure.words(h.time ?: r.time), open == Wheel.TIME, h.time != null) { flip(Wheel.TIME) } }
             if (c.nearest > 0) Cell(stringResource(R.string.pro_focus), (h.focus ?: r.focus).let { if (it < .05f) "∞" else if (it > 1) "${(100 / it).roundToInt()} cm" else "%.1f m".format(1 / it) }, open == Wheel.FOCUS, h.focus != null) { flip(Wheel.FOCUS) }
             Cell(stringResource(R.string.pro_white), whites.first { it.first == h.white }.second, open == Wheel.WHITE, h.white != null) { flip(Wheel.WHITE) }
-            if (c.raw) Cell("RAW", if (raw) stringResource(R.string.on) else stringResource(R.string.off), false, raw) { deck.settings.raw.value = !raw }
+            if (mode == Mode.CINEMA) { val fc by deck.settings.falseColour.flow.collectAsStateWithLifecycle(); Cell(stringResource(R.string.pro_false), stringResource(if (fc) R.string.on else R.string.off), false, fc) { deck.settings.falseColour.value = !fc } }
+            if (c.raw && mode == Mode.PRO) Cell("RAW", if (raw) stringResource(R.string.on) else stringResource(R.string.off), false, raw) { deck.settings.raw.value = !raw }
             if (h != Hand() || ev != 0) Cell(stringResource(R.string.reset), "↺", false, false) { deck.hand(Hand()); deck.release(); open = null }
         }
     }

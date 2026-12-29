@@ -5,7 +5,7 @@
 
 namespace lab {
 
-// mask: mw by mh, 1 on the person, laid out like the picture (not turned). strength 0..1. shape of the lights: 0 round, 1 hexagon, 2 oval standing in the picture as it is stored, 3 oval lying.
+// mask: mw by mh, 1 on the person, laid out like the picture (not turned). strength 0..1. shape of the lights: 0 round, 1 hexagon, 2 oval standing in the picture as it is stored, 3 oval lying, 4 swirl.
 inline void portrait(Nv21& s, const float* mask, int mw, int mh, float strength, int shape = 0) {
     const int K = 4; int lw = s.w / K, lh = s.h / K; size_t n = (size_t)lw * lh;
     std::vector<float> guide(n), m(n), V(n), U(n);
@@ -28,7 +28,13 @@ inline void portrait(Nv21& s, const float* mask, int mw, int mh, float strength,
     for (int y = 0; y < lh; y++) { size_t q = (size_t)y * (lw + 1); py[q] = pv[q] = pu[q] = pw[q] = 0; for (int x = 0; x < lw; x++) { size_t i = (size_t)y * lw + x; py[q + x + 1] = py[q + x] + guide[i] * wt[i]; pv[q + x + 1] = pv[q + x] + V[i] * wt[i]; pu[q + x + 1] = pu[q + x] + U[i] * wt[i]; pw[q + x + 1] = pw[q + x] + wt[i]; } }
     std::vector<int> half(2 * R + 1); for (int j = -R; j <= R; j++) { float a = std::abs((float)j), f = shape == 1 ? std::min(R * .9f, (R - a) * 1.75f) : shape == 2 ? .52f * std::sqrt(R * R - a * a) : shape == 3 ? (a <= .52f * R ? std::sqrt(R * R - a * a * 3.7f) : -1.f) : std::sqrt(R * R - a * a + .3f * R); half[j + R] = f < 0 || std::isnan(f) ? -1 : (int)f; }
     std::vector<float> bY(n), bV(n), bU(n);
-    parallel(lh, [&](int a, int b) {
+    if (shape == 4) { // The swirl of old lenses: away from the middle, each light becomes a stroke that turns around it.
+        float ca[56], sa[56], rd[56]; for (int i = 0; i < 56; i++) { ca[i] = std::cos((i + .5f) * 2.39996f); sa[i] = std::sin((i + .5f) * 2.39996f); rd[i] = std::sqrt((i + .5f) / 56) * R; } const float far = 2.f / std::max(lw, lh);
+        parallel(lh, [&](int a, int b) { for (int y = a; y < b; y++) for (int x = 0; x < lw; x++) {
+            float ex = x - lw * .5f, ey = y - lh * .5f, e = std::hypot(ex, ey), z = std::min(1.2f, e * far); if (e > 1e-3f) { ex /= e; ey /= e; } else { ex = 1; ey = 0; } float along = 1 + 1.3f * z, across = 1 / (1 + 1.6f * z), Y = 0, v = 0, u = 0, w = 1e-6f;
+            for (int i = 0; i < 56; i++) { float r = ca[i] * rd[i] * across, t = sa[i] * rd[i] * along; int X = std::clamp((int)(x + ex * r - ey * t + .5f), 0, lw - 1), Q = std::clamp((int)(y + ey * r + ex * t + .5f), 0, lh - 1); size_t k = (size_t)Q * lw + X; Y += guide[k] * wt[k]; v += V[k] * wt[k]; u += U[k] * wt[k]; w += wt[k]; }
+            size_t i = (size_t)y * lw + x; bY[i] = Y / w * 255; bV[i] = v / w; bU[i] = u / w; } }, 4);
+    } else parallel(lh, [&](int a, int b) {
         for (int y = a; y < b; y++) for (int x = 0; x < lw; x++) {
             float Y = 0, v = 0, u = 0, w = 0;
             for (int j = -R; j <= R; j++) { int yy = y + j; if (yy < 0 || yy >= lh || half[j + R] < 0) continue; int c = half[j + R], x0 = std::max(0, x - c), x1 = std::min(lw, x + c + 1); size_t q = (size_t)yy * (lw + 1); Y += py[q + x1] - py[q + x0]; v += pv[q + x1] - pv[q + x0]; u += pu[q + x1] - pu[q + x0]; w += pw[q + x1] - pw[q + x0]; }

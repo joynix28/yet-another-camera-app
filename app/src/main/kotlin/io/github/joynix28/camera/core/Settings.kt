@@ -66,6 +66,7 @@ class Settings(ctx: Context) {
     val timer = number("timer", 0)
     val flash = one("flash", Flash.OFF)
     val mirror = flag("mirror", true)
+    val trick = one("trick", Trick.NONE)
     val fstop = part("fstop", 2f)
     val bokeh = one("bokehShape", Bokeh.ROUND)
     val trailSeconds = number("trailSeconds", 8)
@@ -93,12 +94,14 @@ class Settings(ctx: Context) {
     val cineStyle = one("cineStyle", Style.CINE)
     val cineStop = part("cineStop", 16f)
     val cineBars = flag("cineBars", true)
+    /** Exposure as colours, on the screen only. */
+    val falseColour = flag("falseColour", false)
     val duoLook = one("duoLook", DuoLook.INSET)
     val duoFiles = one("duoFiles", DuoFiles.ONE)
     val duoPair = text("duoPair", "")
 
     /** All that is painted over the picture. */
-    val taste: List<Setting<*>> get() = listOf(style, strength, shadows, lights, punch, colour, warm, smooth2, glow, even, fstop, bokeh, cineStyle, cineStop, cineBars)
+    val taste: List<Setting<*>> get() = listOf(style, strength, shadows, lights, punch, colour, warm, smooth2, glow, even, fstop, bokeh, cineStyle, cineStop, cineBars, falseColour, trick)
 
     // Habits
     val sound = flag("sound", true)

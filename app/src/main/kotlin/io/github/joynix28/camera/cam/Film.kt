@@ -56,6 +56,7 @@ class Film(private val ctx: Context, first: Tape, private val input: Surface) {
 
     fun begin(fd: FileDescriptor, turn: Int, trouble: () -> Unit) { r = make(turn) { setOutputFile(fd) }.apply { setOnErrorListener { _, _, _ -> trouble() }; setOnInfoListener { _, what, _ -> if (what == MediaRecorder.MEDIA_RECORDER_INFO_MAX_FILESIZE_REACHED) trouble() } } }
     fun start() { r?.start() }
+    fun loud(): Float = runCatching { (r?.maxAmplitude ?: 0) / 32767f }.getOrDefault(0f)
     fun pause() { r?.pause() }
     fun resume() { r?.resume() }
     /** @return false when nothing was filmed */

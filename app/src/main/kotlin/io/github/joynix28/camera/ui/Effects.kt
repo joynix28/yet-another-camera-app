@@ -3,7 +3,8 @@ package io.github.joynix28.camera.ui
 
 import android.graphics.Bitmap
 import android.view.HapticFeedbackConstants
-import androidx.compose.foundation.Image
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.horizontalScroll
@@ -27,6 +28,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -35,6 +37,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
@@ -49,13 +52,17 @@ import io.github.joynix28.camera.R
 import io.github.joynix28.camera.core.Adjust
 import io.github.joynix28.camera.core.Aperture
 import io.github.joynix28.camera.core.Bokeh
+import io.github.joynix28.camera.core.Cube
 import io.github.joynix28.camera.core.Kind
 import io.github.joynix28.camera.core.Looks
 import io.github.joynix28.camera.core.Mode
 import io.github.joynix28.camera.core.Setting
 import io.github.joynix28.camera.core.Shelf
+import io.github.joynix28.camera.core.Skin
 import io.github.joynix28.camera.core.Style
+import io.github.joynix28.camera.core.Trick
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlin.math.roundToInt
 
@@ -72,7 +79,7 @@ internal fun EffectsButton(deck: Deck, mode: Mode, open: Boolean, modifier: Modi
     }
 }
 
-private enum class Tab(val title: Int, val icon: Int) { STYLE(R.string.s_style, R.drawable.ic_palette), FACE(R.string.fx_face, R.drawable.ic_face), BLUR(R.string.fx_aperture, R.drawable.ic_aperture), LIGHT(R.string.fx_light, R.drawable.ic_sun) }
+private enum class Tab(val title: Int, val icon: Int) { STYLE(R.string.s_style, R.drawable.ic_palette), FACE(R.string.fx_face, R.drawable.ic_face), FUN(R.string.fx_fun, R.drawable.ic_wand), BLUR(R.string.fx_aperture, R.drawable.ic_aperture), LIGHT(R.string.fx_light, R.drawable.ic_sun) }
 
 /** Styles, face, aperture, light. What is moved shows at once in the viewfinder above. */
 @Composable
@@ -80,10 +87,10 @@ internal fun Effects(deck: Deck, mode: Mode, close: () -> Unit) {
     val tabs = Tab.entries.filter { it != Tab.BLUR || blurs(mode) }; var tab by remember { mutableStateOf(if (mode == Mode.PORTRAIT) Tab.BLUR else Tab.STYLE) }
     Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)).background(Color(0xF2101114)).tap {}.navigationBarsPadding().padding(top = 14.dp, bottom = 14.dp), Arrangement.spacedBy(14.dp)) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp), Arrangement.spacedBy(6.dp), Alignment.CenterVertically) {
-            for (t in tabs) { val on = t == tab; Row(Modifier.height(38.dp).springy(.05f).clip(CircleShape).background(if (on) Ink.raised else Color.Transparent).tap(stringResource(t.title)) { tab = t }.padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) { Glyph(t.icon, 17.dp, if (on) Ink.sun else Ink.soft); Spacer(Modifier.width(6.dp)); Say(stringResource(t.title), size = 13, color = if (on) Ink.white else Ink.soft, weight = FontWeight.SemiBold, lines = 1) } }
-            Spacer(Modifier.weight(1f)); RoundButton(R.drawable.ic_check, stringResource(R.string.close), size = 38.dp, tint = Ink.black, back = Ink.sun, turns = false, onClick = close)
+            Row(Modifier.weight(1f).horizontalScroll(rememberScrollState())) { for (t in tabs) { val on = t == tab; Row(Modifier.height(38.dp).springy(.05f).clip(CircleShape).background(if (on) Ink.raised else Color.Transparent).tap(stringResource(t.title)) { tab = t }.padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) { Glyph(t.icon, 17.dp, if (on) Ink.sun else Ink.soft); Spacer(Modifier.width(6.dp)); Say(stringResource(t.title), size = 13, color = if (on) Ink.white else Ink.soft, weight = FontWeight.SemiBold, lines = 1) } } }
+            RoundButton(R.drawable.ic_check, stringResource(R.string.close), size = 38.dp, tint = Ink.black, back = Ink.sun, turns = false, onClick = close)
         }
-        Box(Modifier.fillMaxWidth().height(208.dp)) { when (tab) { Tab.STYLE -> Styles(deck, mode); Tab.FACE -> Face(deck); Tab.BLUR -> Blur(deck, mode); Tab.LIGHT -> Light(deck) } }
+        Box(Modifier.fillMaxWidth().height(208.dp)) { when (tab) { Tab.STYLE -> Styles(deck, mode); Tab.FACE -> Face(deck); Tab.FUN -> Fun(deck); Tab.BLUR -> Blur(deck, mode); Tab.LIGHT -> Light(deck) } }
     }
 }
 
@@ -92,21 +99,31 @@ private fun Styles(deck: Deck, mode: Mode) {
     val set = deck.style(mode); val now by set.flow.collectAsStateWithLifecycle(); var shelf by remember { mutableStateOf(now.shelf) }; val view = LocalView.current
     // The scene itself, once in each style: a name says little, a picture says it all.
     val base by produceState<Bitmap?>(null) { value = deck.engine.sample() }
-    val all by produceState<Map<Style, ImageBitmap>>(emptyMap(), base) { val b = base; if (b != null) value = withContext(Dispatchers.Default) { val w = b.width; val h = b.height; val px = IntArray(w * h).also { b.getPixels(it, 0, w, 0, 0, w, h) }; val c = FloatArray(3)
-        Style.entries.associateWith { s -> val o = IntArray(px.size) { i -> val p = px[i]; c[0] = (p shr 16 and 255) / 255f; c[1] = (p shr 8 and 255) / 255f; c[2] = (p and 255) / 255f; if (s != Style.NATURAL) Looks.paint(c, s.grade, 1f, Adjust()); (0xFF shl 24) or ((c[0] * 255).toInt() shl 16) or ((c[1] * 255).toInt() shl 8) or (c[2] * 255).toInt() }; Bitmap.createBitmap(o, w, h, Bitmap.Config.ARGB_8888).asImageBitmap() } } }
+    val ctx = LocalContext.current; val scope = rememberCoroutineScope(); val wrong = stringResource(R.string.lut_wrong); var mine by remember { mutableStateOf(deck.own) }
+    val ask = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { u -> if (u != null) scope.launch { if (deck.bring(u, mode)) mine = deck.own else android.widget.Toast.makeText(ctx, wrong, android.widget.Toast.LENGTH_LONG).show() } }
+    val all by produceState<Map<Style, ImageBitmap>>(emptyMap(), base, mine) { val b = base; if (b != null) value = withContext(Dispatchers.Default) { val w = b.width; val h = b.height; val px = IntArray(w * h).also { b.getPixels(it, 0, w, 0, 0, w, h) }; val c = FloatArray(3)
+        Style.entries.associateWith { s -> val o = IntArray(px.size) { i -> val p = px[i]; c[0] = (p shr 16 and 255) / 255f; c[1] = (p shr 8 and 255) / 255f; c[2] = (p and 255) / 255f; val t = mine; if (s == Style.OWN && t != null) Cube.at(t, c[0], c[1], c[2]).copyInto(c) else if (s != Style.NATURAL) Looks.paint(c, s.grade, 1f, Adjust()); (0xFF shl 24) or ((c[0] * 255).toInt() shl 16) or ((c[1] * 255).toInt() shl 8) or (c[2] * 255).toInt() }; Bitmap.createBitmap(o, w, h, Bitmap.Config.ARGB_8888).asImageBitmap() } } }
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Row(Modifier.padding(horizontal = 18.dp), Arrangement.spacedBy(18.dp)) { for ((s, t) in listOf(Shelf.COLOUR to R.string.fx_colour, Shelf.CINEMA to R.string.fx_cinema, Shelf.MONO to R.string.fx_mono)) Say(stringResource(t), Modifier.tap(stringResource(t)) { shelf = s }.padding(vertical = 4.dp), 14, if (s == shelf) Ink.sun else Ink.soft, FontWeight.SemiBold) }
-        Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp), Arrangement.spacedBy(10.dp)) { for (s in Style.entries.filter { it == Style.NATURAL || it.shelf == shelf }) { val on = s == now; val n = stringResource(s.title)
+        Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 18.dp), Arrangement.spacedBy(18.dp)) { for ((s, t) in listOf(Shelf.COLOUR to R.string.fx_colour, Shelf.FILM to R.string.fx_films, Shelf.CINEMA to R.string.fx_cinema, Shelf.MOOD to R.string.fx_mood, Shelf.MONO to R.string.fx_mono)) Say(stringResource(t), Modifier.tap(stringResource(t)) { shelf = s }.padding(vertical = 4.dp), 14, if (s == shelf) Ink.sun else Ink.soft, FontWeight.SemiBold) }
+        Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp), Arrangement.spacedBy(10.dp)) { for (s in Style.entries.filter { (it == Style.NATURAL || it.shelf == shelf) && (it != Style.OWN || mine != null) }) { val on = s == now; val n = stringResource(s.title)
             Column(Modifier.width(72.dp).springy(.05f).tap(n) { set.value = s; view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK) }, horizontalAlignment = Alignment.CenterHorizontally) {
                 Box(Modifier.size(72.dp, 86.dp).clip(RoundedCornerShape(16.dp)).background(Ink.raised).then(if (on) Modifier.border(2.5.dp, Ink.sun, RoundedCornerShape(16.dp)) else Modifier)) { all[s]?.let { androidx.compose.foundation.Image(it, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop) } }
-                Spacer(Modifier.height(5.dp)); Say(n, size = 11, color = if (on) Ink.sun else Ink.soft, weight = FontWeight.SemiBold, lines = 1, style = TextStyle(textAlign = TextAlign.Center)) } } }
+                Spacer(Modifier.height(5.dp)); Say(n, size = 11, color = if (on) Ink.sun else Ink.soft, weight = FontWeight.SemiBold, lines = 1, style = TextStyle(textAlign = TextAlign.Center)) } }
+            if (shelf == Shelf.COLOUR) { val n = stringResource(R.string.lut_add); Column(Modifier.width(72.dp).springy(.05f).tap(n) { ask.launch(arrayOf("*/*")) }, horizontalAlignment = Alignment.CenterHorizontally) { Box(Modifier.size(72.dp, 86.dp).clip(RoundedCornerShape(16.dp)).background(Ink.raised), Alignment.Center) { Glyph(R.drawable.ic_plus, 24.dp, Ink.soft) }; Spacer(Modifier.height(5.dp)); Say(n, size = 11, color = Ink.soft, weight = FontWeight.SemiBold, lines = 1) } } }
         if (now != Style.NATURAL) Dial(R.string.fx_strength, deck.settings.strength, 0f..1f)
     }
 }
 
 @Composable
-private fun Face(deck: Deck) = Column(verticalArrangement = Arrangement.spacedBy(4.dp)) { val s = deck.settings
-    Say(stringResource(R.string.fx_face_text), Modifier.padding(horizontal = 20.dp), 12, Ink.faint); Dial(R.string.fx_smooth, s.smooth2, 0f..1f); Dial(R.string.fx_glow, s.glow, 0f..1f); Dial(R.string.fx_even, s.even, 0f..1f) }
+private fun Face(deck: Deck) = Column(verticalArrangement = Arrangement.spacedBy(4.dp)) { val s = deck.settings; val a by s.smooth2.flow.collectAsStateWithLifecycle(); val b by s.glow.flow.collectAsStateWithLifecycle(); val c by s.even.flow.collectAsStateWithLifecycle()
+    Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp), Arrangement.spacedBy(8.dp)) { for ((x, t) in listOf(Skin.NONE to R.string.off, Skin.NATURAL to R.string.sk_natural, Skin.LUMINOUS to R.string.sk_luminous, Skin.DEWY to R.string.sk_dewy, Skin.MATTE to R.string.sk_matte)) Chip(stringResource(t), a == x.smooth && b == x.glow && c == x.even) { s.smooth2.value = x.smooth; s.glow.value = x.glow; s.even.value = x.even } }
+    Dial(R.string.fx_smooth, s.smooth2, 0f..1f); Dial(R.string.fx_glow, s.glow, 0f..1f); Dial(R.string.fx_even, s.even, 0f..1f); Say(stringResource(R.string.fx_face_text), Modifier.padding(horizontal = 20.dp), 11, Ink.faint, lines = 1) }
+
+@Composable
+private fun Fun(deck: Deck) = Column(verticalArrangement = Arrangement.spacedBy(12.dp)) { val now by deck.settings.trick.flow.collectAsStateWithLifecycle()
+    for (l in Trick.entries.chunked(4)) Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), Arrangement.spacedBy(8.dp)) { for (x in l) { val on = x == now; val n = stringResource(x.title); Box(Modifier.weight(1f).height(56.dp).springy(.05f).clip(RoundedCornerShape(16.dp)).background(if (on) Ink.sun else Ink.raised).tap(n) { deck.settings.trick.value = x }, Alignment.Center) { Say(n, size = 12, color = if (on) Ink.black else Ink.white, weight = FontWeight.SemiBold, lines = 1) } } }
+    Say(stringResource(R.string.fx_fun_text), Modifier.padding(horizontal = 20.dp), 12, Ink.faint) }
+private val Trick.title: Int get() = when (this) { Trick.NONE -> R.string.off; Trick.MIRROR -> R.string.tr_mirror; Trick.FOUR -> R.string.tr_four; Trick.KALEIDO -> R.string.tr_kaleido; Trick.FISHEYE -> R.string.tr_fisheye; Trick.MOSAIC -> R.string.tr_mosaic; Trick.GLITCH -> R.string.tr_glitch; Trick.SKETCH -> R.string.tr_sketch }
 
 @Composable
 private fun Blur(deck: Deck, mode: Mode) {
@@ -114,7 +131,7 @@ private fun Blur(deck: Deck, mode: Mode) {
     Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Say(if (f >= 16f) stringResource(R.string.fx_all_sharp) else Aperture.words(f), size = 26, color = Ink.sun, weight = FontWeight.Bold)
         Slide(1f - i / (l.size - 1f)) { v -> val n = l[((1 - v) * (l.size - 1)).roundToInt()]; if (n != set.value) { set.value = n; view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK) } }
-        Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp), Arrangement.spacedBy(8.dp)) { for ((x, t) in listOf(Bokeh.ROUND to R.string.bk_round, Bokeh.HEXAGON to R.string.bk_hexagon, Bokeh.CINEMA to R.string.bk_cinema)) Chip(stringResource(t), x == b) { deck.settings.bokeh.value = x }; if (mode == Mode.CINEMA) Chip("2.39:1", bars) { deck.settings.cineBars.value = !bars } }
+        Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp), Arrangement.spacedBy(8.dp)) { for ((x, t) in listOf(Bokeh.ROUND to R.string.bk_round, Bokeh.HEXAGON to R.string.bk_hexagon, Bokeh.CINEMA to R.string.bk_cinema, Bokeh.SWIRL to R.string.bk_swirl)) Chip(stringResource(t), x == b) { deck.settings.bokeh.value = x }; if (mode == Mode.CINEMA) Chip("2.39:1", bars) { deck.settings.cineBars.value = !bars } }
         Say(stringResource(R.string.fx_aperture_text), Modifier.padding(horizontal = 20.dp), 12, Ink.faint, style = TextStyle(textAlign = TextAlign.Center))
     }
 }
@@ -133,5 +150,4 @@ private fun Dial(title: Int, s: Setting<Float>, r: ClosedFloatingPointRange<Floa
 @Composable
 private fun Dial(title: String, number: String, v: Float, set: (Float) -> Unit) = Row(Modifier.fillMaxWidth().height(44.dp).padding(start = 20.dp, end = 16.dp), verticalAlignment = Alignment.CenterVertically) { Say(title, Modifier.width(96.dp), 13, Ink.soft, FontWeight.Medium, 1); Slide(v, Modifier.weight(1f), set); Say(number, Modifier.width(40.dp), 13, Ink.white, FontWeight.SemiBold, 1, TextStyle(textAlign = TextAlign.End)) }
 
-internal val Style.title: Int get() = when (this) { Style.NATURAL -> R.string.y_natural; Style.VIBRANT -> R.string.y_vibrant; Style.VIVID -> R.string.y_vivid; Style.CLASSIC -> R.string.y_classic; Style.SOFT -> R.string.y_soft; Style.WARM -> R.string.y_warm; Style.COOL -> R.string.y_cool; Style.GOLD -> R.string.y_gold; Style.FILM -> R.string.y_film; Style.RETRO -> R.string.y_retro
-    Style.CINE -> R.string.y_cine; Style.CINE_DARK -> R.string.y_cine_dark; Style.CINE_DREAM -> R.string.y_cine_dream; Style.CINE_NEON -> R.string.y_cine_neon; Style.CINE_CODE -> R.string.y_cine_code; Style.CINE_DESERT -> R.string.y_cine_desert; Style.BLACK_WHITE -> R.string.y_bw; Style.MONO_HARD -> R.string.y_mono_hard; Style.MONO_SOFT -> R.string.y_mono_soft; Style.SEPIA -> R.string.y_sepia }
+internal val Style.title: Int get() = when (this) { Style.NATURAL -> R.string.y_natural; Style.VIBRANT -> R.string.y_vibrant; Style.VIVID -> R.string.y_vivid; Style.CLASSIC -> R.string.y_classic; Style.SOFT -> R.string.y_soft; Style.WARM -> R.string.y_warm; Style.COOL -> R.string.y_cool; Style.GOLD -> R.string.y_gold; Style.OWN -> R.string.y_own; Style.FILM -> R.string.y_film; Style.FILM_SUN -> R.string.y_film_sun; Style.FILM_SKIN -> R.string.y_film_skin; Style.FILM_SLIDE -> R.string.y_film_slide; Style.FILM_CHROME -> R.string.y_film_chrome; Style.FILM_GREEN -> R.string.y_film_green; Style.FILM_INSTANT -> R.string.y_film_instant; Style.FILM_LOMO -> R.string.y_film_lomo; Style.FILM_EXPIRED -> R.string.y_film_expired; Style.RETRO -> R.string.y_retro; Style.CINE -> R.string.y_cine; Style.CINE_DARK -> R.string.y_cine_dark; Style.CINE_DREAM -> R.string.y_cine_dream; Style.CINE_NEON -> R.string.y_cine_neon; Style.CINE_CODE -> R.string.y_cine_code; Style.CINE_DESERT -> R.string.y_cine_desert; Style.DREAMY -> R.string.y_dreamy; Style.FRESH -> R.string.y_fresh; Style.FOOD -> R.string.y_food; Style.SUNSET -> R.string.y_sunset; Style.BLUE_HOUR -> R.string.y_blue_hour; Style.AUTUMN -> R.string.y_autumn; Style.FOREST -> R.string.y_forest; Style.NORDIC -> R.string.y_nordic; Style.MILK_TEA -> R.string.y_milk_tea; Style.PEACH -> R.string.y_peach; Style.CANDY -> R.string.y_candy; Style.STREET -> R.string.y_street; Style.TOKYO -> R.string.y_tokyo; Style.BLACK_WHITE -> R.string.y_bw; Style.MONO_HARD -> R.string.y_mono_hard; Style.MONO_SOFT -> R.string.y_mono_soft; Style.SEPIA -> R.string.y_sepia; Style.MONO_BLUE -> R.string.y_mono_blue }

@@ -136,6 +136,11 @@ class Deck(val ctx: Context) {
 
     // ---------------------------------------------------------------- style, face, aperture
 
+    private val ownFile = java.io.File(ctx.filesDir, "own.lut")
+    /** The table of colours the user brought. */
+    var own: ByteArray? = null; get() { if (field == null && ownFile.exists()) field = runCatching { ownFile.readBytes() }.getOrNull()?.takeIf { it.size == Looks.N * Looks.N * Looks.N * 3 }; return field }; private set
+    /** @return false when the file is not a table of colours */
+    suspend fun bring(u: android.net.Uri, m: Mode): Boolean { val t = kotlinx.coroutines.withContext(Dispatchers.IO) { runCatching { ctx.contentResolver.openInputStream(u)!!.bufferedReader().useLines { io.github.joynix28.camera.core.Cube.read(it) } }.getOrNull()?.also { runCatching { ownFile.writeBytes(it) } } } ?: return false; own = t; tableOf = null; val s = style(m); if (s.value == Style.OWN) s.value = Style.NATURAL; s.value = Style.OWN; return true }
     private var painted = false; private var tableOf: Triple<Style, Float, Adjust>? = null; private var table: ByteArray? = null
     /** Films in cinema mode keep a style of their own. */
     fun style(m: Mode) = if (m == Mode.CINEMA) settings.cineStyle else settings.style
@@ -143,8 +148,8 @@ class Deck(val ctx: Context) {
     private suspend fun brush(m: Mode): Brush {
         if (m == Mode.SCAN || m == Mode.SLOW || m == Mode.DUO || m.kind == Kind.SPHERE) return Brush()
         val s = settings; val st = style(m).value; val k = s.strength.value; val a = Adjust(s.shadows.value, s.lights.value, s.punch.value, s.colour.value, s.warm.value); val key = Triple(st, k, a)
-        if (key != tableOf) { table = if (Looks.changes(st, k, a)) kotlinx.coroutines.withContext(Dispatchers.Default) { Looks.table(st, k, a) } else null; tableOf = key }
-        return Brush(table, st.grade.vignette * k, st.grade.grain * k, if (m == Mode.PORTRAIT || m == Mode.CINEMA) Aperture.blur(stop(m).value) else 0f, s.bokeh.value, s.smooth2.value, s.glow.value, s.even.value, m == Mode.CINEMA && s.cineBars.value)
+        val mine = if (st == Style.OWN) own else null; if (key != tableOf) { table = if (mine != null) kotlinx.coroutines.withContext(Dispatchers.Default) { Looks.table(mine, k, a) } else if (Looks.changes(st, k, a)) kotlinx.coroutines.withContext(Dispatchers.Default) { Looks.table(st, k, a) } else null; tableOf = key }
+        return Brush(table, st.grade.vignette * k, st.grade.grain * k, if (m == Mode.PORTRAIT || m == Mode.CINEMA) Aperture.blur(stop(m).value) else 0f, s.bokeh.value, s.smooth2.value, s.glow.value, s.even.value, m == Mode.CINEMA && s.cineBars.value, st.grade.bloom * k, s.trick.value.ordinal, m == Mode.CINEMA && s.falseColour.value)
     }
     private fun paints(m: Mode, b: Brush) = when (m) { Mode.CINEMA, Mode.AUTO, Mode.PORTRAIT, Mode.NIGHT, Mode.MACRO -> true; Mode.SLOW, Mode.SCAN, Mode.DUO, Mode.SPHERE, Mode.PANORAMA -> false; Mode.VIDEO -> !settings.filmHdr.value && !b.none; else -> !b.none }
     /** What is asked for, unless another choice cannot go with it. */
@@ -174,7 +179,7 @@ class Deck(val ctx: Context) {
 
     fun mode(m: Mode) {
         if (m == _mode.value || !can(m) || engine.state.value.filming || duo.state.value.filming) return
-        cancelCount(); globe.cancel(); _tip.value = null; _mode.value = m; settings.lastMode.value = m; _ev.value = 0; _pinned.value = false; if (m != Mode.PRO) hand(Hand())
+        cancelCount(); globe.cancel(); _tip.value = null; _mode.value = m; settings.lastMode.value = m; _ev.value = 0; _pinned.value = false; hand(Hand())
         // A sphere is made with the main lens: its field is the one that is known best.
         if (fixed(m)) _front.value = false
         if (!_front.value) { val near = if (m == Mode.MACRO) macro() else null; _eye.value = near?.id; _zoom.value = near?.let { it.mm / (rig.main?.mm ?: it.mm) } ?: 1f; if (near != null) _pinned.value = true

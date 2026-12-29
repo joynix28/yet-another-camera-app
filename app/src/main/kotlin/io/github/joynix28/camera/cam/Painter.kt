@@ -24,10 +24,11 @@ import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 
 /** What is painted over the picture of the camera. The table comes from [Looks]; null leaves the colours alone. */
-internal class Brush(val table: ByteArray? = null, val vignette: Float = 0f, val grain: Float = 0f, val blur: Float = 0f, val bokeh: Bokeh = Bokeh.ROUND, val smooth: Float = 0f, val glow: Float = 0f, val even: Float = 0f, val bars: Boolean = false) {
+internal class Brush(val table: ByteArray? = null, val vignette: Float = 0f, val grain: Float = 0f, val blur: Float = 0f, val bokeh: Bokeh = Bokeh.ROUND, val smooth: Float = 0f, val glow: Float = 0f, val even: Float = 0f, val bars: Boolean = false, val bloom: Float = 0f, val trick: Int = 0, /** On the screen only. */ val falseColour: Boolean = false) {
+    fun sharp() = Brush(table, vignette, grain, 0f, bokeh, smooth, glow, even, bars, bloom, trick, falseColour)
     val people get() = blur > 0 || face; val face get() = smooth > 0 || glow > 0 || even > 0
-    val colours get() = table != null || vignette > 0 || grain > 0
-    val none get() = !people && !colours && !bars
+    val colours get() = table != null || vignette > 0 || grain > 0 || bloom > 0 || trick > 0
+    val none get() = !people && !colours && !bars && !falseColour
 }
 
 /**
@@ -53,7 +54,7 @@ internal class Painter(private val people: (ByteBuffer) -> FloatArray) {
     private class Pad(val fbo: Int, val tex: Int, val w: Int, val h: Int)
     private var screen: Sheet? = null; private var film: Sheet? = null; private var tape: Sheet? = null
     private var tex = 0; private var st: SurfaceTexture? = null; private var input: Surface? = null; private var iw = 0; private var ih = 0; private var turn = 90; private var front = false; private val m = FloatArray(16)
-    private var lut = 0; private var lutOf: ByteArray? = null; private var a: Pad? = null; private var b: Pad? = null; private var eye: Pad? = null; private var note: Pad? = null
+    private var lut = 0; private var lutOf: ByteArray? = null; private var a: Pad? = null; private var b: Pad? = null; private var c: Pad? = null; private var eye: Pad? = null; private var note: Pad? = null
     private var mask = 0; private var maskNow = FloatArray(0); private var maskNew: FloatArray? = null; private var maskTurn = 0; @Volatile private var thinking = false; private var hasMask = false; private var peeked = 0L; private var snap: Snap? = null; private var lost = 0
     private class Snap(val w: Int, val h: Int, val turn: Int, val done: (Bitmap?) -> Unit)
 
@@ -105,8 +106,8 @@ internal class Painter(private val people: (ByteBuffer) -> FloatArray) {
             // Some sensors count the time the phone slept, the microphone never does.
             val raw = x.timestamp; val slept = SystemClock.elapsedRealtimeNanos() - System.nanoTime(); now = if (slept > 50_000_000 && kotlin.math.abs(SystemClock.elapsedRealtimeNanos() - raw) < kotlin.math.abs(System.nanoTime() - raw)) raw - slept else raw
             val br = brush; table(br.table); if (br.people) look() else hasMask = false
-            val blurred = br.blur > 0 && hasMask; if (blurred) blur(br)
-            screen?.let { sheet(it, br, UP, blurred, beyond, 0) }; film?.let { sheet(it, br, lying(false), blurred, 1f, now) }; tape?.let { sheet(it, br, UP, blurred, 1f, now) }
+            val blurred = br.blur > 0 && hasMask; if (blurred) blur(br); if (br.bloom > 0) halo()
+            screen?.let { sheet(it, br, UP, blurred, beyond, 0, br.falseColour) }; film?.let { sheet(it, br, lying(false), blurred, 1f, now) }; tape?.let { sheet(it, br, UP, blurred, 1f, now) }
             EGL14.eglMakeCurrent(dpy, idle, idle, glc); val t = SystemClock.uptimeMillis(); val p = peek; if (p != null && t - peeked > 95) { peeked = t; peekNow(p) }; snap?.let { snap = null; it.done(snapNow(it)) }; lost = 0
         } catch (e: RuntimeException) { if (lost++ < 3) Log.w(TAG, "picture", e) }
     }
@@ -133,12 +134,18 @@ internal class Painter(private val people: (ByteBuffer) -> FloatArray) {
     private fun blur(br: Brush) {
         val long = 480; val w = long * ih / iw; val x = pad(a, w, long).also { a = it }; val y = pad(b, w, long).also { b = it }
         GLES20.glUseProgram(small); camera(small); uni(small, "k", 1f); uni(small, "px", 1f / w, 1f / long); uni(small, "on", 1f); masked(small); draw(small, UP, x)
-        GLES20.glUseProgram(spread); bind(spread, "s", 0, GLES20.GL_TEXTURE_2D, x.tex); val r = br.blur * .032f; uni(spread, "r", r * long / w * (if (br.bokeh == Bokeh.CINEMA && maskTurn % 180 == 0) .52f else 1f), r * (if (br.bokeh == Bokeh.CINEMA && maskTurn % 180 != 0) .52f else 1f)); uni(spread, "six", if (br.bokeh == Bokeh.HEXAGON) 1f else 0f); draw(spread, UP, y)
+        GLES20.glUseProgram(spread); bind(spread, "s", 0, GLES20.GL_TEXTURE_2D, x.tex); val r = br.blur * .032f; uni(spread, "r", r * long / w * (if (br.bokeh == Bokeh.CINEMA && maskTurn % 180 == 0) .52f else 1f), r * (if (br.bokeh == Bokeh.CINEMA && maskTurn % 180 != 0) .52f else 1f)); uni(spread, "six", if (br.bokeh == Bokeh.HEXAGON) 1f else 0f); uni(spread, "swirl", if (br.bokeh == Bokeh.SWIRL) 1f else 0f, w.toFloat() / long); draw(spread, UP, y)
     }
+    /** The whole picture out of focus, for the lights to come from. */
+    private fun halo() {
+        val long = 240; val w = long * ih / iw; val x = pad(d, w, long).also { d = it }; val y = pad(c, w, long).also { c = it }; plain(x, UP)
+        GLES20.glUseProgram(spread); bind(spread, "s", 0, GLES20.GL_TEXTURE_2D, x.tex); uni(spread, "r", .045f * long / w, .045f); uni(spread, "six", 0f); uni(spread, "swirl", 0f, 1f); draw(spread, UP, y)
+    }
+    private var d: Pad? = null
 
-    private fun sheet(o: Sheet, br: Brush, corners: FloatArray, blurred: Boolean, k: Float, time: Long) {
+    private fun sheet(o: Sheet, br: Brush, corners: FloatArray, blurred: Boolean, k: Float, time: Long, alarm: Boolean = false) {
         if (!EGL14.eglMakeCurrent(dpy, o.egl, o.egl, glc)) return; GLES20.glUseProgram(all); camera(all); val people = hasMask && br.people
-        if (lut != 0) bind(all, "lut", 1, GLES20.GL_TEXTURE_2D, lut); if (blurred) bind(all, "far", 2, GLES20.GL_TEXTURE_2D, b!!.tex); masked(all)
+        if (lut != 0) bind(all, "lut", 1, GLES20.GL_TEXTURE_2D, lut); if (blurred) bind(all, "far", 2, GLES20.GL_TEXTURE_2D, b!!.tex); masked(all); if (br.bloom > 0) bind(all, "halo", 4, GLES20.GL_TEXTURE_2D, c!!.tex); uni(all, "more", br.bloom, br.trick.toFloat(), if (alarm) 1f else 0f)
         uni(all, "k", k); uni(all, "tone", if (br.table != null) 1f else 0f); uni(all, "blur", if (blurred) 1f else 0f); uni(all, "face", if (people) br.smooth else 0f, if (people) br.glow else 0f, if (people) br.even else 0f); uni(all, "last", br.vignette, br.grain, if (br.bars) 1f else 0f); uni(all, "size", ih.toFloat(), iw.toFloat()); uni(all, "time", (now / 1_000_000 % 9973) / 9973f)
         GLES20.glViewport(0, 0, o.w, o.h); quad(all, corners); if (time != 0L) EGLExt.eglPresentationTimeANDROID(dpy, o.egl, time); EGL14.eglSwapBuffers(dpy, o.egl)
     }
@@ -181,17 +188,24 @@ internal class Painter(private val people: (ByteBuffer) -> FloatArray) {
         private const val WHO = "uniform sampler2D who; uniform vec2 head; float person(vec2 p){ vec2 d = (p - .5) / k; return texture2D(who, vec2(d.x * head.x + d.y * head.y, d.y * head.x - d.x * head.y) + .5).r; } "
         private const val DOWN = HEAD + WHO + "uniform vec2 px; uniform float on; void main(){ vec3 c = (see(q + px * vec2(-.25, -.25)) + see(q + px * vec2(.25, -.25)) + see(q + px * vec2(-.25, .25)) + see(q + px * vec2(.25, .25))) * .25; float a = 1.; if (on > .5) a = 1. - smoothstep(.2, .6, person(q)); gl_FragColor = vec4(c, a); }"
         /** Discs of light: bright points weigh more, people weigh nothing. */
-        private const val SPREAD = "precision highp float; varying vec2 q; uniform sampler2D s; uniform vec2 r; uniform float six; void main(){ vec3 c = vec3(0.); float w = 1e-4; for (int i = 0; i < 56; i++) { float f = float(i) + .5; float d = sqrt(f / 56.); float a = f * 2.39996; float z = 1.; if (six > .5) { float e = mod(a, 1.0472) - .5236; z = .866 / cos(e); } vec4 t = texture2D(s, q + vec2(cos(a), sin(a)) * d * z * r); float l = dot(t.rgb, vec3(.299, .587, .114)); l *= l; l *= l; l *= l; float g = (t.a * t.a + 1e-4) * (1. + 7. * l); c += t.rgb * g; w += g; } gl_FragColor = vec4(c / w, 1.); }"
+        private const val SPREAD = "precision highp float; varying vec2 q; uniform sampler2D s; uniform vec2 r; uniform float six; uniform vec2 swirl; void main(){ vec2 e = (q - .5) * vec2(swirl.y, 1.); float far = length(e); e = far > .001 ? e / far : vec2(1., 0.); float z0 = min(1.2, far * 2.);  vec3 c = vec3(0.); float w = 1e-4; for (int i = 0; i < 56; i++) { float f = float(i) + .5; float d = sqrt(f / 56.); float a = f * 2.39996; float z = 1.; if (six > .5) { float e = mod(a, 1.0472) - .5236; z = .866 / cos(e); } vec2 o = vec2(cos(a), sin(a)) * d * z; if (swirl.x > .5) { float n = o.x / (1. + 1.6 * z0); float g = o.y * (1. + 1.3 * z0); o = vec2(e.x * n - e.y * g, e.y * n + e.x * g); } vec4 t = texture2D(s, q + o * r); float l = dot(t.rgb, vec3(.299, .587, .114)); l *= l; l *= l; l *= l; float g = (t.a * t.a + 1e-4) * (1. + 7. * l); c += t.rgb * g; w += g; } gl_FragColor = vec4(c / w, 1.); }"
         private const val LUMA = HEAD + "uniform vec2 d; float y(float i){ return dot(see(q + d * i), vec3(.299, .587, .114)); } void main(){ gl_FragColor = vec4(y(-1.5), y(-.5), y(.5), y(1.5)); }"
-        private const val ALL = HEAD + WHO + "uniform sampler2D lut; uniform sampler2D far; uniform float tone; uniform float blur; uniform vec3 face; uniform vec3 last; uniform vec2 size; uniform float time; " +
+        private const val ALL = HEAD + WHO + "uniform sampler2D lut; uniform sampler2D far; uniform sampler2D halo; uniform vec3 more; uniform float tone; uniform float blur; uniform vec3 face; uniform vec3 last; uniform vec2 size; uniform float time; " +
             "const vec3 L = vec3(.299, .587, .114); float in2(float x, float a, float b, float s){ return clamp((x - a) / s, 0., 1.) * clamp((b - x) / s, 0., 1.); } " +
             // The same rule as in effects.hpp.
             "float skin(vec3 c){ float y = dot(c, L); float v = (c.r - y) * 181.8; float u = (c.b - y) * 143.8; return in2(v * .82 - u * .57, 5., 62., 7.) * in2(v * .57 + u * .82, -22., 24., 8.) * in2(y * 255., 18., 252., 22.); } " +
             "vec3 table(vec3 c){ c = clamp(c, 0., 1.) * 32.; float b = min(floor(c.b), 31.); float y = (c.g + .5) / 33.; float x = (c.r + .5) / 1089.; vec3 a = texture2D(lut, vec2(x + b / 33., y)).rgb; vec3 z = texture2D(lut, vec2(x + (b + 1.) / 33., y)).rgb; return mix(a, z, c.b - b); } " +
-            "void main(){ vec3 c = see(q); " +
+            // The same bends as in tricks.hpp, where the first line is the top one.
+            "float noise(float a){ return fract(sin(a * 12.9898) * 43758.547); } vec2 fold(vec2 a){ return 1. - abs(1. - mod(a, 2.)); } " +
+            "vec2 warp(vec2 q){ float t = more.y; float asp = size.y / size.x; if (t < .5) return q; if (t < 1.5) return vec2(.5 - abs(q.x - .5), q.y); if (t < 2.5) return vec2(1. - abs(q.x - .5), abs(q.y - .5)); " +
+            "if (t < 3.5) { vec2 p = (q - .5) * vec2(1., asp); float r = length(p); float a = abs(mod(atan(p.y, p.x), 1.0471976) - .5235988); return fold(vec2(r * cos(a) + .5, .5 - r * sin(a) / asp)); } " +
+            "if (t < 4.5) { vec2 p = q - .5; float r = min(1., length(p * vec2(1., asp)) * 2.); return .5 + p * (.42 + .58 * r * r); } if (t < 5.5) { vec2 n = vec2(44., floor(44. * asp)); return (floor(q * n) + .5) / n; } " +
+            "if (t < 6.5) { float w = floor((1. - q.y) * 46.); return vec2(noise(w) > .72 ? clamp(q.x + (noise(w + 7.) - .5) * .09, 0., 1.) : q.x, q.y); } return q; } " +
+            "void main(){ vec2 real = q; vec2 q = warp(real); vec3 c = see(q); " +
+            "if (more.y > 5.5 && more.y < 6.5) { c.r = see(q + vec2(.012, 0.)).r; c.b = see(q - vec2(.012, 0.)).b; c *= fract((1. - real.y) * 260.) < .5 ? .9 : 1.03; } if (more.y > 6.5) { vec2 d = vec2(1. / 1100. * size.y / size.x, 1. / 1100.) / k; float g = length(vec2(dot(see(q + vec2(d.x, 0.)) - see(q - vec2(d.x, 0.)), L), dot(see(q + vec2(0., d.y)) - see(q - vec2(0., d.y)), L))); c = vec3(.98 - min(.9, g * 3.4) - max(0., .275 - dot(c, L)) * .9); } " +
             "if (face.x + face.y + face.z > 0.) { float f = skin(c) * smoothstep(.3, .7, person(q)); if (f > .02) { vec3 o = c; if (face.x > 0.) { float l = dot(c, L); vec3 s = c; float w = 1.; vec2 r = vec2(size.y / size.x, 1.) * .0085 / k; for (int i = 0; i < 14; i++) { float a = float(i) * 2.39996; vec3 t = see(q + vec2(cos(a), sin(a)) * r * sqrt((float(i) + 1.) / 14.)); float d = (dot(t, L) - l) * 16.; float g = exp(-d * d); s += t * g; w += g; } o = mix(c, s / w, face.x * .85); } float y = dot(o, L); o += face.y * .18 * y * (1. - y) * (1.25 - .5 * y); o = mix(o, vec3(y) + vec3(.083, -.022, -.105) * (.4 + y), face.z * .3); c = mix(c, o, f); } } " +
-            "if (blur > .5) c = mix(texture2D(far, (q - .5) / k + .5).rgb, c, smoothstep(.35, .65, person(q))); if (tone > .5) c = table(c); " +
-            "vec2 p = (q - .5) * size; float z = dot(p, p) / (dot(size, size) * .25); c *= 1. - last.x * z * z * .85; if (last.y > 0.) { vec2 g = floor(q * size / 1.6); float n = fract(sin(dot(g + time * 61., vec2(12.9898, 78.233))) * 43758.5453) + fract(sin(dot(g + time * 37., vec2(39.346, 11.135))) * 24634.6345) - 1.; float l = dot(c, L); c += n * last.y * .13 * (.25 + 3. * l * (1. - l)); } " +
-            "if (last.z > .5 && abs(q.x - .5) > .372) c = vec3(0.); gl_FragColor = vec4(c, 1.); }"
+            "if (blur > .5) c = mix(texture2D(far, (q - .5) / k + .5).rgb, c, smoothstep(.35, .65, person(q))); if (more.x > 0.) { vec3 h = texture2D(halo, (q - .5) / k + .5).rgb; c = 1. - (1. - c) * (1. - h * h * more.x * .6); } if (tone > .5) c = table(c); " +
+            "vec2 p = (real - .5) * size; float z = dot(p, p) / (dot(size, size) * .25); c *= 1. - last.x * z * z * .85; if (last.y > 0.) { vec2 g = floor(real * size / 1.6); float n = fract(sin(dot(g + time * 61., vec2(12.9898, 78.233))) * 43758.5453) + fract(sin(dot(g + time * 37., vec2(39.346, 11.135))) * 24634.6345) - 1.; float l = dot(c, L); c += n * last.y * .13 * (.25 + 3. * l * (1. - l)); } " +
+            "if (more.z > .5) { float l = dot(c, L); c = l < .03 ? vec3(.45, .1, .6) : l < .1 ? vec3(.1, .35, .9) : l > .97 ? vec3(1., .1, .1) : l > .9 ? vec3(1., .85, .1) : (l > .38 && l < .47) ? vec3(.2, .75, .3) : (l > .52 && l < .62) ? vec3(1., .55, .7) : vec3(l); } if (last.z > .5 && abs(real.x - .5) > .372) c = vec3(0.); gl_FragColor = vec4(c, 1.); }"
     }
 }

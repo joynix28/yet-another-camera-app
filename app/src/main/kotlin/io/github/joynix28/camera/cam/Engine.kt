@@ -109,7 +109,7 @@ class Engine(private val ctx: Context, private val settings: Settings, private v
     @Volatile internal var brush = Brush(); private set
     internal fun brush(b: Brush) = handler.post { brush = b; if (painting) painter.brush = shown(); if (maker != null) refresh() }
     /** What the maker blurs is not blurred twice. */
-    private fun shown() = brush.let { if (ext == 2) Brush(it.table, it.vignette, it.grain, 0f, it.bokeh, it.smooth, it.glow, it.even, it.bars) else it }
+    private fun shown() = brush.let { if (ext == 2) it.sharp() else it }
 
     private var asked: Plan? = null; private var plan: Plan? = null; private var cam: Cam? = null
     private var device: CameraDevice? = null; private var opening: String? = null
@@ -290,12 +290,12 @@ class Engine(private val ctx: Context, private val settings: Settings, private v
         else { val a = c.array; val w = (a.width() / zoom).toInt(); val h = (a.height() / zoom).toInt(); b.set(CaptureRequest.SCALER_CROP_REGION, Rect((a.width() - w) / 2, (a.height() - h) / 2, (a.width() + w) / 2, (a.height() + h) / 2)) }
         // Focus
         val afs = c.c[android.hardware.camera2.CameraCharacteristics.CONTROL_AF_AVAILABLE_MODES]?.toSet().orEmpty()
-        val focus = hand.focus?.takeIf { p.mode == Mode.PRO }
+        val byWheel = p.mode == Mode.PRO || p.mode == Mode.CINEMA; val focus = hand.focus?.takeIf { byWheel }
         val af = when { focus != null -> CameraMetadata.CONTROL_AF_MODE_OFF; spot != null && p.mode != Mode.MACRO -> CameraMetadata.CONTROL_AF_MODE_AUTO; p.mode == Mode.MACRO && CameraMetadata.CONTROL_AF_MODE_MACRO in afs && spot != null -> CameraMetadata.CONTROL_AF_MODE_MACRO; p.mode.films -> CameraMetadata.CONTROL_AF_MODE_CONTINUOUS_VIDEO; else -> CameraMetadata.CONTROL_AF_MODE_CONTINUOUS_PICTURE }
         if (af in afs) b.set(CaptureRequest.CONTROL_AF_MODE, af); if (focus != null) b.set(CaptureRequest.LENS_FOCUS_DISTANCE, focus)
         spot?.let { s -> val m = arrayOf(meter(s)); if ((c.c[android.hardware.camera2.CameraCharacteristics.CONTROL_MAX_REGIONS_AF] ?: 0) > 0) b.set(CaptureRequest.CONTROL_AF_REGIONS, m); if ((c.c[android.hardware.camera2.CameraCharacteristics.CONTROL_MAX_REGIONS_AE] ?: 0) > 0) b.set(CaptureRequest.CONTROL_AE_REGIONS, m) }
         // Light
-        val h = hand; val byHand = p.mode == Mode.PRO && c.manual && (h.iso != null || h.time != null)
+        val h = hand; val byHand = byWheel && c.manual && (h.iso != null || h.time != null)
         if (byHand) manual(b, h.time ?: _reading.value.time.takeIf { it > 0 } ?: 10_000_000, h.iso ?: _reading.value.iso.takeIf { it > 0 } ?: 100)
         else {
             val f = settings.flash.value; b.set(CaptureRequest.CONTROL_AE_MODE, if (!c.hasFlash || p.mode.kind != Kind.STILL) CameraMetadata.CONTROL_AE_MODE_ON else when (f) { Flash.AUTO -> CameraMetadata.CONTROL_AE_MODE_ON_AUTO_FLASH; Flash.ON -> CameraMetadata.CONTROL_AE_MODE_ON_ALWAYS_FLASH; else -> CameraMetadata.CONTROL_AE_MODE_ON })
@@ -310,7 +310,7 @@ class Engine(private val ctx: Context, private val settings: Settings, private v
             if (bayers != null && c.c[android.hardware.camera2.CameraCharacteristics.STATISTICS_INFO_AVAILABLE_LENS_SHADING_MAP_MODES]?.contains(1) == true) b.set(CaptureRequest.STATISTICS_LENS_SHADING_MAP_MODE, CameraMetadata.STATISTICS_LENS_SHADING_MAP_MODE_ON)
         }
         if (torch && c.hasFlash) b.set(CaptureRequest.FLASH_MODE, CameraMetadata.FLASH_MODE_TORCH)
-        val w = hand.white; b.set(CaptureRequest.CONTROL_AWB_MODE, if (p.mode == Mode.PRO && w != null) w else CameraMetadata.CONTROL_AWB_MODE_AUTO); if (sphereLock) b.set(CaptureRequest.CONTROL_AWB_LOCK, true)
+        val w = hand.white; b.set(CaptureRequest.CONTROL_AWB_MODE, if (byWheel && w != null) w else CameraMetadata.CONTROL_AWB_MODE_AUTO); if (sphereLock) b.set(CaptureRequest.CONTROL_AWB_LOCK, true)
         rate(c, p)?.let { b.set(CaptureRequest.CONTROL_AE_TARGET_FPS_RANGE, it) }
         // Shaking. A photo has the lens for it; a film has the picture as well.
         val vs = when { !p.mode.films || p.mode == Mode.SLOW || p.mode == Mode.LAPSE && p.steady == Steady.OFF || p.steady == Steady.OFF -> CameraMetadata.CONTROL_VIDEO_STABILIZATION_MODE_OFF; p.steady == Steady.STRONG && 2 in c.steady -> 2; 1 in c.steady -> CameraMetadata.CONTROL_VIDEO_STABILIZATION_MODE_ON; else -> CameraMetadata.CONTROL_VIDEO_STABILIZATION_MODE_OFF }
@@ -323,7 +323,7 @@ class Engine(private val ctx: Context, private val settings: Settings, private v
 
     private fun manual(b: CaptureRequest.Builder, time: Long, iso: Int) {
         val c = cam!!; val t = time.coerceIn(c.times!!.lower, c.times.upper)
-        b.set(CaptureRequest.CONTROL_AE_MODE, CameraMetadata.CONTROL_AE_MODE_OFF); b.set(CaptureRequest.SENSOR_EXPOSURE_TIME, t); b.set(CaptureRequest.SENSOR_SENSITIVITY, iso.coerceIn(c.isos!!.lower, c.isos.upper)); b.set(CaptureRequest.SENSOR_FRAME_DURATION, maxOf(t, 33_333_333L))
+        b.set(CaptureRequest.CONTROL_AE_MODE, CameraMetadata.CONTROL_AE_MODE_OFF); b.set(CaptureRequest.SENSOR_EXPOSURE_TIME, t); b.set(CaptureRequest.SENSOR_SENSITIVITY, iso.coerceIn(c.isos!!.lower, c.isos.upper)); b.set(CaptureRequest.SENSOR_FRAME_DURATION, maxOf(t, plan?.film?.takeIf { plan?.mode?.films == true }?.let { 1_000_000_000L / it.fps } ?: 33_333_333L))
         b.set(CaptureRequest.CONTROL_AE_LOCK, false)
     }
 
@@ -461,7 +461,7 @@ class Engine(private val ctx: Context, private val settings: Settings, private v
         if (photos?.imageFormat != ImageFormat.YUV_420_888) { _state.update { it.copy(row = n) }; still(p, "_BURST%02d".format(n)) { next(p) }; return }
         // Frames straight from the stream: quicker than waiting for the phone to finish each one.
         val s = session ?: return; val k = cut; val f = facts(rowStart + n, _reading.value.iso, _reading.value.time); val name = store.name("IMG_", rowStart, "_BURST%02d".format(n))
-        rowTake = { i -> i.use { x -> save { last(x, k).use { store.frame(it, name, 92, f) } } }; handler.post { next(p) } }
+        rowTake = { i -> i.use { x -> save { last(x, k, f.turn).use { store.frame(it, name, 92, f) } } }; handler.post { next(p) } }
         try { val b = base(CameraDevice.TEMPLATE_PREVIEW); targets(b, true); s.capture(b.build(), null, handler); shutter(); _state.update { it.copy(row = n) } } catch (_: Exception) { pressing = false; rowTake = null }
     }
 
@@ -483,17 +483,17 @@ class Engine(private val ctx: Context, private val settings: Settings, private v
     private fun side(w: Int, h: Int, k: Float): Int { val r = shape().takeIf { it > 0 } ?: (maxOf(w, h).toFloat() / minOf(w, h)); val mp = settings.points.value
         return if (mp > 0) kotlin.math.sqrt(mp * 1_000_000.0 * r).toInt() else if (k > 1.01f) maxOf(w, h) else 0 }
     /** Shape, size and style: the last things done to any photo. The frame given is closed. */
-    private fun last(f: Frame, k: Float): Frame { val b = brush; val r = shape(); val n = if (plan?.mode == Mode.HIRES) (if (cam?.whole(ImageFormat.JPEG) == null) kotlin.math.sqrt((if (settings.points.value == 25) 25 else 50) * 1_000_000.0 * maxOf(f.w, f.h) / minOf(f.w, f.h)).toInt() else 0) else side(f.w, f.h, k); val o = if (k > 1.01f || r > 0 || n > 0) f.use { it.crop(k, r, n) } else f; b.table?.let(o::paint); o.finishing(b.vignette, b.grain); return o }
+    private fun last(f: Frame, k: Float, turn: Int): Frame { val b = brush; val r = shape(); val n = if (plan?.mode == Mode.HIRES) (if (cam?.whole(ImageFormat.JPEG) == null) kotlin.math.sqrt((if (settings.points.value == 25) 25 else 50) * 1_000_000.0 * maxOf(f.w, f.h) / minOf(f.w, f.h)).toInt() else 0) else side(f.w, f.h, k); val o = if (k > 1.01f || r > 0 || n > 0) f.use { it.crop(k, r, n) } else f; if (b.trick > 0) o.trick(b.trick, turn); o.bloom(b.bloom); b.table?.let(o::paint); o.finishing(b.vignette, b.grain); return o }
     /** The people: what is behind them out of focus, their skin smoothed. */
     private fun people(f: Frame, turn: Int, blur: Boolean) {
         val b = brush; if (!b.face && !(blur && b.blur > 0)) return; val m = person.mask(f, turn); if (m.average() < .02) { if (blur) trouble.value = Trouble.NOBODY; return }
         if (b.face) f.beauty(m, io.github.joynix28.camera.lab.Person.N, b.smooth, b.glow, b.even)
-        if (blur && b.blur > 0) f.portrait(m, io.github.joynix28.camera.lab.Person.N, b.blur, when (b.bokeh) { io.github.joynix28.camera.core.Bokeh.ROUND -> 0; io.github.joynix28.camera.core.Bokeh.HEXAGON -> 1; io.github.joynix28.camera.core.Bokeh.CINEMA -> if (turn % 180 == 0) 2 else 3 })
+        if (blur && b.blur > 0) f.portrait(m, io.github.joynix28.camera.lab.Person.N, b.blur, when (b.bokeh) { io.github.joynix28.camera.core.Bokeh.ROUND -> 0; io.github.joynix28.camera.core.Bokeh.HEXAGON -> 1; io.github.joynix28.camera.core.Bokeh.CINEMA -> if (turn % 180 == 0) 2 else 3; io.github.joynix28.camera.core.Bokeh.SWIRL -> 4 })
     }
     private val hdr get() = settings.format.value == PhotoFormat.ULTRA_HDR && rewind == null
     private fun worked(bytes: ByteArray, p: Pending): Uri {
         val was = androidx.exifinterface.media.ExifInterface(bytes.inputStream()); val b = android.graphics.BitmapFactory.decodeByteArray(bytes, 0, bytes.size); val f = Frame.of(b); b.recycle()
-        people(f, was.rotationDegrees, p.portrait); return last(f, p.k).use { store.frame(it, p.name, settings.quality.value, p.facts.copy(turn = was.rotationDegrees, iso = was.getAttributeInt(androidx.exifinterface.media.ExifInterface.TAG_PHOTOGRAPHIC_SENSITIVITY, 0), exposure = (was.getAttributeDouble(androidx.exifinterface.media.ExifInterface.TAG_EXPOSURE_TIME, 0.0) * 1e9).toLong()), hdr) }
+        people(f, was.rotationDegrees, p.portrait); return last(f, p.k, was.rotationDegrees).use { store.frame(it, p.name, settings.quality.value, p.facts.copy(turn = was.rotationDegrees, iso = was.getAttributeInt(androidx.exifinterface.media.ExifInterface.TAG_PHOTOGRAPHIC_SENSITIVITY, 0), exposure = (was.getAttributeDouble(androidx.exifinterface.media.ExifInterface.TAG_EXPOSURE_TIME, 0.0) * 1e9).toLong()), hdr) }
     }
 
     private fun rawArrived(r: ImageReader) { val i = runCatching { r.acquireNextImage() }.getOrNull() ?: return; rawImages[i.timestamp] = i; pairRaw() }
@@ -594,7 +594,7 @@ class Engine(private val ctx: Context, private val settings: Settings, private v
                     first.follow(like, if (j.recipe.night) .45f else .75f, .9f) }
                 if (j.mode != Mode.SCAN && j.mode != Mode.TRAILS) people(first, j.facts.turn, j.mode == Mode.PORTRAIT)
                 if (j.mode == Mode.SCAN) first.scan()
-                last(first, k).use { store.frame(it, j.name, settings.quality.value, j.facts, hdr && j.mode != Mode.SCAN) }
+                last(first, k, j.facts.turn).use { store.frame(it, j.name, settings.quality.value, j.facts, hdr && j.mode != Mode.SCAN) }
             } finally { j.free() }
         }
         _state.update { if (job == null) it.copy(work = null) else it }
@@ -628,6 +628,8 @@ class Engine(private val ctx: Context, private val settings: Settings, private v
             refresh(); f.start()
         } catch (e: Exception) { android.util.Log.w(TAG, "film", e); f.stop(); reel?.let(store::drop); reel = null; _state.update { it.copy(filming = false) }; refresh(); trouble.value = Trouble.FILM }
     }
+    /** How loud it is, 0..1, since the last time it was asked. */
+    fun loud(): Float = film?.loud() ?: 0f
     fun filmPause() = handler.post { val s = _state.value; if (!s.filming) return@post; runCatching { if (s.paused) { film?.resume(); _state.update { it.copy(paused = false, filmedSince = SystemClock.elapsedRealtime()) } } else { film?.pause(); _state.update { it.copy(paused = true, filmedBefore = it.filmedBefore + SystemClock.elapsedRealtime() - it.filmedSince) } } } }
     fun filmStop() = handler.post { endFilm() }
     private fun endFilm() {

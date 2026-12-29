@@ -27,6 +27,8 @@ internal object Native {
     @JvmStatic external fun frameFollow(f: Long, seen: Long, tone: Float, colour: Float)
     @JvmStatic external fun framePaint(f: Long, table: ByteArray, n: Int)
     @JvmStatic external fun frameFinishing(f: Long, vignette: Float, grain: Float)
+    @JvmStatic external fun frameBloom(f: Long, k: Float)
+    @JvmStatic external fun frameTrick(f: Long, kind: Int, turn: Int)
     @JvmStatic external fun frameBeauty(f: Long, mask: FloatArray, mw: Int, mh: Int, smooth: Float, glow: Float, even: Float)
     @JvmStatic external fun frameShine(f: Long): ByteArray?
     @JvmStatic external fun frameInto(f: Long, b: Bitmap): Boolean
@@ -65,13 +67,16 @@ internal class Frame private constructor(internal var p: Long) : AutoCloseable {
     /** @param table see [io.github.joynix28.camera.core.Looks] */
     fun paint(table: ByteArray) = Native.framePaint(p, table, io.github.joynix28.camera.core.Looks.N)
     fun finishing(vignette: Float, grain: Float) = Native.frameFinishing(p, vignette, grain)
+    /** Lights that spread, 0..1. */
+    fun bloom(k: Float) = Native.frameBloom(p, k)
+    fun trick(kind: Int, turn: Int) = Native.frameTrick(p, kind, turn)
     fun beauty(mask: FloatArray, n: Int, smooth: Float, glow: Float, even: Float) = Native.frameBeauty(p, mask, n, n, smooth, glow, even)
     /** How much each part may shine above paper white, four times smaller. */
     fun shine(): ByteArray = Native.frameShine(p) ?: throw OutOfMemoryError("shine")
     /** As it is stored, not turned. */
     fun bitmap(): Bitmap = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888).also { check(Native.frameInto(p, it)) }
     fun scan() = Native.frameScan(p)
-    /** @param shape 0 round, 1 hexagon, 2 and 3 ovals */
+    /** @param shape 0 round, 1 hexagon, 2 and 3 ovals, 4 swirl */
     fun portrait(mask: FloatArray, n: Int, strength: Float, shape: Int) = Native.framePortrait(p, mask, n, n, strength, shape)
     override fun close() { if (p != 0L) { Native.frameFree(p); p = 0 } }
 

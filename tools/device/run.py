@@ -32,13 +32,13 @@ for mode, wait, kind in [("DUO", 8, "video"), ("AUTO", 4, "images"), ("NIGHT", 1
     got = media(kind)[n:]; print(mode, got); alive(mode)
     if not got and mode not in ("HIRES", "SLOW"): bad.append(f"{mode}: nothing saved"); shot(f"mode-{mode}-nothing")
 # Styles, face, aperture and moving photos, by the painter.
-for name, extra, wait in [("classic", "--es mode AUTO --es style CLASSIC", 9), ("mono", "--es mode AUTO --es style MONO_HARD --es quality FAST", 6), ("face", "--es mode PORTRAIT --es style NATURAL --es quality FUSION --es fstop 1.4 --es face 1", 14), ("moving", "--es mode AUTO --es face 0 --es quality FUSION --es moving on", 14)]:
+for name, extra, wait in [("classic", "--es mode AUTO --es style CLASSIC", 9), ("mono", "--es mode AUTO --es style MONO_HARD --es quality FAST", 6), ("face", "--es mode PORTRAIT --es style NATURAL --es quality FUSION --es fstop 1.4 --es face 1", 14), ("kaleido", "--es mode AUTO --es style TOKYO --es face 0 --es trick KALEIDO", 9), ("sketch", "--es mode AUTO --es style NATURAL --es trick SKETCH", 9), ("dreamy", "--es mode AUTO --es style DREAMY --es trick NONE", 9), ("moving", "--es mode AUTO --es style NATURAL --es face 0 --es quality FUSION --es moving on", 14)]:
     start(extra); time.sleep(5); shot(f"fx-{name}"); n = len(media("images")); sh("input keyevent KEYCODE_CAMERA"); time.sleep(wait); got = media("images")[n:]; print(name, got); alive(name)
     if not got: bad.append(f"{name}: nothing saved")
 start("--es mode VIDEO --es moving off --es style CINE"); time.sleep(5); shot("fx-film"); n = len(media("video")); sh("input keyevent KEYCODE_CAMERA"); time.sleep(5); sh("input keyevent KEYCODE_CAMERA"); time.sleep(4); alive("styled film")
 if len(media("video")) == n: bad.append("styled film: nothing saved")
 start("--es mode AUTO --es style NATURAL --es quality MAKER"); time.sleep(5); alive("back to plain")
-if tap("Effects"): time.sleep(3); shot("fx-panel"); tap("Cinema"); time.sleep(1); shot("fx-panel-cinema"); tap("Light"); time.sleep(1); shot("fx-panel-light"); tap("Face"); time.sleep(1); shot("fx-panel-face"); sh("input keyevent KEYCODE_BACK"); time.sleep(1)
+if tap("Effects"): time.sleep(3); shot("fx-panel"); tap("Cinema"); time.sleep(1); shot("fx-panel-cinema"); tap("Light"); time.sleep(1); shot("fx-panel-light"); tap("Face"); time.sleep(1); shot("fx-panel-face"); tap("Fun"); time.sleep(1); shot("fx-panel-fun"); sh("input keyevent KEYCODE_BACK"); time.sleep(1)
 start("--es mode CINEMA --es fstop 2"); time.sleep(5)
 if tap("Effects"): time.sleep(2); tap("Aperture"); time.sleep(1); shot("fx-panel-aperture"); sh("input keyevent KEYCODE_BACK")
 # The film and the two cameras have views of the same size: from one to the other, the second must still come up.
@@ -62,7 +62,7 @@ start("--es page REVIEW"); time.sleep(4); shot("review"); alive("review"); start
 for i in range(2, 7): sh(f"input swipe {w // 2} {int(h * .8)} {w // 2} {int(h * .22)} 400"); time.sleep(1); shot(f"settings-{i}")
 if tap("Camera check-up"): time.sleep(3); shot("checkup")
 alive("settings"); sh(f"cmd locale set-app-locales {APP} --locales fr"); start("--es mode NIGHT --es page CAMERA"); time.sleep(5); shot("francais"); alive("fr")
-for i, l in enumerate(media("images")[-15:]):
+for i, l in enumerate(media("images")[-18:]):
     n = re.search(r"_display_name=([^,]+)", l).group(1); adb("pull", f"/sdcard/DCIM/Camera/{n}", str(out / n))
 for l in media("video"):
     n = re.search(r"_display_name=([^,]+)", l).group(1)

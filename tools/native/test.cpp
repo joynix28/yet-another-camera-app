@@ -10,6 +10,7 @@
 #include "raw.hpp"
 #include "sphere.hpp"
 #include "stack.hpp"
+#include "tricks.hpp"
 using namespace lab;
 static int bad = 0;
 static void check(bool ok, const char* what, double a, double b) { printf("%s %-52s %.3f / %.3f\n", ok ? "ok  " : "BAD ", what, a, b); if (!ok) bad++; }
@@ -81,7 +82,13 @@ int main(int argc, char** argv) {
         check(dev(o) < dev(s) * .6, "face: smoother skin", dev(o), dev(s)); check(std::abs(o.y(900)[600] - 40) < 6 && std::abs(o.y(900)[575] - 40) < 14, "face: the eye stays dark", o.y(900)[600], 40); check(wall == 0, "face: the wall is untouched", wall, 0);
         Nv21 g = s; std::fill(g.d.begin(), g.d.begin() + w * h, 128); finishing(g, .5f, .5f); double d = 0, me = 0; for (int x = 600; x < 900; x++) { me += g.y(1024)[x]; d += std::abs(g.y(1024)[x] - 128); } check(d / 300 > 2 && std::abs(me / 300 - 128) < 4 && g.y(3)[3] < 90, "film: grain in the middle, dark corners", d / 300, g.y(3)[3]);
         std::fill(g.d.begin(), g.d.begin() + w * h, 60); for (int y = 0; y < 800; y++) std::fill(g.y(y), g.y(y) + w, 250); auto q = shine(g); check(q[(size_t)60 * (w / 4) + 100] > 220 && q[(size_t)400 * (w / 4) + 100] < 8, "hdr map: the sky shines, the ground does not", q[(size_t)60 * (w / 4) + 100], q[(size_t)400 * (w / 4) + 100]);
-        for (int k = 1; k < 4; k++) { Nv21 z = s; portrait(z, m.data(), 256, 256, .8f, k); double a = 0, b = 0; for (int x = 20; x < 180; x++) { a += std::abs(z.y(100)[x] - z.y(100)[x - 1]); b += std::abs(s.y(100)[x] - s.y(100)[x - 1]); } check(a < b * .35, "portrait: other shapes of light", a, b); }
+        for (int k = 1; k < 5; k++) { Nv21 z = s; portrait(z, m.data(), 256, 256, .8f, k); double a = 0, b = 0; for (int x = 20; x < 180; x++) { a += std::abs(z.y(100)[x] - z.y(100)[x - 1]); b += std::abs(s.y(100)[x] - s.y(100)[x - 1]); } check(a < b * .35, "portrait: other shapes of light", a, b); }
+    }
+    { // Fun: a mirror really is one, whichever way the picture is stored, and nothing is ever read outside.
+        const int w = 800, h = 600; Nv21 s(w, h); for (int y = 0; y < h; y++) for (int x = 0; x < w; x++) s.y(y)[x] = u8(scene(x, y)); for (int y = 0; y < h / 2; y++) for (int x = 0; x < w; x++) s.vu(y)[x] = u8(90 + x / 10);
+        for (int turn : {0, 90, 180, 270}) { Nv21 o = s; trick(o, 1, turn); double e = 0; for (int i = 5; i < 290; i += 7) for (int j = 5; j < 290; j += 7) e += turn % 180 == 0 ? std::abs(o.y(i)[j] - o.y(i)[w - 1 - j]) : std::abs(o.y(j)[i] - o.y(h - 1 - j)[i]); check(e / 1681 < 1.5, "trick: a mirror, turned", e / 1681, turn); }
+        double t = now(); for (int k = 2; k < 8; k++) for (int turn : {0, 90, 270}) { Nv21 o = s; trick(o, k, turn); save(dir + "/trick_" + std::to_string(k) + "_" + std::to_string(turn) + ".ppm", o); } printf("     18 tricks: %.2f s\n", now() - t);
+        Nv21 b(w, h); std::fill(b.d.begin(), b.d.begin() + w * h, 20); std::fill(b.vu(0), b.vu(0) + w * h / 2, 128); for (int y = 280; y < 320; y++) std::fill(b.y(y) + 380, b.y(y) + 420, 250); Nv21 g = b; bloom(g, 1); check(g.y(300)[435] > 24 && g.y(20)[20] <= 21 && g.y(300)[400] >= 250, "bloom: light spreads, and only light", g.y(300)[435], g.y(20)[20]);
     }
     { // A made-up world photographed all around with a phone that is wrong by a degree or so.
         const float PI = 3.14159265f; auto world = [&](const float* d, float* c) { float l = std::atan2(d[0], d[1]), p = std::asin(std::clamp(d[2], -1.f, 1.f)), x = d[0] * 9 + 50, y = d[1] * 9 + 50, z = d[2] * 9 + 50; float n = smooth(x + z * 1.3f, y - z * .7f) * .55f + smooth(x * 3.1f + z * 2, y * 3.1f + z * 3) * .3f + smooth(x * 9 - z * 8, y * 9 + z * 7) * .15f; c[0] = 60 + 170 * n + 20 * p; c[1] = 70 + 130 * n + 30 * std::sin(l); c[2] = 90 + 110 * n + 30 * p; if (std::abs(std::remainder(l, PI / 6)) < .008f || std::abs(std::remainder(p, PI / 6)) < .008f) c[0] = c[1] = c[2] = 235; };

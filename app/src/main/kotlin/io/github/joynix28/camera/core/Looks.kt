@@ -10,13 +10,14 @@ import kotlin.math.roundToInt
  * What a style does to a picture. Everything is on 0..1.
  * [sat]: strength of the colours; [vib]: same, but only for the weak ones, which spares the skin; [con]: contrast; [dark]: above 1, darker middle tones;
  * [warm], [tint]: towards orange, towards pink; [fade]: blacks that are no longer black; [low], [high]: a colour in the shadows, another in the lights;
+ * [mix]: three rows that move colours into each other, each adding up to one so that grey stays grey; [bloom]: lights that spread like on a soft lens;
  * [vignette], [grain]: not colours, so not in the table: drawn afterwards.
  */
-class Grade(val sat: Float = 1f, val vib: Float = 0f, val con: Float = 0f, val dark: Float = 1f, val warm: Float = 0f, val tint: Float = 0f, val fade: Float = 0f, val low: FloatArray = Z, val high: FloatArray = Z, val vignette: Float = 0f, val grain: Float = 0f, val mono: FloatArray? = null) {
+class Grade(val sat: Float = 1f, val vib: Float = 0f, val con: Float = 0f, val dark: Float = 1f, val warm: Float = 0f, val tint: Float = 0f, val fade: Float = 0f, val low: FloatArray = Z, val high: FloatArray = Z, val vignette: Float = 0f, val grain: Float = 0f, val mono: FloatArray? = null, val bloom: Float = 0f, val mix: FloatArray? = null) {
     companion object { private val Z = FloatArray(3); fun c(r: Float, g: Float, b: Float) = floatArrayOf(r, g, b) }
 }
 
-enum class Shelf { COLOUR, CINEMA, MONO }
+enum class Shelf { COLOUR, FILM, CINEMA, MOOD, MONO }
 
 /** The styles, by shelf. The names already saved on phones must not change. */
 enum class Style(val shelf: Shelf, val grade: Grade) {
@@ -28,28 +29,55 @@ enum class Style(val shelf: Shelf, val grade: Grade) {
     WARM(Shelf.COLOUR, Grade(sat = 1.06f, con = .06f, warm = .09f)),
     COOL(Shelf.COLOUR, Grade(con = .08f, warm = -.08f)),
     GOLD(Shelf.COLOUR, Grade(sat = 1.05f, vib = .2f, con = .1f, warm = .1f, low = Grade.c(.03f, .0f, -.02f), high = Grade.c(.05f, .025f, -.05f))),
-    FILM(Shelf.COLOUR, Grade(sat = .84f, con = .2f, warm = .04f, fade = .055f, low = Grade.c(-.01f, .012f, .012f), high = Grade.c(.025f, .012f, -.025f), vignette = .2f, grain = .35f)),
-    RETRO(Shelf.COLOUR, Grade(sat = .72f, con = .05f, dark = .95f, warm = .08f, tint = .02f, fade = .09f, low = Grade.c(.02f, .0f, .03f), high = Grade.c(.04f, .02f, -.06f), vignette = .35f, grain = .5f)),
+    /** A table of colours the user brought: see Cube. */
+    OWN(Shelf.COLOUR, Grade()),
+    FILM(Shelf.FILM, Grade(sat = .84f, con = .2f, warm = .04f, fade = .055f, low = Grade.c(-.01f, .012f, .012f), high = Grade.c(.025f, .012f, -.025f), vignette = .2f, grain = .35f)),
+    FILM_SUN(Shelf.FILM, Grade(sat = 1.1f, con = .14f, warm = .075f, fade = .03f, low = Grade.c(.012f, .008f, -.01f), high = Grade.c(.03f, .022f, -.045f), grain = .25f)),
+    FILM_SKIN(Shelf.FILM, Grade(sat = .92f, con = .04f, dark = .94f, warm = .035f, fade = .03f, low = Grade.c(-.008f, .01f, .012f), high = Grade.c(.025f, .012f, -.008f), grain = .18f, bloom = .12f)),
+    FILM_SLIDE(Shelf.FILM, Grade(sat = 1.22f, con = .48f, dark = 1.08f, low = Grade.c(-.01f, .0f, .025f), high = Grade.c(.015f, .01f, -.01f), vignette = .15f)),
+    FILM_CHROME(Shelf.FILM, Grade(sat = .66f, con = .32f, dark = 1.05f, low = Grade.c(-.02f, .008f, .02f), high = Grade.c(.012f, .01f, -.008f), grain = .2f)),
+    FILM_GREEN(Shelf.FILM, Grade(sat = .85f, con = .16f, fade = .05f, tint = -.025f, low = Grade.c(-.02f, .022f, .012f), high = Grade.c(.02f, .018f, -.02f), grain = .3f)),
+    FILM_INSTANT(Shelf.FILM, Grade(sat = .8f, con = -.02f, dark = .93f, warm = .03f, fade = .1f, low = Grade.c(-.01f, .012f, .05f), high = Grade.c(.045f, .03f, -.045f), vignette = .45f, bloom = .2f)),
+    FILM_LOMO(Shelf.FILM, Grade(sat = 1.34f, con = .55f, dark = 1.05f, low = Grade.c(-.02f, .0f, .035f), high = Grade.c(.03f, .025f, -.05f), vignette = .8f, grain = .3f)),
+    FILM_EXPIRED(Shelf.FILM, Grade(sat = .78f, con = .06f, tint = .05f, fade = .085f, low = Grade.c(.035f, -.01f, .04f), high = Grade.c(.03f, .02f, -.03f), vignette = .3f, grain = .6f)),
+    RETRO(Shelf.FILM, Grade(sat = .72f, con = .05f, dark = .95f, warm = .08f, tint = .02f, fade = .09f, low = Grade.c(.02f, .0f, .03f), high = Grade.c(.04f, .02f, -.06f), vignette = .35f, grain = .5f)),
     CINE(Shelf.CINEMA, Grade(sat = .95f, vib = .1f, con = .3f, dark = 1.06f, low = Grade.c(-.045f, .012f, .05f), high = Grade.c(.055f, .015f, -.05f), vignette = .25f, grain = .15f)),
     CINE_DARK(Shelf.CINEMA, Grade(sat = .7f, con = .45f, dark = 1.28f, warm = -.02f, low = Grade.c(-.02f, .0f, .025f), high = Grade.c(.02f, .012f, -.015f), vignette = .5f, grain = .25f)),
-    CINE_DREAM(Shelf.CINEMA, Grade(sat = .92f, con = -.12f, dark = .9f, tint = .035f, fade = .06f, low = Grade.c(.02f, .0f, .045f), high = Grade.c(.045f, .02f, .015f), vignette = .15f)),
+    CINE_DREAM(Shelf.CINEMA, Grade(sat = .92f, con = -.12f, dark = .9f, tint = .035f, fade = .06f, low = Grade.c(.02f, .0f, .045f), high = Grade.c(.045f, .02f, .015f), vignette = .15f, bloom = .45f)),
     CINE_NEON(Shelf.CINEMA, Grade(sat = 1.18f, vib = .2f, con = .32f, dark = 1.1f, low = Grade.c(.02f, -.03f, .075f), high = Grade.c(.05f, -.015f, .04f), vignette = .3f)),
     CINE_CODE(Shelf.CINEMA, Grade(sat = .62f, con = .34f, dark = 1.12f, tint = -.05f, low = Grade.c(-.025f, .03f, -.005f), high = Grade.c(.0f, .025f, -.02f), vignette = .35f, grain = .2f)),
     CINE_DESERT(Shelf.CINEMA, Grade(sat = .82f, con = .28f, warm = .13f, low = Grade.c(.02f, .005f, -.02f), high = Grade.c(.04f, .02f, -.06f), vignette = .3f, grain = .2f)),
+    DREAMY(Shelf.MOOD, Grade(sat = 1.02f, con = -.06f, dark = .94f, fade = .02f, bloom = .85f)),
+    FRESH(Shelf.MOOD, Grade(sat = 1.05f, vib = .18f, dark = .9f, warm = -.045f, high = Grade.c(-.01f, .01f, .015f))),
+    FOOD(Shelf.MOOD, Grade(sat = 1.12f, vib = .28f, con = .14f, dark = .95f, warm = .055f)),
+    SUNSET(Shelf.MOOD, Grade(sat = 1.1f, vib = .12f, con = .12f, warm = .1f, tint = .035f, low = Grade.c(.025f, -.01f, .035f), high = Grade.c(.06f, .015f, -.05f), vignette = .15f, bloom = .15f)),
+    BLUE_HOUR(Shelf.MOOD, Grade(sat = .95f, con = .16f, dark = 1.06f, warm = -.1f, low = Grade.c(-.02f, .0f, .055f), high = Grade.c(.03f, .012f, -.01f), vignette = .2f)),
+    AUTUMN(Shelf.MOOD, Grade(sat = .98f, con = .14f, warm = .03f, mix = floatArrayOf(.78f, .55f, -.33f, .12f, .80f, .08f, .04f, .16f, .80f))),
+    FOREST(Shelf.MOOD, Grade(sat = .92f, con = .18f, dark = 1.06f, warm = -.02f, low = Grade.c(-.022f, .018f, .006f), mix = floatArrayOf(.88f, .08f, .04f, .02f, 1.0f, -.02f, -.02f, .18f, .84f), vignette = .2f)),
+    NORDIC(Shelf.MOOD, Grade(sat = .66f, con = .08f, dark = .92f, warm = -.04f, fade = .02f)),
+    MILK_TEA(Shelf.MOOD, Grade(sat = .74f, con = -.06f, dark = .9f, warm = .06f, fade = .06f, high = Grade.c(.02f, .01f, -.02f))),
+    PEACH(Shelf.MOOD, Grade(sat = .95f, con = -.08f, dark = .88f, warm = .045f, tint = .04f, fade = .03f, bloom = .15f)),
+    CANDY(Shelf.MOOD, Grade(sat = 1.18f, con = -.04f, dark = .88f, tint = .05f, fade = .02f, low = Grade.c(.02f, -.01f, .04f), high = Grade.c(.02f, .0f, .02f))),
+    STREET(Shelf.MOOD, Grade(sat = .55f, con = .5f, dark = 1.08f, low = Grade.c(-.008f, .0f, .012f), vignette = .3f, grain = .4f)),
+    TOKYO(Shelf.MOOD, Grade(sat = 1.1f, con = .26f, dark = 1.05f, tint = .02f, low = Grade.c(-.01f, -.01f, .065f), high = Grade.c(.0f, .02f, .035f), vignette = .3f, bloom = .3f)),
     BLACK_WHITE(Shelf.MONO, Grade(con = .22f, mono = Grade.c(.30f, .59f, .11f))),
     MONO_HARD(Shelf.MONO, Grade(con = .75f, dark = 1.1f, mono = Grade.c(.45f, .47f, .08f), vignette = .35f, grain = .45f)),
     MONO_SOFT(Shelf.MONO, Grade(con = -.12f, dark = .92f, fade = .05f, mono = Grade.c(.42f, .48f, .10f), grain = .2f)),
-    SEPIA(Shelf.MONO, Grade(con = .12f, fade = .04f, mono = Grade.c(.35f, .55f, .10f), low = Grade.c(.045f, .012f, -.035f), high = Grade.c(.06f, .025f, -.07f), vignette = .3f, grain = .2f));
+    SEPIA(Shelf.MONO, Grade(con = .12f, fade = .04f, mono = Grade.c(.35f, .55f, .10f), low = Grade.c(.045f, .012f, -.035f), high = Grade.c(.06f, .025f, -.07f), vignette = .3f, grain = .2f)),
+    MONO_BLUE(Shelf.MONO, Grade(con = .22f, fade = .02f, mono = Grade.c(.30f, .58f, .12f), low = Grade.c(-.06f, .0f, .09f), high = Grade.c(-.055f, .01f, .045f)));
 }
 
 /** The light table, on top of any style: -1..1, zero changes nothing. */
 data class Adjust(val shadows: Float = 0f, val lights: Float = 0f, val contrast: Float = 0f, val colour: Float = 0f, val warm: Float = 0f) { val none get() = this == Adjust() }
 
 /** The shape of the lights in the blur. */
-enum class Bokeh { ROUND, HEXAGON, CINEMA }
+enum class Bokeh { ROUND, HEXAGON, CINEMA, SWIRL }
 
-/** The face, 0..1. */
-data class Beauty(val smooth: Float = 0f, val glow: Float = 0f, val even: Float = 0f) { val none get() = smooth <= 0 && glow <= 0 && even <= 0 }
+/** Pictures bent or redrawn, for fun. The order is that of the shader and of tricks.hpp. */
+enum class Trick { NONE, MIRROR, FOUR, KALEIDO, FISHEYE, MOSAIC, GLITCH, SKETCH }
+
+/** Ready-made choices for the face; each can be adjusted afterwards. */
+enum class Skin(val smooth: Float, val glow: Float, val even: Float) { NONE(0f, 0f, 0f), NATURAL(.35f, .15f, .2f), LUMINOUS(.45f, .7f, .35f), DEWY(.6f, .45f, .15f), MATTE(.7f, .1f, .75f) }
 
 /**
  * A blur worth that of a large lens at this aperture. The lens of a phone is always wide open: here the aperture is computed, as on every phone.
@@ -75,6 +103,9 @@ object Looks {
         return o
     }
 
+    /** A style brought by the user, more or less strong, with the light table on top. */
+    fun table(own: ByteArray, strength: Float, a: Adjust): ByteArray { val base = table(Style.NATURAL, 0f, a); val o = ByteArray(base.size); val c = FloatArray(3); for (i in 0 until N * N * N) { for (k in 0..2) c[k] = (base[i * 3 + k].toInt() and 255) / 255f; val q = Cube.at(own, c[0], c[1], c[2]); for (k in 0..2) o[i * 3 + k] = ((c[k] + (q[k] - c[k]) * strength) * 255).roundToInt().coerceIn(0, 255).toByte() }; return o }
+
     /** One colour, in place. */
     fun paint(c: FloatArray, g: Grade, strength: Float, a: Adjust) {
         if (!a.none) grade(c, Grade(sat = 1 + a.colour * (if (a.colour > 0) .6f else 1f), con = a.contrast * .6f, warm = a.warm * .14f), a.shadows, a.lights)
@@ -83,6 +114,7 @@ object Looks {
 
     private fun grade(c: FloatArray, g: Grade, shadows: Float, lights: Float) {
         c[0] *= 1 + g.warm + g.tint * .5f; c[1] *= 1 + g.warm * .12f - g.tint * .5f; c[2] *= 1 - g.warm + g.tint * .5f
+        g.mix?.let { m -> val r = c[0]; val v = c[1]; val b = c[2]; for (i in 0..2) c[i] = m[i * 3] * r + m[i * 3 + 1] * v + m[i * 3 + 2] * b }
         g.mono?.let { m -> val l = c[0] * m[0] + c[1] * m[1] + c[2] * m[2]; c.fill(l) }
         for (k in 0..2) {
             var x = c[k].coerceIn(0f, 1f); if (g.dark != 1f) x = x.pow(g.dark)
