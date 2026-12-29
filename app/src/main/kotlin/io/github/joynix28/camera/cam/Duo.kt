@@ -77,7 +77,7 @@ class Duo(private val ctx: Context, private val settings: Settings, private val 
     private var devices = ArrayList<CameraDevice>(); private var sessions = ArrayList<CameraCaptureSession>(); private var age = 0
     private var photo = false
     /** The colours of the style; the rest of the paint is not for two pictures at once. */
-    @Volatile var brush = Brush(); private var lut = 0; private var lutOf: ByteArray? = null; @Volatile private var wanted: CompletableDeferred<Bitmap?>? = null
+    @Volatile internal var brush = Brush(); private var lut = 0; private var lutOf: ByteArray? = null; @Volatile private var wanted: CompletableDeferred<Bitmap?>? = null
     /** A small picture of the scene without any style. */
     suspend fun sample(): Bitmap? { val d = CompletableDeferred<Bitmap?>(); wanted = d; return withTimeoutOrNull(900) { d.await() }.also { if (wanted === d) wanted = null }?.let { Bitmap.createBitmap(it, 0, 0, it.width, it.height, android.graphics.Matrix().apply { postScale(1f, -1f) }, false) } }
 

@@ -78,7 +78,7 @@ class Deck(val ctx: Context) {
     val trial by lazy { Trial(this) }
     val keys = Keys(ctx); val net = Net(ctx, settings); val gemini = Gemini(keys, settings, net); val coach = Coach(gemini); val live = Live(ctx, keys, gemini, net, scope)
 
-    val redo by lazy { io.github.joynix28.camera.lab.Redo(ctx, store, engine.people) }
+    internal val redo by lazy { io.github.joynix28.camera.lab.Redo(ctx, store, engine.people) }
     /** How far the film being painted again is, 0..1. Null: none is. */
     val redoing = MutableStateFlow<Float?>(null); private var redoJob: Job? = null
     private val _mode = MutableStateFlow(if (settings.keepMode.value) settings.lastMode.value else Mode.AUTO); val mode: StateFlow<Mode> = _mode
