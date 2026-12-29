@@ -275,7 +275,7 @@ class Engine(private val ctx: Context, private val settings: Settings, private v
         val p = plan ?: return; val c = cam ?: return; val d = device ?: return; val s = screen ?: return
         val painted = _state.value.painted; if (building || session != null || maker != null || !s.isValid || screenSize != _state.value.view.let { if (painted) Size(it.height, it.width) else it }) return
         building = true; begun = SystemClock.uptimeMillis(); guard(); Journal.note("build ${p.mode} ${p.quality} painted $painted ext $ext"); val mine = ++age; val outs = ArrayList<Out>(); val r = ratio(p); front = s
-        if (painted) try { val v = _state.value.view; val z = if (p.mode.films && p.film != null) c.painted(p.film.w, p.film.h) else v; painter.brush = shown(); painter.beyond = cut; painter.screen(s, v.height, v.width).getOrThrow(); front = painter.open(z.width, z.height, c.turn, c.front); painter.frozen = fault == "painter"; painter.peek = if (ext != null) { y, w, h -> eye.post { study(y, w, h, w) } } else null }
+        if (painted) try { val v = _state.value.view; val z = if (p.mode.films && p.film != null) c.painted(p.film.w, p.film.h) else v; painter.brush = shown(); painter.beyond = cut; painter.screen(s, v.height, v.width).getOrThrow(); front = painter.open(z.width, z.height, c.turn, c.front); painter.frozen = fault == "painter"; painter.began = { handler.post { if (mine == age) first() } }; painter.peek = if (ext != null) { y, w, h -> eye.post { study(y, w, h, w) } } else null }
         catch (e: Exception) { Journal.note("! painter", e); noPaint = true; building = false; painter.screen(null, 0, 0); if (ext != null) plan = p.copy(quality = Quality.RAW); size(); return }
         ext?.let { x -> if (Build.VERSION.SDK_INT >= 31) try { lend(p, c, d, x, mine); return } catch (e: Exception) { Journal.note("! maker", e); building = false; dropSession(); if (!easier()) trouble.value = Trouble.SESSION; return } }
         try {
@@ -426,7 +426,7 @@ class Engine(private val ctx: Context, private val settings: Settings, private v
     }
 
     private val results = object : CameraCaptureSession.CaptureCallback() {
-        override fun onCaptureCompleted(s: CameraCaptureSession, q: CaptureRequest, r: TotalCaptureResult) { waiting?.invoke(r); if (s === session || session is CameraConstrainedHighSpeedCaptureSession) { first(); heard(r) } }
+        override fun onCaptureCompleted(s: CameraCaptureSession, q: CaptureRequest, r: TotalCaptureResult) { waiting?.invoke(r); if (s === session || session is CameraConstrainedHighSpeedCaptureSession) { if (!_state.value.painted) first(); heard(r) } } // painted, it counts once it is on the screen
     }
     private var readAt = 0L
     /** What was measured by one lens in particular, when it was asked by its name. */

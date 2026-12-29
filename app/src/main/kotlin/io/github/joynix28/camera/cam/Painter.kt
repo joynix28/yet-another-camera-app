@@ -51,6 +51,8 @@ internal class Painter(private val people: (ByteBuffer) -> FloatArray) {
     /** Pictures painted since the camera was last opened. */
     @Volatile var count = 0; private set
     @Volatile var frozen = false
+    /** The first picture of the camera that was just opened is on the screen. */
+    @Volatile var began: (() -> Unit)? = null
 
     private var dpy: EGLDisplay = EGL14.EGL_NO_DISPLAY; private var glc: EGLContext = EGL14.EGL_NO_CONTEXT; private var conf: EGLConfig? = null; private var idle: EGLSurface = EGL14.EGL_NO_SURFACE
     private var all = 0; private var small = 0; private var spread = 0; private var luma = 0
@@ -115,7 +117,7 @@ internal class Painter(private val people: (ByteBuffer) -> FloatArray) {
             val br = brush; table(br.table); if (br.people) look() else hasMask = false
             val blurred = br.blur > 0 && hasMask && !nobody; if (blurred) blur(br); if (br.bloom > 0) halo()
             screen?.let { sheet(it, br, UP, blurred, beyond, 0, br.falseColour) }; film?.let { sheet(it, br, lying(false), blurred, 1f, now) }; tape?.let { sheet(it, br, UP, blurred, 1f, now) }
-            EGL14.eglMakeCurrent(dpy, idle, idle, glc); val t = SystemClock.uptimeMillis(); val p = peek; if (p != null && t - peeked > 95) { peeked = t; peekNow(p) }; snap?.let { snap = null; it.done(snapNow(it)) }; lost = 0; if (count++ == 0) Journal.note("first picture painted")
+            EGL14.eglMakeCurrent(dpy, idle, idle, glc); val t = SystemClock.uptimeMillis(); val p = peek; if (p != null && t - peeked > 95) { peeked = t; peekNow(p) }; snap?.let { snap = null; it.done(snapNow(it)) }; lost = 0; if (count++ == 0) { Journal.note("first picture painted"); began?.invoke() }
         } catch (e: RuntimeException) { if (lost++ < 3) Journal.note("! picture", e) }
     }
 
