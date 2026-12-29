@@ -10,7 +10,7 @@ enum class Family { MAIN, FILM, AROUND, CREATE, FINE }
 /** Four modes are always in sight. The Photo mode deals with backlight, movement and darkness by itself. */
 enum class Mode(val kind: Kind, val family: Family) {
     VIDEO(Kind.FILM, Family.MAIN), AUTO(Kind.STILL, Family.MAIN), PORTRAIT(Kind.BURST, Family.MAIN), NIGHT(Kind.BURST, Family.MAIN),
-    DUO(Kind.DUO, Family.FILM), SLOW(Kind.FAST, Family.FILM), LAPSE(Kind.FILM, Family.FILM),
+    CINEMA(Kind.FILM, Family.FILM), DUO(Kind.DUO, Family.FILM), SLOW(Kind.FAST, Family.FILM), LAPSE(Kind.FILM, Family.FILM),
     SPHERE(Kind.SPHERE, Family.AROUND), PANORAMA(Kind.SPHERE, Family.AROUND),
     TRAILS(Kind.BURST, Family.CREATE), MACRO(Kind.STILL, Family.CREATE), SCAN(Kind.BURST, Family.CREATE),
     PRO(Kind.STILL, Family.FINE), HIRES(Kind.STILL, Family.FINE);

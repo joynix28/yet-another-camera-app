@@ -9,10 +9,8 @@ import android.view.HapticFeedbackConstants
 import android.view.SurfaceHolder
 import android.view.SurfaceView
 import android.view.WindowManager
-import android.graphics.SurfaceTexture
 import android.view.PixelCopy
 import android.view.Surface
-import android.view.TextureView
 import android.view.View
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.LocalActivity
@@ -132,7 +130,6 @@ import io.github.joynix28.camera.core.Kind
 import io.github.joynix28.camera.core.Lenses
 import io.github.joynix28.camera.core.Mode
 import io.github.joynix28.camera.core.Ratio
-import io.github.joynix28.camera.core.Style
 import io.github.joynix28.camera.core.Targets
 import io.github.joynix28.camera.core.TrailStyle
 import kotlinx.coroutines.CompletableDeferred
@@ -147,10 +144,10 @@ fun CameraScreen(deck: Deck, here: Boolean, locked: Boolean, onReview: () -> Uni
     val s = deck.settings; val turn by deck.motion.turn.collectAsStateWithLifecycle()
     val mode by deck.mode.collectAsStateWithLifecycle(); val state by deck.engine.state.collectAsStateWithLifecycle(); val duo by deck.duo.state.collectAsStateWithLifecycle(); val globe by deck.globe.state.collectAsStateWithLifecycle()
     val double by deck.double.collectAsStateWithLifecycle(); val filming = state.filming || duo.filming; val busy = filming || globe.running
-    var sheet by remember { mutableStateOf(false) }; var drawer by remember { mutableStateOf(false) }; var panel by remember { mutableStateOf(false) }; var lenses by remember { mutableStateOf(false) }; val view = LocalView.current
+    var sheet by remember { mutableStateOf(false) }; var drawer by remember { mutableStateOf(false) }; var panel by remember { mutableStateOf(false) }; var effects by remember { mutableStateOf(false) }; var lenses by remember { mutableStateOf(false) }; val view = LocalView.current
     val front by deck.front.collectAsStateWithLifecycle(); val flash by s.flash.flow.collectAsStateWithLifecycle()
-    LaunchedEffect(mode, filming, here) { panel = false; lenses = false }
-    BackHandler(here && (panel || drawer || lenses)) { panel = false; drawer = false; lenses = false }
+    LaunchedEffect(mode, filming, here) { panel = false; lenses = false; effects = false }
+    BackHandler(here && (panel || drawer || lenses || effects)) { panel = false; drawer = false; lenses = false; effects = false }
     CompositionLocalProvider(LocalTurn provides turn) {
         BoxWithConstraints(Modifier.fillMaxSize().background(Ink.black)) {
             val top = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
@@ -160,24 +157,25 @@ fun CameraScreen(deck: Deck, here: Boolean, locked: Boolean, onReview: () -> Uni
             Box(Modifier.offset(y = y).fillMaxWidth().height(high.coerceAtMost(maxHeight)).clip(RoundedCornerShape(18.dp))) {
                 Finder(deck, double, mode); if (!double) Marks(deck, mode, here); if (globe.running) Dots(deck); if (double) Inset(deck)
                 Blink(state.shots + duo.shots); Veil(deck)
+                if (!double && !busy && canStyle(mode)) EffectsButton(deck, mode, effects, Modifier.align(Alignment.TopEnd).padding(top = if (tall) top + 50.dp else 0.dp)) { effects = !effects; panel = false }
                 if (!double && !globe.running && mode.kind != Kind.SPHERE) LensTag(deck, state.lens, lenses, Modifier.align(Alignment.TopStart).padding(top = if (tall) top + 50.dp else 0.dp)) { lenses = !lenses }
             }
             if (tall) { Box(Modifier.fillMaxWidth().height(top + 100.dp).background(Brush.verticalGradient(listOf(Color(0xA6000000), Color.Transparent)))); Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(300.dp).background(Brush.verticalGradient(listOf(Color.Transparent, Color(0xB3000000), Ink.black)))) }
-            if (panel || lenses) Box(Modifier.fillMaxSize().tap { panel = false; lenses = false })
+            if (panel || lenses || effects) Box(Modifier.fillMaxSize().tap { panel = false; lenses = false; effects = false })
             // ---- top
             Box(Modifier.padding(top = top).height(56.dp).fillMaxWidth().padding(horizontal = 10.dp)) {
                 if (filming) Box(Modifier.align(Alignment.Center)) { FilmClock(state.filmedSince.takeIf { state.filming } ?: duo.since, state.filmedBefore, state.paused) }
                 else if (globe.running) Say(stringResource(R.string.sphere_count, globe.done.size, globe.aims.size), Modifier.align(Alignment.Center), 17, weight = FontWeight.SemiBold)
                 else {
-                    if ((mode.kind == Kind.STILL || mode == Mode.VIDEO) && (state.camera?.hasFlash == true || front)) Box(Modifier.align(Alignment.CenterStart)) { FlashButton(flash, mode, front) { s.flash.value = it } }
-                    Status(deck, mode, panel, Modifier.align(Alignment.Center)) { panel = !panel }
+                    if ((mode.kind == Kind.STILL || mode in FILMS) && (state.camera?.hasFlash == true || front)) Box(Modifier.align(Alignment.CenterStart)) { FlashButton(flash, mode, front) { s.flash.value = it } }
+                    Status(deck, mode, panel, Modifier.align(Alignment.Center)) { panel = !panel; effects = false }
                     val live by deck.live.state.collectAsStateWithLifecycle(); val coach by deck.coaching.collectAsStateWithLifecycle()
                     RoundButton(if (live.on) R.drawable.ic_voice else R.drawable.ic_coach, stringResource(R.string.ai_title), Modifier.align(Alignment.CenterEnd), 48.dp, if (live.on || coach) Ink.black else Ink.white, if (live.on || coach) Ink.mint else Color.Transparent) { sheet = true }
                 }
             }
             // ---- bottom
             Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth().navigationBarsPadding().padding(bottom = 14.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                if (!panel) Bubbles(deck, mode, { sheet = true }); Spacer(Modifier.height(10.dp))
+                if (!panel && !effects) Bubbles(deck, mode, { sheet = true }); Spacer(Modifier.height(10.dp))
                 if (!globe.running && !globe.building) { if (mode == Mode.DUO) DuoChoices(deck, duo.filming) else ZoomBar(deck) }
                 AnimatedVisibility(mode == Mode.PRO && !busy) { ProWheels(deck) }
                 AnimatedVisibility(mode == Mode.TRAILS && state.work == null) { TrailChoices(deck) }
@@ -189,13 +187,14 @@ fun CameraScreen(deck: Deck, here: Boolean, locked: Boolean, onReview: () -> Uni
                     else if (globe.running) RoundButton(R.drawable.ic_close, stringResource(R.string.cancel), size = 56.dp, back = Ink.raised) { deck.globe.cancel() }
                     else Thumb(deck, locked, duo.filming, onReview)
                     ShutterButton(deck, mode, filming, globe.running, state.work, state.ready || duo.ready, state.row) { view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP); deck.shutter() }
-                    if (filming && (state.filming && mode == Mode.VIDEO || duo.filming)) RoundButton(R.drawable.ic_mode_auto, stringResource(R.string.photo_too), size = 56.dp, back = Ink.raised) { if (duo.filming) deck.duo.shoot() else deck.engine.shoot() }
+                    if (filming && (state.filming && mode in FILMS || duo.filming)) RoundButton(R.drawable.ic_mode_auto, stringResource(R.string.photo_too), size = 56.dp, back = Ink.raised) { if (duo.filming) deck.duo.shoot() else deck.engine.shoot() }
                     else if (mode == Mode.DUO) RoundButton(R.drawable.ic_swap, stringResource(R.string.swap), size = 56.dp, back = Ink.raised) { deck.flip() }
                     else RoundButton(R.drawable.ic_flip, stringResource(R.string.flip), size = 56.dp, back = Ink.raised, enabled = !busy && mode.kind != Kind.SPHERE && mode != Mode.HIRES && mode != Mode.SLOW) { deck.flip() }
                 }
             }
             Count(deck); if (state.hold) Still()
             androidx.compose.animation.AnimatedVisibility(panel && !busy, Modifier.padding(top = top + 58.dp), enter = fadeIn() + slideInVertically { -it / 6 }, exit = fadeOut() + slideOutVertically { -it / 6 }) { Panel(deck, mode, { panel = false; onSettings() }) }
+            androidx.compose.animation.AnimatedVisibility(effects && !busy, Modifier.align(Alignment.BottomCenter), enter = fadeIn() + slideInVertically { it / 4 }, exit = fadeOut() + slideOutVertically { it / 4 }) { Effects(deck, mode) { effects = false } }
             if (globe.building) Working(stringResource(R.string.sphere_building))
             if (duo.refused && double) Refused(deck)
             FrontLight(front && (flash == Flash.ON || flash == Flash.TORCH) && here && !double)
@@ -214,24 +213,9 @@ private fun Finder(deck: Deck, double: Boolean, mode: Mode) {
     var ring by remember { mutableStateOf<Offset?>(null) }; var rung by remember { mutableLongStateOf(0L) }; val view = LocalView.current
     LaunchedEffect(mode) { ring = null }
     LaunchedEffect(rung, state.holding, ev) { if (ring != null && !state.holding) { delay(4500); ring = null } }
-    val style by deck.settings.style.flow.collectAsStateWithLifecycle(); val beyond = if (double) 1f else remember(zoom, state.camera) { deck.beyond(zoom) }
-    val painted = style != Style.NATURAL && !double && !mode.films
+    val painted = state.painted && !double; val beyond = if (double || painted) 1f else remember(zoom, state.camera) { deck.beyond(zoom) }
     key(double, painted) {
-        if (painted) AndroidView({ c -> TextureView(c).apply {
-            surfaceTextureListener = object : TextureView.SurfaceTextureListener {
-                private var out: Surface? = null
-                private fun ready(t: SurfaceTexture) { val z = deck.engine.state.value.view; t.setDefaultBufferSize(z.width, z.height); out = out ?: Surface(t); deck.engine.screen(out, z.width, z.height) }
-                override fun onSurfaceTextureAvailable(t: SurfaceTexture, w: Int, h: Int) = ready(t)
-                override fun onSurfaceTextureSizeChanged(t: SurfaceTexture, w: Int, h: Int) = ready(t)
-                override fun onSurfaceTextureDestroyed(t: SurfaceTexture): Boolean { deck.engine.screen(null, 0, 0); val o = out; out = null; postDelayed({ o?.release(); t.release() }, 600); return false }
-                override fun onSurfaceTextureUpdated(t: SurfaceTexture) = Unit
-            }
-            deck.grab = { withContext(Dispatchers.Main) { runCatching { getBitmap(180, 240) }.getOrNull() } }
-        } }, Modifier.fillMaxSize().semantics { contentDescription = "viewfinder" }, update = { v ->
-            v.setLayerType(View.LAYER_TYPE_HARDWARE, android.graphics.Paint().apply { val m = style.matrix(); colorFilter = android.graphics.ColorMatrixColorFilter(floatArrayOf(m[0], m[1], m[2], 0f, m[3], m[4], m[5], m[6], 0f, m[7], m[8], m[9], m[10], 0f, m[11], 0f, 0f, 0f, 1f, 0f)) })
-            v.scaleX = beyond; v.scaleY = beyond; if (size.width > 4) v.surfaceTexture?.let { v.surfaceTextureListener?.onSurfaceTextureSizeChanged(it, v.width, v.height) }
-        })
-        else AndroidView({ c -> SurfaceView(c).apply {
+        AndroidView({ c -> SurfaceView(c).apply {
             var came = false; var asked = 0
             holder.addCallback(object : SurfaceHolder.Callback {
                 override fun surfaceCreated(h: SurfaceHolder) { came = true; if (asked > 1) android.util.Log.i("Duo", "viewfinder, double $double, came after $asked askings") }
@@ -242,7 +226,7 @@ private fun Finder(deck: Deck, double: Boolean, mode: Mode) {
             // Android makes the surface while a frame is being drawn. From one view to another of the same size nothing moves, no frame follows, and the screen could stay black: ask until it is there.
             post(object : Runnable { override fun run() { if (came || asked >= 40) return; asked++; requestLayout(); invalidate(); if (asked % 5 == 0) { visibility = View.INVISIBLE; visibility = View.VISIBLE }; postDelayed(this, 100) } })
             deck.grab = { val b = android.graphics.Bitmap.createBitmap(180, 240, android.graphics.Bitmap.Config.ARGB_8888); val d = CompletableDeferred<Boolean>(); try { PixelCopy.request(this, b, { d.complete(it == PixelCopy.SUCCESS) }, android.os.Handler(android.os.Looper.getMainLooper())) } catch (_: IllegalArgumentException) { d.complete(false) }; if (kotlinx.coroutines.withTimeoutOrNull(120) { d.await() } == true) b else null }
-        } }, Modifier.fillMaxSize().semantics { contentDescription = "viewfinder" }, update = { v -> v.scaleX = beyond; v.scaleY = beyond; if (!double && size.width > 4) v.holder.setFixedSize(size.width, size.height) })
+        } }, Modifier.fillMaxSize().semantics { contentDescription = "viewfinder" }, update = { v -> v.scaleX = beyond; v.scaleY = beyond; if (!double && size.width > 4) { if (painted) v.holder.setFixedSize(size.height, size.width) else v.holder.setFixedSize(size.width, size.height) } })
     }
     if (double) return
     Box(Modifier.fillMaxSize().pointerInput(Unit) {
@@ -296,7 +280,7 @@ private fun Marks(deck: Deck, mode: Mode, here: Boolean) {
         fun at(k: Float) { drawLine(c, Offset(size.width * k, top), Offset(size.width * k, bottom), t); drawLine(c, Offset(0f, top + (bottom - top) * k), Offset(size.width, top + (bottom - top) * k), t) }
         when (grid) { Grid.THIRDS -> { at(1 / 3f); at(2 / 3f) }; Grid.GOLDEN -> { at(.382f); at(.618f) }; Grid.CROSS -> at(.5f); Grid.NONE -> Unit }
     }
-    if (!mode.films || mode == Mode.VIDEO) Faces(deck)
+    if (!mode.films || mode in FILMS) Faces(deck)
     if (level && here && mode.kind != Kind.SPHERE) Level(deck)
     if (hist) look?.let { l -> Canvas(Modifier.padding(12.dp).size(96.dp, 46.dp).clip(RoundedCornerShape(8.dp)).background(Ink.glass)) { val m = (4..67).maxOf { l.d[it] }.coerceAtLeast(.001f); val w = size.width / 64; for (i in 0 until 64) { val h = size.height * (l.d[4 + i] / m).coerceAtMost(1f); drawRect(if (i > 61) Ink.red else Ink.white, Offset(i * w, size.height - h), Size(w * .8f, h)) } } }
 }
@@ -337,12 +321,13 @@ private fun Inset(deck: Deck) {
 
 @Composable
 internal fun FlashButton(f: Flash, mode: Mode, front: Boolean, set: (Flash) -> Unit) {
-    val all = if (mode == Mode.VIDEO) listOf(Flash.OFF, Flash.TORCH) else if (front) listOf(Flash.OFF, Flash.ON) else listOf(Flash.OFF, Flash.AUTO, Flash.ON, Flash.TORCH)
+    val all = if (mode in FILMS) listOf(Flash.OFF, Flash.TORCH) else if (front) listOf(Flash.OFF, Flash.ON) else listOf(Flash.OFF, Flash.AUTO, Flash.ON, Flash.TORCH)
     val icon = when (f) { Flash.OFF -> R.drawable.ic_flash_off; Flash.AUTO -> R.drawable.ic_flash_auto; Flash.ON -> R.drawable.ic_flash_on; Flash.TORCH -> R.drawable.ic_torch }
     RoundButton(icon, stringResource(when (f) { Flash.OFF -> R.string.flash_off; Flash.AUTO -> R.string.flash_auto; Flash.ON -> R.string.flash_on; Flash.TORCH -> R.string.flash_torch }), size = 44.dp, tint = if (f == Flash.OFF) Ink.white else Ink.sun, back = Color.Transparent) { set(all[(all.indexOf(f) + 1) % all.size]) }
 }
 
-fun size(h: Int) = when (h) { 4320 -> "8K"; 2160 -> "4K"; 1080 -> "HD"; else -> "$h" }
+/** As written on every box. */
+fun size(h: Int) = when (h) { 4320 -> "8K"; 2160 -> "4K UHD"; 1080 -> "Full HD"; 720 -> "HD"; else -> "$h" }
 
 @Composable
 private fun FilmClock(since: Long, before: Long, paused: Boolean) {
@@ -390,6 +375,7 @@ private fun DuoChoices(deck: Deck, filming: Boolean) {
 @Composable
 private fun pairName(deck: Deck, p: Pair<String, String>): String { val main = deck.rig.main?.mm ?: 24f; @Composable fun one(id: String): String { val c = deck.rig.cam(id) ?: return id; return if (c.front) stringResource(R.string.lens_front) else if (c.mm <= 0 || abs(c.mm / main - 1) < .15f) "1×" else Lenses.label(c.mm / main) + "×" }; return one(p.first) + " + " + one(p.second) }
 
+private val FILMS = setOf(Mode.VIDEO, Mode.CINEMA)
 private enum class Wheel { LIGHT, ISO, TIME, FOCUS, WHITE }
 
 @Composable

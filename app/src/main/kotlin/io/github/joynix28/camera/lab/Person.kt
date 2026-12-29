@@ -24,6 +24,13 @@ internal class Person(private val ctx: Context) {
         return Turns.back(up, N, turn)
     }
 
+    /** For the viewfinder: four bytes a point, the bottom line first, and the answer in the same order. */
+    @Synchronized fun live(px: ByteBuffer): FloatArray {
+        val i = ByteBuffer.allocateDirect(N * N * 3 * 4).order(ByteOrder.nativeOrder()); for (y in N - 1 downTo 0) for (x in 0 until N) { val q = (y * N + x) * 4; for (k in 0..2) i.putFloat((px.get(q + k).toInt() and 255) / 255f) }; i.rewind()
+        val o = ByteBuffer.allocateDirect(N * N * 4).order(ByteOrder.nativeOrder()); net.run(i, o); o.rewind(); val f = o.asFloatBuffer()
+        return FloatArray(N * N) { k -> f.get((N - 1 - k / N) * N + k % N) }
+    }
+
     companion object { const val N = 256 }
 }
 

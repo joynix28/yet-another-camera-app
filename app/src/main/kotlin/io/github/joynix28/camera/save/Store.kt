@@ -57,10 +57,26 @@ class Store(private val ctx: Context) {
         try { r.openOutputStream(u)!!.use(write); done(u); return u } catch (e: Exception) { r.delete(u, null, null); throw e }
     }
 
-    internal fun frame(p: Frame, name: String, quality: Int, f: Facts): Uri {
+    /** @param hdr also writes how much the lights may shine: a screen that can shows them brighter, the others see the same photo as before */
+    internal fun frame(p: Frame, name: String, quality: Int, f: Facts, hdr: Boolean = false): Uri {
+        if (hdr && Build.VERSION.SDK_INT >= 34 && p.w.toLong() * p.h < 27_000_000) runCatching { shining(p, quality) }.onSuccess { return file(it, name, "jpg", "image/jpeg", f, true) }.onFailure { android.util.Log.w("Store", "hdr", it) }
         val o = ByteArrayOutputStream(p.w * p.h / 3)
         check(YuvImage(p.bytes(), ImageFormat.NV21, p.w, p.h, null).compressToJpeg(android.graphics.Rect(0, 0, p.w, p.h), quality, o))
         return file(o.toByteArray(), name, "jpg", "image/jpeg", f, true)
+    }
+
+    @androidx.annotation.RequiresApi(34)
+    private fun shining(p: Frame, quality: Int): ByteArray {
+        val b = p.bitmap(); val w = p.w / 4; val h = p.h / 4; val s = p.shine(); val g = Bitmap.createBitmap(w, h, Bitmap.Config.ALPHA_8)
+        val row = java.nio.ByteBuffer.allocate(g.rowBytes * h); for (y in 0 until h) { row.position(y * g.rowBytes); row.put(s, y * w, w) }; row.rewind(); g.copyPixelsFromBuffer(row)
+        b.gainmap = android.graphics.Gainmap(g).apply { setRatioMin(1f, 1f, 1f); setRatioMax(SHINE, SHINE, SHINE); setGamma(1f, 1f, 1f); displayRatioForFullHdr = SHINE; minDisplayRatioForHdrTransition = 1f }
+        val o = ByteArrayOutputStream(p.w * p.h / 3); check(b.compress(Bitmap.CompressFormat.JPEG, quality, o)); b.recycle(); g.recycle(); return o.toByteArray()
+    }
+
+    /** Turns a photo already saved into a moving one: the film goes at the end of the file, and a label says so. */
+    fun animate(u: Uri, film: java.io.File, at: Long) {
+        val j = r.openInputStream(u)!!.use { it.readBytes() }; val v = film.readBytes(); val o = Xmp.into(j, Xmp.moving(v.size, at)) + v
+        r.openOutputStream(u, "rwt")!!.use { it.write(o) }
     }
 
     fun bitmap(b: Bitmap, name: String, quality: Int, f: Facts, xmp: String? = null): Uri {
@@ -101,12 +117,15 @@ class Store(private val ctx: Context) {
     }
     fun delete(u: Uri) = runCatching { r.delete(u, null, null) > 0 }.getOrDefault(false)
 
-    companion object { const val FOLDER = "DCIM/Camera" }
+    companion object { const val FOLDER = "DCIM/Camera"; /** About one stop and a half above paper white. */ private const val SHINE = 2.8f }
 }
 
 /** The label that tells galleries to show a picture as a sphere. Pure. */
 object Xmp {
     fun sphere(fullW: Int, fullH: Int, left: Int, top: Int, w: Int, h: Int) = """<?xpacket begin="﻿" id="W5M0MpCehiHzreSzNTczkc9d"?><x:xmpmeta xmlns:x="adobe:ns:meta/"><rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#"><rdf:Description rdf:about="" xmlns:GPano="http://ns.google.com/photos/1.0/panorama/" GPano:UsePanoramaViewer="True" GPano:ProjectionType="equirectangular" GPano:StitchingSoftware="Yet Another Camera" GPano:FullPanoWidthPixels="$fullW" GPano:FullPanoHeightPixels="$fullH" GPano:CroppedAreaLeftPixels="$left" GPano:CroppedAreaTopPixels="$top" GPano:CroppedAreaImageWidthPixels="$w" GPano:CroppedAreaImageHeightPixels="$h"/></rdf:RDF></x:xmpmeta><?xpacket end="r"?>"""
+
+    /** The label of a moving photo, as Google describes it. @param size of the film, @param at where the photo stands in it, in microseconds */
+    fun moving(size: Int, at: Long) = """<?xpacket begin="\uFEFF" id="W5M0MpCehiHzreSzNTczkc9d"?><x:xmpmeta xmlns:x="adobe:ns:meta/"><rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#"><rdf:Description rdf:about="" xmlns:GCamera="http://ns.google.com/photos/1.0/camera/" xmlns:Container="http://ns.google.com/photos/1.0/container/" xmlns:Item="http://ns.google.com/photos/1.0/container/item/" GCamera:MotionPhoto="1" GCamera:MotionPhotoVersion="1" GCamera:MotionPhotoPresentationTimestampUs="$at" GCamera:MicroVideo="1" GCamera:MicroVideoVersion="1" GCamera:MicroVideoOffset="$size" GCamera:MicroVideoPresentationTimestampUs="$at"><Container:Directory><rdf:Seq><rdf:li rdf:parseType="Resource"><Container:Item Item:Mime="image/jpeg" Item:Semantic="Primary" Item:Length="0" Item:Padding="0"/></rdf:li><rdf:li rdf:parseType="Resource"><Container:Item Item:Mime="video/mp4" Item:Semantic="MotionPhoto" Item:Length="$size" Item:Padding="0"/></rdf:li></rdf:Seq></Container:Directory></rdf:Description></rdf:RDF></x:xmpmeta><?xpacket end="r"?>""".replace("\\uFEFF", "\uFEFF")
 
     /** Puts it right after the start of a JPEG. */
     fun into(jpeg: ByteArray, xmp: String): ByteArray {

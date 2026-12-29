@@ -25,12 +25,22 @@ def tap(text):
 
 adb("wait-for-device"); sh("settings put global window_animation_scale 1"); print(adb("install", "-r", "-g", apk)); sh("svc power stayon true"); adb("logcat", "-G", "16M"); adb("logcat", "-c"); adb("logcat", "-b", "crash", "-c")
 w, h = map(int, re.search(r"(\d+)x(\d+)", sh("wm size")).groups()); start("--es mode AUTO"); time.sleep(6); shot("00-photo"); alive("start")
-for mode, wait, kind in [("DUO", 8, "video"), ("AUTO", 4, "images"), ("NIGHT", 14, "images"), ("PORTRAIT", 14, "images"), ("SCAN", 8, "images"), ("TRAILS", 16, "images"), ("HIRES", 8, "images"), ("PRO", 5, "images"), ("VIDEO", 6, "video"), ("LAPSE", 6, "video"), ("DUO", 8, "video"), ("SLOW", 4, "video")]:
+for mode, wait, kind in [("DUO", 8, "video"), ("AUTO", 4, "images"), ("NIGHT", 14, "images"), ("PORTRAIT", 14, "images"), ("SCAN", 8, "images"), ("TRAILS", 16, "images"), ("HIRES", 8, "images"), ("PRO", 5, "images"), ("VIDEO", 6, "video"), ("LAPSE", 6, "video"), ("CINEMA", 6, "video"), ("DUO", 8, "video"), ("SLOW", 4, "video")]:
     start(f"--es mode {mode}"); time.sleep(4); shot(f"mode-{mode}"); n = len(media(kind))
     sh("input keyevent KEYCODE_CAMERA"); time.sleep(wait)
     if kind == "video": shot(f"mode-{mode}-filming"); sh("input keyevent KEYCODE_CAMERA"); time.sleep(4)
     got = media(kind)[n:]; print(mode, got); alive(mode)
     if not got and mode not in ("HIRES", "SLOW"): bad.append(f"{mode}: nothing saved"); shot(f"mode-{mode}-nothing")
+# Styles, face, aperture and moving photos, by the painter.
+for name, extra, wait in [("classic", "--es mode AUTO --es style CLASSIC", 9), ("mono", "--es mode AUTO --es style MONO_HARD --es quality FAST", 6), ("face", "--es mode PORTRAIT --es style NATURAL --es quality FUSION --es fstop 1.4 --es face 1", 14), ("moving", "--es mode AUTO --es face 0 --es quality FUSION --es moving on", 14)]:
+    start(extra); time.sleep(5); shot(f"fx-{name}"); n = len(media("images")); sh("input keyevent KEYCODE_CAMERA"); time.sleep(wait); got = media("images")[n:]; print(name, got); alive(name)
+    if not got: bad.append(f"{name}: nothing saved")
+start("--es mode VIDEO --es moving off --es style CINE"); time.sleep(5); shot("fx-film"); n = len(media("video")); sh("input keyevent KEYCODE_CAMERA"); time.sleep(5); sh("input keyevent KEYCODE_CAMERA"); time.sleep(4); alive("styled film")
+if len(media("video")) == n: bad.append("styled film: nothing saved")
+start("--es mode AUTO --es style NATURAL --es quality MAKER"); time.sleep(5); alive("back to plain")
+if tap("Effects"): time.sleep(3); shot("fx-panel"); tap("Cinema"); time.sleep(1); shot("fx-panel-cinema"); tap("Light"); time.sleep(1); shot("fx-panel-light"); tap("Face"); time.sleep(1); shot("fx-panel-face"); sh("input keyevent KEYCODE_BACK"); time.sleep(1)
+start("--es mode CINEMA --es fstop 2"); time.sleep(5)
+if tap("Effects"): time.sleep(2); tap("Aperture"); time.sleep(1); shot("fx-panel-aperture"); sh("input keyevent KEYCODE_BACK")
 # The film and the two cameras have views of the same size: from one to the other, the second must still come up.
 ready = lambda: len(re.findall(r"Duo\s*\(\s*\d+\): ready", adb("logcat", "-d", "-s", "Duo:I", "-v", "time")))
 for i in range(6):
@@ -52,7 +62,10 @@ start("--es page REVIEW"); time.sleep(4); shot("review"); alive("review"); start
 for i in range(2, 7): sh(f"input swipe {w // 2} {int(h * .8)} {w // 2} {int(h * .22)} 400"); time.sleep(1); shot(f"settings-{i}")
 if tap("Camera check-up"): time.sleep(3); shot("checkup")
 alive("settings"); sh(f"cmd locale set-app-locales {APP} --locales fr"); start("--es mode NIGHT --es page CAMERA"); time.sleep(5); shot("francais"); alive("fr")
-for i, l in enumerate(media("images")[-9:]):
+for i, l in enumerate(media("images")[-15:]):
     n = re.search(r"_display_name=([^,]+)", l).group(1); adb("pull", f"/sdcard/DCIM/Camera/{n}", str(out / n))
-log = adb("logcat", "-d", "-v", "time"); (out / "log.txt").write_text("\n".join(l for l in log.splitlines() if re.search(r"Camera\s*\(|Duo\s*\(|Globe|AndroidRuntime|" + APP, l))[-400000:])
+for l in media("video"):
+    n = re.search(r"_display_name=([^,]+)", l).group(1)
+    if "DUO" not in n and "LAPSE" not in n: adb("pull", f"/sdcard/DCIM/Camera/{n}", str(out / n))
+log = adb("logcat", "-d", "-v", "time"); (out / "log.txt").write_text("\n".join(l for l in log.splitlines() if re.search(r"Camera\s*\(|Painter|Rewind|Duo\s*\(|Globe|AndroidRuntime|" + APP, l))[-400000:])
 (out / "result.txt").write_text("\n".join(bad) or "all good"); print("\n".join(bad) or "all good"); sys.exit(1 if bad else 0)

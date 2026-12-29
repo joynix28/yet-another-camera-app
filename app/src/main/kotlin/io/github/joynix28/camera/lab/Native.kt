@@ -18,15 +18,18 @@ internal object Native {
     @JvmStatic external fun frameSharp(f: Long): Float
     @JvmStatic external fun frameThumb(f: Long, turn: Int, w: Int, h: Int): ByteArray?
     @JvmStatic external fun frameScan(f: Long)
-    @JvmStatic external fun framePortrait(f: Long, mask: FloatArray, mw: Int, mh: Int, strength: Float)
+    @JvmStatic external fun framePortrait(f: Long, mask: FloatArray, mw: Int, mh: Int, strength: Float, shape: Int)
     @JvmStatic external fun stack(w: Int, h: Int, mix: Int): Long
     @JvmStatic external fun stackAdd(s: Long, f: Long)
     @JvmStatic external fun stackKept(s: Long): Float
     @JvmStatic external fun stackFinish(s: Long, tone: FloatArray): Long
     @JvmStatic external fun frameCrop(f: Long, zoom: Float, ratio: Float, side: Int): Long
     @JvmStatic external fun frameFollow(f: Long, seen: Long, tone: Float, colour: Float)
-    @JvmStatic external fun frameLook(f: Long, tone: Float, colour: Float)
-    @JvmStatic external fun frameStyle(f: Long, m: FloatArray)
+    @JvmStatic external fun framePaint(f: Long, table: ByteArray, n: Int)
+    @JvmStatic external fun frameFinishing(f: Long, vignette: Float, grain: Float)
+    @JvmStatic external fun frameBeauty(f: Long, mask: FloatArray, mw: Int, mh: Int, smooth: Float, glow: Float, even: Float)
+    @JvmStatic external fun frameShine(f: Long): ByteArray?
+    @JvmStatic external fun frameInto(f: Long, b: Bitmap): Boolean
     @JvmStatic external fun raw(w: Int, h: Int, cfa: Int, black: FloatArray, white: Float): Long
     @JvmStatic external fun rawAdd(r: Long, b: ByteBuffer, stride: Int)
     @JvmStatic external fun rawFinish(r: Long, gain: FloatArray, ccm: FloatArray, shade: FloatArray?, sw: Int, sh: Int, goal: Float, tone: FloatArray): Long
@@ -59,11 +62,17 @@ internal class Frame private constructor(internal var p: Long) : AutoCloseable {
     fun crop(zoom: Float, ratio: Float, side: Int) = own(Native.frameCrop(p, zoom, ratio, side))
     /** Takes the light and the colours of the same scene as the phone showed it. */
     fun follow(seen: Frame, tone: Float, colour: Float) = Native.frameFollow(p, seen.p, tone, colour)
-    /** Middle tones open, colours a little warmer. */
-    fun look(tone: Float, colour: Float) = Native.frameLook(p, tone, colour)
-    fun style(m: FloatArray) = Native.frameStyle(p, m)
+    /** @param table see [io.github.joynix28.camera.core.Looks] */
+    fun paint(table: ByteArray) = Native.framePaint(p, table, io.github.joynix28.camera.core.Looks.N)
+    fun finishing(vignette: Float, grain: Float) = Native.frameFinishing(p, vignette, grain)
+    fun beauty(mask: FloatArray, n: Int, smooth: Float, glow: Float, even: Float) = Native.frameBeauty(p, mask, n, n, smooth, glow, even)
+    /** How much each part may shine above paper white, four times smaller. */
+    fun shine(): ByteArray = Native.frameShine(p) ?: throw OutOfMemoryError("shine")
+    /** As it is stored, not turned. */
+    fun bitmap(): Bitmap = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888).also { check(Native.frameInto(p, it)) }
     fun scan() = Native.frameScan(p)
-    fun portrait(mask: FloatArray, mw: Int, mh: Int, strength: Float) = Native.framePortrait(p, mask, mw, mh, strength)
+    /** @param shape 0 round, 1 hexagon, 2 and 3 ovals */
+    fun portrait(mask: FloatArray, n: Int, strength: Float, shape: Int) = Native.framePortrait(p, mask, n, n, strength, shape)
     override fun close() { if (p != 0L) { Native.frameFree(p); p = 0 } }
 
     companion object {

@@ -32,7 +32,21 @@ class CoreTest {
         assertTrue(Recipes.auto(40_000_000, 3200, times, isos, .3f, 0f, 0f, false, false).night)
         val r = Recipes.auto(10_000_000, 100, times, isos, .02f, .001f, 0f, false, true); assertTrue("a raw frame keeps room above", r.shot.time.toDouble() * r.shot.iso < 10_000_000.0 * 100 * .8)
     }
-    @Test fun aStyleThatChangesNothing() { val m = Style.NATURAL.matrix(); for (i in 0 until 12) assertEquals(if (i % 4 == i / 4) 1f else 0f, m[i], 1e-4f); val b = Style.BLACK_WHITE.matrix(); assertEquals(b[0], b[4], 1e-4f) }
+    private fun look(s: Style, r: Float, g: Float, b: Float, a: Adjust = Adjust(), k: Float = 1f) = floatArrayOf(r, g, b).also { Looks.paint(it, s.grade, k, a) }
+    @Test fun aStyleThatChangesNothing() {
+        val n = Looks.N; val t = Looks.table(Style.NATURAL, 1f, Adjust()); for (i in intArrayOf(0, 17, n * 9 + 4, n * n * 20 + n * 3 + 30, n * n * n - 1)) { val want = intArrayOf(i % n, i / n % n, i / n / n); for (k in 0..2) assertEquals(want[k] * 255f / (n - 1), (t[i * 3 + k].toInt() and 255).toFloat(), 1f) }
+        assertFalse(Looks.changes(Style.NATURAL, 1f, Adjust())); assertFalse(Looks.changes(Style.VIVID, 0f, Adjust())); assertTrue(Looks.changes(Style.NATURAL, 1f, Adjust(warm = .2f)))
+    }
+    @Test fun everyStyleKeepsLightInOrder() { for (s in Style.entries) { var last = -1f; for (i in 0..64) { val c = look(s, i / 64f, i / 64f, i / 64f); val l = .299f * c[0] + .587f * c[1] + .114f * c[2]; assertTrue("$s goes back at $i", l >= last - .004f); last = l }; assertTrue("$s stays bright", last > .9f) } }
+    @Test fun stylesDoWhatTheySay() {
+        fun chroma(c: FloatArray) = c.max() - c.min(); val base = floatArrayOf(.6f, .45f, .35f); val v = look(Style.VIVID, .6f, .45f, .35f); assertTrue(chroma(v) > chroma(base) * 1.2f); assertTrue(chroma(look(Style.CLASSIC, .6f, .45f, .35f)) < chroma(base) * 1.05f)
+        for (s in Style.entries.filter { it.shelf == Shelf.MONO && it != Style.SEPIA }) assertTrue("$s", chroma(look(s, .8f, .2f, .3f)) < .01f)
+        val dark = look(Style.CINE, .2f, .2f, .2f); val light = look(Style.CINE, .7f, .7f, .7f); assertTrue("cold shadows, warm lights", dark[2] > dark[0] && light[0] > light[2])
+        val half = look(Style.VIVID, .6f, .45f, .35f, k = .5f); assertEquals((base[0] + v[0]) / 2, half[0], .002f); assertTrue(look(Style.NATURAL, .1f, .1f, .1f, Adjust(shadows = 1f))[0] > .15f); assertEquals(1f, look(Style.NATURAL, 1f, 1f, 1f, Adjust(shadows = 1f, lights = 1f, contrast = 1f))[1], .01f)
+    }
+    @Test fun aWideApertureBlursMore() { assertEquals(0f, Aperture.blur(16f), 0f); var last = 2f; for (f in Aperture.stops) { val b = Aperture.blur(f); assertTrue(b <= last && b in 0f..1f); last = b }; assertEquals("f/1.4", Aperture.words(1.4f)); assertEquals("f/2", Aperture.words(2f)); assertEquals("f/16", Aperture.words(16f)) }
+    @Test fun hdrByHand() { val on = Recipes.auto(4_000_000, 60, times, isos, .02f, 0f, 0f, false, false, Hdr.ON); val off = Recipes.auto(4_000_000, 60, times, isos, .3f, .12f, 0f, false, false, Hdr.OFF); assertTrue(on.tone.shadows > off.tone.shadows + .2f); assertTrue("keeps the sky", on.shot.time.toDouble() * on.shot.iso < off.shot.time.toDouble() * off.shot.iso) }
+    @Test fun aMovingPhotoSaysWhereItsFilmIs() { val x = Xmp.moving(1234, 1_500_000); assertTrue(x.contains("MotionPhoto=\"1\"") && x.contains("Item:Length=\"1234\"") && x.contains("TimestampUs=\"1500000\"")); val j = byteArrayOf(-1, -40, -1, -31, 0, 4, 1, 2, -1, -39); assertTrue(Xmp.into(j, x).size > j.size + x.length) }
     @Test fun tasteOnlyMovesWhatItSays() { val t = Tone(sharpen = .3f, clean = .5f, chroma = 1f, contrast = .3f); assertEquals(t, Taste().on(t)); assertTrue(Taste(sharp = Level.HIGH).on(t).sharpen > .5f); assertEquals(0f, Taste(contrast = Level.LOW).on(t).contrast, 0f) }
     /** The three cameras of the back, when the phone does not join them. */
     @Test fun theZoomChoosesTheLens() {

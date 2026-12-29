@@ -5,8 +5,8 @@
 
 namespace lab {
 
-// mask: mw by mh, 1 on the person, laid out like the picture (not turned). strength 0..1.
-inline void portrait(Nv21& s, const float* mask, int mw, int mh, float strength) {
+// mask: mw by mh, 1 on the person, laid out like the picture (not turned). strength 0..1. shape of the lights: 0 round, 1 hexagon, 2 oval standing in the picture as it is stored, 3 oval lying.
+inline void portrait(Nv21& s, const float* mask, int mw, int mh, float strength, int shape = 0) {
     const int K = 4; int lw = s.w / K, lh = s.h / K; size_t n = (size_t)lw * lh;
     std::vector<float> guide(n), m(n), V(n), U(n);
     std::vector<float> mk(mask, mask + (size_t)mw * mh);
@@ -21,17 +21,17 @@ inline void portrait(Nv21& s, const float* mask, int mw, int mh, float strength)
     int r = std::max(3, lw / 80);
     guided(guide, m, lw, lh, r, 0.0006f);
     for (float& v : m) { v = std::clamp((v - .25f) / .5f, 0.f, 1.f); v = v * v * (3 - 2 * v); }
-    int R = std::max(1, (int)(strength * lw * .028f + .5f));
+    int R = std::max(1, (int)(strength * lw * .032f + .5f));
     // Weight of each point of the background. Lights count more: that is what draws discs.
     std::vector<float> wt(n), py((size_t)(lw + 1) * lh), pv(py.size()), pu(py.size()), pw(py.size());
     for (size_t i = 0; i < n; i++) { float g = guide[i], b = 1 - m[i]; float g8 = g * g; g8 *= g8; g8 *= g8; wt[i] = (b * b + 1e-4f) * (1 + 7 * g8); }
     for (int y = 0; y < lh; y++) { size_t q = (size_t)y * (lw + 1); py[q] = pv[q] = pu[q] = pw[q] = 0; for (int x = 0; x < lw; x++) { size_t i = (size_t)y * lw + x; py[q + x + 1] = py[q + x] + guide[i] * wt[i]; pv[q + x + 1] = pv[q + x] + V[i] * wt[i]; pu[q + x + 1] = pu[q + x] + U[i] * wt[i]; pw[q + x + 1] = pw[q + x] + wt[i]; } }
-    std::vector<int> half(2 * R + 1); for (int j = -R; j <= R; j++) half[j + R] = (int)std::sqrt((float)(R * R - j * j) + .3f * R);
+    std::vector<int> half(2 * R + 1); for (int j = -R; j <= R; j++) { float a = std::abs((float)j), f = shape == 1 ? std::min(R * .9f, (R - a) * 1.75f) : shape == 2 ? .52f * std::sqrt(R * R - a * a) : shape == 3 ? (a <= .52f * R ? std::sqrt(R * R - a * a * 3.7f) : -1.f) : std::sqrt(R * R - a * a + .3f * R); half[j + R] = f < 0 || std::isnan(f) ? -1 : (int)f; }
     std::vector<float> bY(n), bV(n), bU(n);
     parallel(lh, [&](int a, int b) {
         for (int y = a; y < b; y++) for (int x = 0; x < lw; x++) {
             float Y = 0, v = 0, u = 0, w = 0;
-            for (int j = -R; j <= R; j++) { int yy = y + j; if (yy < 0 || yy >= lh) continue; int c = half[j + R], x0 = std::max(0, x - c), x1 = std::min(lw, x + c + 1); size_t q = (size_t)yy * (lw + 1); Y += py[q + x1] - py[q + x0]; v += pv[q + x1] - pv[q + x0]; u += pu[q + x1] - pu[q + x0]; w += pw[q + x1] - pw[q + x0]; }
+            for (int j = -R; j <= R; j++) { int yy = y + j; if (yy < 0 || yy >= lh || half[j + R] < 0) continue; int c = half[j + R], x0 = std::max(0, x - c), x1 = std::min(lw, x + c + 1); size_t q = (size_t)yy * (lw + 1); Y += py[q + x1] - py[q + x0]; v += pv[q + x1] - pv[q + x0]; u += pu[q + x1] - pu[q + x0]; w += pw[q + x1] - pw[q + x0]; }
             size_t i = (size_t)y * lw + x; w = std::max(w, 1e-6f); bY[i] = Y / w * 255; bV[i] = v / w; bU[i] = u / w;
         }
     }, 4);

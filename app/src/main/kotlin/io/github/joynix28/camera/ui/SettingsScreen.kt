@@ -100,9 +100,9 @@ private fun Main(deck: Deck, open: (Sub) -> Unit) {
         Part(R.string.s_photo) {
             Pick(s.format, R.string.s_format, buildList { add(PhotoFormat.JPEG to "JPEG"); if (main?.still(android.graphics.ImageFormat.HEIC, s.ratio.value) != null) add(PhotoFormat.HEIC to "HEIC"); if (android.os.Build.VERSION.SDK_INT >= 34 && main?.still(android.graphics.ImageFormat.JPEG_R, s.ratio.value) != null) add(PhotoFormat.ULTRA_HDR to "Ultra HDR") }, R.string.s_format_text)
             Pick(s.quality, R.string.s_quality, listOf(85 to stringResource(R.string.q_light), 95 to stringResource(R.string.q_high), 100 to stringResource(R.string.q_max)))
-            Flag(s.bright, R.string.s_bright, R.string.s_bright_text); val three = listOf(Level.LOW to stringResource(R.string.l_low), Level.MID to stringResource(R.string.l_mid), Level.HIGH to stringResource(R.string.l_high)); Pick(s.sharp, R.string.s_sharp, three); Pick(s.clean, R.string.s_clean, three, R.string.s_clean_text); Pick(s.contrast, R.string.s_contrast, three)
+            val three = listOf(Level.LOW to stringResource(R.string.l_low), Level.MID to stringResource(R.string.l_mid), Level.HIGH to stringResource(R.string.l_high)); Pick(s.sharp, R.string.s_sharp, three); Pick(s.clean, R.string.s_clean, three, R.string.s_clean_text); Pick(s.contrast, R.string.s_contrast, three)
             if (main?.raw == true) Flag(s.raw, R.string.s_dng, R.string.s_dng_text)
-            Pick(s.bokeh, R.string.s_bokeh, listOf(.3f to stringResource(R.string.b_soft), .55f to stringResource(R.string.b_medium), .9f to stringResource(R.string.b_strong)))
+            Flag(s.moving, R.string.p_moving, R.string.p_moving_text)
             Flag(s.mirror, R.string.s_mirror, R.string.s_mirror_text)
             Pick(s.sphereWidth, R.string.s_sphere, listOf(4096 to stringResource(R.string.q_light), 6144 to stringResource(R.string.q_high), 8192 to stringResource(R.string.q_max)), R.string.s_sphere_text)
         }

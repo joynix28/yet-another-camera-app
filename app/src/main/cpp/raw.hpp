@@ -169,25 +169,4 @@ inline void follow(Nv21& o, const Nv21& seen, float tone, float colour) {
     parallel(o.h / 2, [&](int p, int q) { for (int y = p; y < q; y++) { uint8_t* t = o.vu(y); for (int x = 0; x < o.w; x += 2) { float v = t[x] - 128.f, w = t[x + 1] - 128.f, l = (o.y(2 * y)[x] + o.y(2 * y + 1)[x + 1]) * .125f, k = std::min(1.f, (255 - l * 4) / 40); t[x] = u8(128 + v + (A[0][0] * v + A[0][1] * w + A[0][2] * l) * k); t[x + 1] = u8(128 + w + (A[1][0] * v + A[1][1] * w + A[1][2] * l) * k); } } }, 64);
 }
 
-// The light and the colours people expect from a photo of today: middle tones open, white that stays white, greens and skins a little warmer.
-// Measured on the same scene taken by a good camera app and by this one. 0 nothing, 1 all of it.
-inline void look(Nv21& o, float tone, float colour) {
-    static const float K[12] = {0, 21, 41, 61, 81, 117, 148, 175, 201, 230, 255, 255}, P[12] = {0, 16, 32, 48, 64, 96, 128, 160, 192, 224, 255, 256}; float lut[256];
-    for (int i = 0, k = 0; i < 256; i++) { while (i > P[k + 1]) k++; float t = (i - P[k]) / (P[k + 1] - P[k]), d = P[k + 1] - P[k], m0 = k ? (K[k + 1] - K[k - 1]) / (P[k + 1] - P[k - 1]) : 1.3f, m1 = k < 9 ? (K[k + 2] - K[k]) / (P[k + 2] - P[k]) : .8f, t2 = t * t, t3 = t2 * t, v = (2 * t3 - 3 * t2 + 1) * K[k] + (t3 - 2 * t2 + t) * d * m0 + (3 * t2 - 2 * t3) * K[k + 1] + (t3 - t2) * d * m1; lut[i] = i + (std::clamp(v, 0.f, 255.f) - i) * tone; }
-    parallel(o.h / 2, [&](int p, int q) { static const float D[4] = {.1f, .6f, .85f, .35f}; for (int r = p; r < q; r++) { uint8_t* c = o.vu(r); for (int x = 0; x < o.w; x += 2) {
-        float before = 0, after = 0; for (int j = 0; j < 2; j++) { uint8_t* y = o.y(2 * r + j) + x; for (int i = 0; i < 2; i++) { float v = lut[y[i]]; before += y[i]; after += v; y[i] = u8(v + D[j * 2 + i] - .475f); } }
-        float v = c[x] - 128.f, u = c[x + 1] - 128.f, l = after * .0625f, more = 1 + (std::min(1.6f, (after + 8) / (before + 8)) - 1) * .55f, k = colour * std::min(1.f, (255 - after * .25f) / 40); // lighter colours are stronger ones
-        c[x] = u8(128 + (v + (-.147f * v - .098f * u + .028f * l) * k) * more); c[x + 1] = u8(128 + (u + (.098f * v + .127f * u - .038f * l) * k) * more);
-    } } });
-}
-
-// A colour style: a matrix of three rows and four columns, on 0..255, as Android draws it in the viewfinder.
-inline void style(Nv21& s, const float* m) {
-    parallel(s.h / 2, [&](int a, int b) { for (int r = a; r < b; r++) for (int x = 0; x < s.w; x += 2) {
-        uint8_t* c = s.vu(r) + x; float v = c[0] - 128.f, u = c[1] - 128.f, cv = 0, cu = 0;
-        for (int j = 0; j < 2; j++) for (int i = 0; i < 2; i++) { uint8_t& Y = s.y(2 * r + j)[x + i]; float q[3] = {Y + 1.402f * v, Y - .344136f * u - .714136f * v, Y + 1.772f * u}, o[3]; for (int k = 0; k < 3; k++) o[k] = std::clamp(m[k * 4] * q[0] + m[k * 4 + 1] * q[1] + m[k * 4 + 2] * q[2] + m[k * 4 + 3], 0.f, 255.f); float l = .299f * o[0] + .587f * o[1] + .114f * o[2]; Y = u8(l); cv += (o[0] - l) * .713f; cu += (o[2] - l) * .564f; }
-        c[0] = u8(128 + cv / 4); c[1] = u8(128 + cu / 4);
-    } });
-}
-
 } // namespace lab

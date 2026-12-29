@@ -25,7 +25,12 @@ import io.github.joynix28.camera.cam.Hand
 import io.github.joynix28.camera.cam.Motion
 import io.github.joynix28.camera.cam.Plan
 import io.github.joynix28.camera.cam.Rig
+import io.github.joynix28.camera.cam.Brush
+import io.github.joynix28.camera.core.Adjust
 import io.github.joynix28.camera.core.Advice
+import io.github.joynix28.camera.core.Aperture
+import io.github.joynix28.camera.core.Looks
+import io.github.joynix28.camera.core.Style
 import io.github.joynix28.camera.core.Exposure
 import io.github.joynix28.camera.core.Flash
 import io.github.joynix28.camera.core.Kind
@@ -109,7 +114,8 @@ class Deck(val ctx: Context) {
         if (awake || !canSee) return; awake = true; motion.start()
         scope.launch { apply() }
         watch = scope.launch {
-            launch { merge(settings.ratio.flow.drop(1), settings.format.flow.drop(1), settings.raw.flow.drop(1), settings.filmHeight.flow.drop(1), settings.filmFps.flow.drop(1), settings.hevc.flow.drop(1), settings.filmHdr.flow.drop(1), settings.steady.flow.drop(1), settings.lapse.flow.drop(1), settings.smooth.flow.drop(1), settings.tags.flow.drop(1), settings.mic.flow.drop(1), settings.engine.flow.drop(1)).collectLatest { delay(60); apply() } }
+            launch { merge(settings.ratio.flow.drop(1), settings.format.flow.drop(1), settings.raw.flow.drop(1), settings.filmHeight.flow.drop(1), settings.filmFps.flow.drop(1), settings.hevc.flow.drop(1), settings.filmHdr.flow.drop(1), settings.steady.flow.drop(1), settings.lapse.flow.drop(1), settings.smooth.flow.drop(1), settings.tags.flow.drop(1), settings.mic.flow.drop(1), settings.engine.flow.drop(1), settings.moving.flow.drop(1), settings.freeze.flow.drop(1), settings.flash.flow.drop(1)).collectLatest { delay(60); apply() } }
+            launch { merge(*settings.taste.map { it.flow.drop(1) }.toTypedArray()).collectLatest { delay(16); val b = brush(_mode.value); if (paints(_mode.value, b) != painted) apply() else engine.brush(b) } }
             launch { settings.duoPair.flow.drop(1).collectLatest { if (_double.value) duoSurface?.let(::duoStart) } }
             launch { settings.flash.flow.collect { engine.light(it == Flash.TORCH); engine.flash() } }
             launch { motion.rotation.collect { r -> if (r != null) globe.moved(r) } }
@@ -123,10 +129,29 @@ class Deck(val ctx: Context) {
         if (!awake) return; val m = _mode.value
         if (m == Mode.DUO) { android.util.Log.i("Duo", "asked, double ${_double.value}"); engine.stopped(); motion.spin(false); if (_double.value) duoSurface?.let(::duoStart); _double.value = true; return }
         if (_double.value) { duo.stopped(); duoSurface = null; _double.value = false }
-        val c = cam ?: return; motion.spin(m.kind == Kind.SPHERE)
+        val c = cam ?: return; motion.spin(m.kind == Kind.SPHERE); val b = brush(m); painted = paints(m, b); engine.brush(b)
         val new = c.id != engine.state.value.camera?.id || !engine.state.value.ready; if (new) cover(); val (z, k) = inside()
-        engine.start(Plan(m, c.id, settings.ratio.value, settings.format.value, settings.raw.value, film(c, m), settings.hevc.value, settings.filmHdr.value && m == Mode.VIDEO, settings.steady.value, settings.lapse.value, settings.smooth.value, settings.tags.value, settings.mic.value, settings.engine.value), z, k) }
+        engine.start(Plan(m, c.id, settings.ratio.value, settings.format.value, settings.raw.value, film(c, m), settings.hevc.value, settings.filmHdr.value && m == Mode.VIDEO, if (m == Mode.CINEMA && c.steady.contains(2) && settings.steady.value != io.github.joynix28.camera.core.Steady.OFF) io.github.joynix28.camera.core.Steady.STRONG else settings.steady.value, settings.lapse.value, settings.smooth.value, settings.tags.value, settings.mic.value, quality(m), painted, settings.moving.value && !m.films && m.kind != Kind.SPHERE && m != Mode.SCAN && m != Mode.TRAILS && m != Mode.HIRES), z, k) }
     }
+
+    // ---------------------------------------------------------------- style, face, aperture
+
+    private var painted = false; private var tableOf: Triple<Style, Float, Adjust>? = null; private var table: ByteArray? = null
+    /** Films in cinema mode keep a style of their own. */
+    fun style(m: Mode) = if (m == Mode.CINEMA) settings.cineStyle else settings.style
+    fun stop(m: Mode) = if (m == Mode.CINEMA) settings.cineStop else settings.fstop
+    private suspend fun brush(m: Mode): Brush {
+        if (m == Mode.SCAN || m == Mode.SLOW || m == Mode.DUO || m.kind == Kind.SPHERE) return Brush()
+        val s = settings; val st = style(m).value; val k = s.strength.value; val a = Adjust(s.shadows.value, s.lights.value, s.punch.value, s.colour.value, s.warm.value); val key = Triple(st, k, a)
+        if (key != tableOf) { table = if (Looks.changes(st, k, a)) kotlinx.coroutines.withContext(Dispatchers.Default) { Looks.table(st, k, a) } else null; tableOf = key }
+        return Brush(table, st.grade.vignette * k, st.grade.grain * k, if (m == Mode.PORTRAIT || m == Mode.CINEMA) Aperture.blur(stop(m).value) else 0f, s.bokeh.value, s.smooth2.value, s.glow.value, s.even.value, m == Mode.CINEMA && s.cineBars.value)
+    }
+    private fun paints(m: Mode, b: Brush) = when (m) { Mode.CINEMA, Mode.AUTO, Mode.PORTRAIT, Mode.NIGHT, Mode.MACRO -> true; Mode.SLOW, Mode.SCAN, Mode.DUO, Mode.SPHERE, Mode.PANORAMA -> false; Mode.VIDEO -> !settings.filmHdr.value && !b.none; else -> !b.none }
+    /** What is asked for, unless another choice cannot go with it. */
+    private fun quality(m: Mode): Quality { val q = settings.engine.value; return when { m == Mode.HIRES -> if (whole) Quality.FAST else if (q == Quality.FUSION) q else Quality.RAW; settings.freeze.value && m == Mode.AUTO && (q == Quality.MAKER || q == Quality.FAST) -> Quality.RAW; q == Quality.MAKER && settings.flash.value == Flash.ON && m != Mode.NIGHT -> Quality.FAST; else -> q } }
+    private val whole by lazy { rig.main?.whole(android.graphics.ImageFormat.JPEG) != null }
+    /** The maker lends its own processing to this app. */
+    val maker get() = rig.main?.lent?.isNotEmpty() == true
     /** Holds the last picture, soft, until the next camera shows its own. */
     private suspend fun cover() { val b = grab() ?: return; veil.value = b; scope.launch { val from = SystemClock.uptimeMillis(); delay(150); while (SystemClock.uptimeMillis() - from < 2500 && !engine.state.value.ready) delay(30); delay(130); if (veil.value === b) veil.value = null } }
     /** The zoom of the camera itself, and what is left to cut out of the picture. */
@@ -138,6 +163,7 @@ class Deck(val ctx: Context) {
     fun film(c: Cam, m: Mode): Cam.FilmSize? = when (m) {
         Mode.SLOW -> c.fast.sortedWith(compareByDescending<Cam.FilmSize> { it.h == 1080 }.thenByDescending { it.fps }).firstOrNull()
         Mode.LAPSE -> c.films.filter { it.fps == 30 }.let { l -> l.find { it.h == settings.filmHeight.value } ?: l.firstOrNull { it.h <= 2160 } }
+        Mode.CINEMA -> { val h = settings.filmHeight.value; c.films.filter { it.h <= h }.maxWithOrNull(compareBy({ it.h }, { -kotlin.math.abs(it.fps - 24) })) }
         Mode.VIDEO -> { val h = settings.filmHeight.value; val f = settings.filmFps.value; c.films.find { it.h == h && it.fps == f } ?: c.films.filter { it.h <= h }.maxWithOrNull(compareBy({ it.h }, { -kotlin.math.abs(it.fps - f) })) ?: c.films.lastOrNull() }
         else -> null
     }
@@ -158,7 +184,7 @@ class Deck(val ctx: Context) {
     /** The lens that sees nearest: on most phones, the widest. */
     private fun macro(): Cam? = rig.lenses.filter { it.back && it.nearest > 0 }.maxByOrNull { it.nearest }?.takeIf { it.id != rig.main?.id && it.mm > 0 }
     /** This phone can do it. */
-    fun can(m: Mode) = when (m) { Mode.MACRO -> rig.backs.any { it.nearest > 4f }; Mode.HIRES -> rig.main?.whole(android.graphics.ImageFormat.JPEG) != null; Mode.SLOW -> rig.main?.fast?.isNotEmpty() == true; Mode.SPHERE, Mode.PANORAMA -> motion.canSpin; Mode.DUO -> duo.pairs.isNotEmpty(); else -> true }
+    fun can(m: Mode) = when (m) { Mode.MACRO -> rig.backs.any { it.nearest > 4f }; Mode.HIRES -> whole || hasRaw; Mode.SLOW -> rig.main?.fast?.isNotEmpty() == true; Mode.SPHERE, Mode.PANORAMA -> motion.canSpin; Mode.DUO -> duo.pairs.isNotEmpty(); else -> true }
 
     /** One lens and no other, whatever the zoom would have chosen. */
     fun look(c: Cam) { if (engine.state.value.filming || globe.state.value.running) return; _front.value = c.front; _eye.value = c.id; _pinned.value = true; _zoom.value = if (c.front) 1f else c.mm / (rig.main?.mm ?: c.mm); scope.launch { apply() } }
@@ -230,7 +256,7 @@ class Deck(val ctx: Context) {
     /** The lens that takes the picture right now, even when the phone chose it by itself. */
     fun seeing(lens: String?): Cam? = lens?.let(rig::cam)?.takeIf { it.mm > 0 } ?: cam
     /** Millions of points of the photo that would be taken now. */
-    fun points(): Int { val c = cam ?: return 0; val m = _mode.value; val f = android.graphics.ImageFormat.JPEG; val z = if (m == Mode.HIRES) c.whole(f)?.first else c.still(if (settings.engine.value == Quality.RAW && c.raw) android.graphics.ImageFormat.RAW_SENSOR else f, settings.ratio.value.base, Cam.USUAL); return settings.points.value.takeIf { it > 0 && m != Mode.HIRES } ?: z?.let { Math.round(it.width * it.height / 1e6f) } ?: 0 }
+    fun points(): Int { val c = cam ?: return 0; val m = _mode.value; val f = android.graphics.ImageFormat.JPEG; if (m == Mode.HIRES && !whole) return if (settings.points.value == 25) 25 else 50; val z = if (m == Mode.HIRES) c.whole(f)?.first else c.still(if (settings.engine.value == Quality.RAW && c.raw) android.graphics.ImageFormat.RAW_SENSOR else f, settings.ratio.value.base, Cam.USUAL); return settings.points.value.takeIf { it > 0 && m != Mode.HIRES } ?: z?.let { Math.round(it.width * it.height / 1e6f) } ?: 0 }
     val hasRaw get() = rig.main?.let { it.raw && it.manual } == true
 
     companion object { const val FAR = 50f }

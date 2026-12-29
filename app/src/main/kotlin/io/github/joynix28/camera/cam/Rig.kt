@@ -104,6 +104,11 @@ class Cam(val id: String, val c: CameraCharacteristics, val listed: Boolean, pri
             .flatMap { s -> streams!!.getHighSpeedVideoFpsRangesFor(s).filter { it.lower == it.upper }.map { FilmSize(s.width, s.height, it.upper) } }.distinct()
     }
 
+    /** The maker's own processing this camera lends to other apps, by Android's numbers. */
+    val lent: Set<Int> by lazy { if (Build.VERSION.SDK_INT >= 31 && listed) runCatching { cm.getCameraExtensionCharacteristics(id).supportedExtensions.toSet() }.getOrDefault(emptySet()) else emptySet() }
+    /** The largest picture the graphics chip can be given, up to that. */
+    fun painted(w: Int, h: Int): Size { val all = streams?.getOutputSizes(SurfaceTexture::class.java)?.toList().orEmpty(); return all.filter { abs(it.width.toFloat() / it.height - w.toFloat() / h) < .02f && it.width <= w }.maxByOrNull { it.width } ?: Size(1280, 720) }
+
     val hlg: Boolean by lazy { Build.VERSION.SDK_INT >= 33 && c[REQUEST_AVAILABLE_DYNAMIC_RANGE_PROFILES]?.supportedProfiles?.contains(DynamicRangeProfiles.HLG10) == true }
     val steady: Set<Int> = c[CONTROL_AVAILABLE_VIDEO_STABILIZATION_MODES]?.toSet().orEmpty()
     companion object { /** An everyday photo: larger ones are slow, and noisier in the evening. */ const val USUAL = 17_000_000L }

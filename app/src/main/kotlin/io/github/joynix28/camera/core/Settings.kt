@@ -8,8 +8,8 @@ import kotlinx.coroutines.flow.StateFlow
 
 enum class Ratio(val w: Int, val h: Int) { R43(4, 3), R32(3, 2), R169(16, 9), R11(1, 1); val long get() = w.toFloat() / h
     /** What the camera is asked for; the rest is cut afterwards. */ val base get() = if (this == R169) R169 else R43 }
-/** FAST: one picture, finished by the phone. FUSION: several, joined here. RAW: several, straight from the sensor. */
-enum class Quality { FAST, FUSION, RAW }
+/** MAKER: the maker's own processing, when the phone lends it. FAST: one picture, finished by the phone. FUSION: several, joined here. RAW: several, straight from the sensor. */
+enum class Quality { MAKER, FAST, FUSION, RAW }
 enum class PhotoFormat { JPEG, HEIC, ULTRA_HDR }
 enum class Grid { NONE, THIRDS, GOLDEN, CROSS }
 enum class VolumeKey { SHUTTER, ZOOM, SOUND }
@@ -39,12 +39,25 @@ class Settings(ctx: Context) {
 
     // Photo
     val ratio = one("ratio", Ratio.R43)
-    val format = one("format", PhotoFormat.JPEG)
+    val format = one("format", if (android.os.Build.VERSION.SDK_INT >= 34) PhotoFormat.ULTRA_HDR else PhotoFormat.JPEG)
     val raw = flag("raw", false)
-    val engine = one("engine", Quality.RAW)
+    val engine = one("engine", Quality.MAKER)
     val style = one("style", Style.NATURAL)
+    val strength = part("strength", 1f)
+    val shadows = part("shadows", 0f)
+    val lights = part("lights", 0f)
+    val punch = part("punch", 0f)
+    val colour = part("colour", 0f)
+    val warm = part("warm", 0f)
+    val hdr = one("hdrPhoto", Hdr.AUTO)
+    /** A fast shutter before anything else. */
+    val freeze = flag("freeze", false)
+    /** One second before the photo and one after, kept with it. */
+    val moving = flag("moving", false)
+    val smooth2 = part("faceSmooth", 0f)
+    val glow = part("faceGlow", 0f)
+    val even = part("faceEven", 0f)
     /** Millions of points, 0: what the lens gives. */
-    val bright = flag("bright", true)
     val points = number("points", 0)
     val sharp = one("sharp", Level.MID)
     val clean = one("clean", Level.MID)
@@ -53,7 +66,8 @@ class Settings(ctx: Context) {
     val timer = number("timer", 0)
     val flash = one("flash", Flash.OFF)
     val mirror = flag("mirror", true)
-    val bokeh = part("bokeh", .55f)
+    val fstop = part("fstop", 2f)
+    val bokeh = one("bokehShape", Bokeh.ROUND)
     val trailSeconds = number("trailSeconds", 8)
     val trailStyle = one("trailStyle", TrailStyle.LIGHTS)
     val sphereWidth = number("sphereWidth", 6144)
@@ -76,9 +90,15 @@ class Settings(ctx: Context) {
     val steady = one("steady", Steady.NORMAL)
     val mic = one("mic", Mic.STEREO)
     val lapse = number("lapse", 10)
+    val cineStyle = one("cineStyle", Style.CINE)
+    val cineStop = part("cineStop", 16f)
+    val cineBars = flag("cineBars", true)
     val duoLook = one("duoLook", DuoLook.INSET)
     val duoFiles = one("duoFiles", DuoFiles.ONE)
     val duoPair = text("duoPair", "")
+
+    /** All that is painted over the picture. */
+    val taste: List<Setting<*>> get() = listOf(style, strength, shadows, lights, punch, colour, warm, smooth2, glow, even, fstop, bokeh, cineStyle, cineStop, cineBars)
 
     // Habits
     val sound = flag("sound", true)

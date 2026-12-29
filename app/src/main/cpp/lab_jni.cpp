@@ -2,6 +2,7 @@
 #include <android/bitmap.h>
 #include <jni.h>
 #include <memory>
+#include "effects.hpp"
 #include "portrait.hpp"
 #include "raw.hpp"
 #include "scan.hpp"
@@ -24,7 +25,7 @@ FN(jbyteArray, frameBytes)(JNIEnv* e, jclass, jlong f) { auto& d = at<Nv21>(f)->
 FN(jfloat, frameSharp)(JNIEnv*, jclass, jlong f) { auto* s = at<Nv21>(f); return sharpness(s->y(0), s->w, s->h, s->w); }
 FN(jbyteArray, frameThumb)(JNIEnv* e, jclass, jlong f, jint turn, jint w, jint h) { std::vector<uint8_t> t((size_t)w * h * 3); thumb(*at<Nv21>(f), turn, w, h, t.data()); jbyteArray o = e->NewByteArray((jsize)t.size()); if (o) e->SetByteArrayRegion(o, 0, (jsize)t.size(), reinterpret_cast<const jbyte*>(t.data())); return o; }
 FN(void, frameScan)(JNIEnv*, jclass, jlong f) { scan(*at<Nv21>(f)); }
-FN(void, framePortrait)(JNIEnv* e, jclass, jlong f, jfloatArray mask, jint mw, jint mh, jfloat strength) { jfloat* m = e->GetFloatArrayElements(mask, nullptr); portrait(*at<Nv21>(f), m, mw, mh, strength); e->ReleaseFloatArrayElements(mask, m, JNI_ABORT); }
+FN(void, framePortrait)(JNIEnv* e, jclass, jlong f, jfloatArray mask, jint mw, jint mh, jfloat strength, jint shape) { jfloat* m = e->GetFloatArrayElements(mask, nullptr); portrait(*at<Nv21>(f), m, mw, mh, strength, shape); e->ReleaseFloatArrayElements(mask, m, JNI_ABORT); }
 
 FN(jlong, stack)(JNIEnv*, jclass, jint w, jint h, jint mix) { return reinterpret_cast<jlong>(new Stack(w, h, (Mix)mix)); }
 FN(void, stackAdd)(JNIEnv*, jclass, jlong s, jlong f) { at<Stack>(s)->add(*at<Nv21>(f)); }
@@ -34,8 +35,10 @@ static Tone tone(JNIEnv* e, jfloatArray a) { float v[9] = {1, 0, 0, 0, 1, 0, 0, 
 FN(jlong, stackFinish)(JNIEnv* e, jclass, jlong s, jfloatArray t) { return reinterpret_cast<jlong>(new Nv21(at<Stack>(s)->finish(tone(e, t)))); }
 FN(jlong, frameCrop)(JNIEnv*, jclass, jlong f, jfloat zoom, jfloat ratio, jint side) { return reinterpret_cast<jlong>(new Nv21(crop(*at<Nv21>(f), zoom, ratio, side))); }
 FN(void, frameFollow)(JNIEnv*, jclass, jlong f, jlong seen, jfloat tone, jfloat colour) { follow(*at<Nv21>(f), *at<Nv21>(seen), tone, colour); }
-FN(void, frameLook)(JNIEnv*, jclass, jlong f, jfloat tone, jfloat colour) { look(*at<Nv21>(f), tone, colour); }
-FN(void, frameStyle)(JNIEnv* e, jclass, jlong f, jfloatArray m) { float v[12]; e->GetFloatArrayRegion(m, 0, 12, v); style(*at<Nv21>(f), v); }
+FN(void, framePaint)(JNIEnv* e, jclass, jlong f, jbyteArray t, jint n) { if (e->GetArrayLength(t) < n * n * n * 3) return; jbyte* p = e->GetByteArrayElements(t, nullptr); paint(*at<Nv21>(f), reinterpret_cast<uint8_t*>(p), n); e->ReleaseByteArrayElements(t, p, JNI_ABORT); }
+FN(void, frameFinishing)(JNIEnv*, jclass, jlong f, jfloat vignette, jfloat grain) { finishing(*at<Nv21>(f), vignette, grain); }
+FN(void, frameBeauty)(JNIEnv* e, jclass, jlong f, jfloatArray mask, jint mw, jint mh, jfloat smooth, jfloat glow, jfloat even) { jfloat* m = e->GetFloatArrayElements(mask, nullptr); beauty(*at<Nv21>(f), m, mw, mh, smooth, glow, even); e->ReleaseFloatArrayElements(mask, m, JNI_ABORT); }
+FN(jbyteArray, frameShine)(JNIEnv* e, jclass, jlong f) { auto o = shine(*at<Nv21>(f)); jbyteArray a = e->NewByteArray((jsize)o.size()); if (a) e->SetByteArrayRegion(a, 0, (jsize)o.size(), reinterpret_cast<const jbyte*>(o.data())); return a; }
 struct RawJob { RawStack s; Sensor k; std::vector<float> shade; };
 FN(jlong, raw)(JNIEnv* e, jclass, jint w, jint h, jint cfa, jfloatArray black, jfloat white) { Sensor k; k.cfa = cfa; k.white = white; e->GetFloatArrayRegion(black, 0, 4, k.black); return reinterpret_cast<jlong>(new RawJob{RawStack(w, h, k), k, {}}); }
 FN(void, rawAdd)(JNIEnv* e, jclass, jlong r, jobject b, jint stride) { auto* p = reinterpret_cast<const uint16_t*>(mem(e, b)); if (p) at<RawJob>(r)->s.add(p, stride / 2); }
@@ -56,6 +59,11 @@ struct Bits { // a bitmap, held while it is written
     Bits(JNIEnv* e_, jobject b_) : e(e_), b(b_) { if (AndroidBitmap_getInfo(e, b, &i) < 0 || i.format != ANDROID_BITMAP_FORMAT_RGBA_8888 || AndroidBitmap_lockPixels(e, b, &p) < 0) p = nullptr; }
     ~Bits() { if (p) AndroidBitmap_unlockPixels(e, b); }
 };
+FN(jboolean, frameInto)(JNIEnv* e, jclass, jlong f, jobject bmp) {
+    Bits b(e, bmp); auto* s = at<Nv21>(f); if (!b.p || (int)b.i.width != s->w || (int)b.i.height != s->h) return false;
+    parallel(s->h, [&](int a, int z) { for (int y = a; y < z; y++) { const uint8_t *p = s->y(y), *c = s->vu(y / 2); uint8_t* o = (uint8_t*)b.p + (size_t)y * b.i.stride; for (int x = 0; x < s->w; x++, o += 4) { float v = c[x & ~1] - 128.f, u = c[x | 1] - 128.f, l = p[x]; o[0] = u8(l + 1.402f * v); o[1] = u8(l - .344f * u - .714f * v); o[2] = u8(l + 1.772f * u); o[3] = 255; } } });
+    return true;
+}
 FN(jlong, frameOf)(JNIEnv* e, jclass, jobject bmp) {
     Bits b(e, bmp); if (!b.p) return 0; auto* o = new Nv21(b.i.width & ~1, b.i.height & ~1);
     parallel(o->h / 2, [&](int a, int z) { for (int r = a; r < z; r++) for (int x = 0; x < o->w; x += 2) { float v = 0, u = 0; for (int j = 0; j < 2; j++) for (int i = 0; i < 2; i++) { const uint8_t* q = (uint8_t*)b.p + (size_t)(2 * r + j) * b.i.stride + (x + i) * 4; float l = .299f * q[0] + .587f * q[1] + .114f * q[2]; o->y(2 * r + j)[x + i] = u8(l); v += (q[0] - l) * .713f; u += (q[2] - l) * .564f; } o->vu(r)[x] = u8(128 + v / 4); o->vu(r)[x + 1] = u8(128 + u / 4); } });

@@ -63,7 +63,7 @@ import io.github.joynix28.camera.core.Quality
 import io.github.joynix28.camera.core.Ratio
 import io.github.joynix28.camera.core.Setting
 import io.github.joynix28.camera.core.Steady
-import io.github.joynix28.camera.core.Style
+import io.github.joynix28.camera.core.Hdr
 import kotlinx.coroutines.delay
 import kotlin.math.abs
 import kotlin.math.exp
@@ -75,11 +75,11 @@ import kotlin.math.roundToInt
 internal fun Status(deck: Deck, mode: Mode, open: Boolean, modifier: Modifier, onClick: () -> Unit) {
     val s = deck.settings; val ratio by s.ratio.flow.collectAsStateWithLifecycle(); val h by s.filmHeight.flow.collectAsStateWithLifecycle(); val f by s.filmFps.flow.collectAsStateWithLifecycle(); val lapse by s.lapse.flow.collectAsStateWithLifecycle(); val q by s.engine.flow.collectAsStateWithLifecycle(); val mp by s.points.flow.collectAsStateWithLifecycle(); val t by s.timer.flow.collectAsStateWithLifecycle(); val st by deck.engine.state.collectAsStateWithLifecycle(); val raw by s.raw.flow.collectAsStateWithLifecycle()
     val bits = when (mode) {
-        Mode.VIDEO -> remember(h, f, st.camera) { deck.filmNow() }?.let { listOf(size(it.h), "${it.fps} fps") }.orEmpty(); Mode.SLOW -> remember(st.camera) { deck.filmNow() }?.let { listOf(size(it.h), "${it.fps} fps") }.orEmpty(); Mode.LAPSE -> listOf("$lapse×"); Mode.DUO -> listOf("HD"); Mode.SPHERE, Mode.PANORAMA -> emptyList()
-        else -> { val n = remember(q, mp, ratio, st.camera, mode) { deck.points() }; listOfNotNull(if (n > 0) "$n MP" else null, "${ratio.w}:${ratio.h}", if (mode == Mode.PRO) (if (raw) "RAW" else null) else if (q == Quality.RAW && deck.hasRaw && mode != Mode.HIRES && mode != Mode.SCAN && mode != Mode.TRAILS) "RAW" else null) }
+        Mode.VIDEO, Mode.CINEMA -> remember(h, f, st.camera, mode) { deck.filmNow() }?.let { listOf(size(it.h), "${it.fps} fps") }.orEmpty(); Mode.SLOW -> remember(st.camera) { deck.filmNow() }?.let { listOf(size(it.h), "${it.fps} fps") }.orEmpty(); Mode.LAPSE -> listOf("$lapse×"); Mode.DUO -> listOf("HD"); Mode.SPHERE, Mode.PANORAMA -> emptyList()
+        else -> { val n = remember(q, mp, ratio, st.camera, mode) { deck.points() }; listOfNotNull(if (n > 0) "$n MP" else null, "${ratio.w}:${ratio.h}", if (mode == Mode.PRO) (if (raw) "RAW" else null) else if (st.lent) maker else if ((q == Quality.RAW || q == Quality.MAKER) && deck.hasRaw && mode != Mode.HIRES && mode != Mode.SCAN && mode != Mode.TRAILS) "RAW" else null) }
     } + listOfNotNull(if (t > 0) "$t s" else null)
     val a by animateFloatAsState(if (open) 180f else 0f, label = "arrow"); val name = stringResource(R.string.panel)
-    Row(modifier.height(48.dp).springy(.05f).tap(name, onClick = onClick).semantics { contentDescription = name }.padding(horizontal = 14.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) { for (b in bits) Say(b, size = 14, weight = FontWeight.SemiBold, color = if (b == "RAW" || b.endsWith(" s")) Ink.sun else Ink.white, lines = 1); Glyph(R.drawable.ic_down, 16.dp, Ink.soft, Modifier.graphicsLayer { rotationZ = a }) }
+    Row(modifier.height(48.dp).springy(.05f).tap(name, onClick = onClick).semantics { contentDescription = name }.padding(horizontal = 14.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) { for (b in bits) Say(b, size = 14, weight = FontWeight.SemiBold, color = if (b == "RAW" || b == maker || b.endsWith(" s")) Ink.sun else Ink.white, lines = 1); Glyph(R.drawable.ic_down, 16.dp, Ink.soft, Modifier.graphicsLayer { rotationZ = a }) }
 }
 
 /** A choice between a few things, all in sight. */
@@ -88,6 +88,10 @@ internal fun <T> Segments(all: List<Pair<T, String>>, now: T, set: (T) -> Unit) 
 
 @Composable private fun <T> Line(title: Int, s: Setting<T>, all: List<Pair<T, String>>) { val v by s.flow.collectAsStateWithLifecycle(); if (all.size > 1) Column(Modifier.fillMaxWidth(), Arrangement.spacedBy(6.dp)) { Say(stringResource(title), size = 13, color = Ink.soft, weight = FontWeight.Medium); Segments(all, v) { s.value = it } } }
 
+/** The brand, as its owner reads it on the box. */
+internal val maker: String = android.os.Build.MANUFACTURER.replaceFirstChar { it.uppercase() }
+@Composable private fun <T> Pick(title: Int, v: T, set: (T) -> Unit, all: List<Pair<T, String>>) = Column(Modifier.fillMaxWidth(), Arrangement.spacedBy(6.dp)) { Say(stringResource(title), size = 13, color = Ink.soft, weight = FontWeight.Medium); Segments(all, v, set) }
+
 /** What is changed often, for this mode and nothing else. */
 @Composable
 internal fun Panel(deck: Deck, mode: Mode, onSettings: () -> Unit) {
@@ -95,11 +99,14 @@ internal fun Panel(deck: Deck, mode: Mode, onSettings: () -> Unit) {
     Column(Modifier.padding(horizontal = 12.dp).fillMaxWidth().clip(RoundedCornerShape(26.dp)).background(Color(0xF517181C)).tap {}.heightIn(max = 560.dp).verticalScroll(rememberScrollState()).padding(18.dp), Arrangement.spacedBy(14.dp)) {
         if (photo) {
             if (mode != Mode.HIRES) Line(R.string.s_ratio, s.ratio, Ratio.entries.map { it to "${it.w}:${it.h}" })
-            if (mode in setOf(Mode.AUTO, Mode.PORTRAIT, Mode.NIGHT, Mode.MACRO)) { Line(R.string.s_engine, s.engine, listOfNotNull(Quality.FAST to stringResource(R.string.q_fast), Quality.FUSION to stringResource(R.string.q_fusion), if (deck.hasRaw) Quality.RAW to "RAW" else null)); Say(stringResource(when (q) { Quality.FAST -> R.string.q_fast_text; Quality.FUSION -> R.string.q_fusion_text; Quality.RAW -> R.string.q_raw_text }), size = 12, color = Ink.faint) }
-            if (mode != Mode.HIRES) Line(R.string.s_points, s.points, listOf(0 to stringResource(R.string.auto_short), 3 to "3", 8 to "8", 12 to "12", 25 to "25", 50 to "50"))
-            if (mode != Mode.SCAN) { val st by s.style.flow.collectAsStateWithLifecycle(); Column(verticalArrangement = Arrangement.spacedBy(6.dp)) { Say(stringResource(R.string.s_style), size = 13, color = Ink.soft, weight = FontWeight.Medium); Row(Modifier.horizontalScroll(rememberScrollState()), Arrangement.spacedBy(8.dp)) { for (x in Style.entries) Chip(stringResource(x.title), x == st) { s.style.value = x } } } }
+            if (mode in setOf(Mode.AUTO, Mode.PORTRAIT, Mode.NIGHT, Mode.MACRO)) { Pick(R.string.s_engine, if (q == Quality.MAKER && !deck.maker) (if (deck.hasRaw) Quality.RAW else Quality.FUSION) else q, { s.engine.value = it }, listOfNotNull(if (deck.maker) Quality.MAKER to maker else null, Quality.FAST to stringResource(R.string.q_fast), Quality.FUSION to stringResource(R.string.q_fusion), if (deck.hasRaw) Quality.RAW to "RAW" else null)); Say(stringResource(when (if (q == Quality.MAKER && !deck.maker) Quality.RAW else q) { Quality.MAKER -> R.string.q_maker_text; Quality.FAST -> R.string.q_fast_text; Quality.FUSION -> R.string.q_fusion_text; Quality.RAW -> R.string.q_raw_text }), size = 12, color = Ink.faint) }
+            if (mode != Mode.HIRES) Line(R.string.s_points, s.points, listOf(0 to stringResource(R.string.auto_short), 3 to "3", 8 to "8", 12 to "12", 25 to "25", 50 to "50")) else Line(R.string.s_points, s.points, listOf(25 to "25 MP", 50 to "50 MP"))
+            if (mode in setOf(Mode.AUTO, Mode.PORTRAIT, Mode.MACRO, Mode.HIRES)) Line(R.string.p_hdr, s.hdr, listOf(Hdr.OFF to off, Hdr.AUTO to stringResource(R.string.auto_short), Hdr.ON to stringResource(R.string.on)))
+            if (mode == Mode.AUTO) { Line(R.string.p_freeze, s.freeze, listOf(false to stringResource(R.string.auto_short), true to stringResource(R.string.p_freeze_on))) }
+            if (mode in setOf(Mode.AUTO, Mode.PORTRAIT, Mode.NIGHT, Mode.MACRO)) Line(R.string.p_moving, s.moving, listOf(false to off, true to stringResource(R.string.on)))
             Line(R.string.timer, s.timer, listOf(0 to off, 3 to "3 s", 10 to "10 s"))
         }
+        if (mode == Mode.CINEMA) { Line(R.string.s_size, s.filmHeight, deck.films().map { it.h }.distinct().filter { it <= 2160 }.map { it to size(it) }); Line(R.string.p_bars, s.cineBars, listOf(false to "16:9", true to "2.39:1")); Say(stringResource(R.string.p_cinema_text), size = 12, color = Ink.faint) }
         if (mode == Mode.VIDEO) {
             val all = deck.films(); val h by s.filmHeight.flow.collectAsStateWithLifecycle(); Line(R.string.s_size, s.filmHeight, all.map { it.h }.distinct().map { it to size(it) }); Line(R.string.s_fps, s.filmFps, all.filter { it.h == h }.map { it.fps }.distinct().sorted().map { it to "$it" })
             Line(R.string.s_steady, s.steady, listOf(Steady.OFF to off, Steady.NORMAL to stringResource(R.string.st_normal)) + if (c != null && 2 in c.steady) listOf(Steady.STRONG to stringResource(R.string.st_strong)) else emptyList())
@@ -110,7 +117,6 @@ internal fun Panel(deck: Deck, mode: Mode, onSettings: () -> Unit) {
         Row(Modifier.fillMaxWidth().springy(.03f).clip(RoundedCornerShape(16.dp)).background(Ink.raised).tap(stringResource(R.string.settings), onClick = onSettings).padding(14.dp), Arrangement.Center, Alignment.CenterVertically) { Glyph(R.drawable.ic_gear, 20.dp); Spacer(Modifier.width(10.dp)); Say(stringResource(R.string.settings), size = 15, weight = FontWeight.SemiBold) }
     }
 }
-internal val Style.title: Int get() = when (this) { Style.NATURAL -> R.string.y_natural; Style.VIVID -> R.string.y_vivid; Style.SOFT -> R.string.y_soft; Style.WARM -> R.string.y_warm; Style.COOL -> R.string.y_cool; Style.FILM -> R.string.y_film; Style.BLACK_WHITE -> R.string.y_bw }
 
 /** Which camera is looking, always in sight. Touch it to choose another. */
 @Composable

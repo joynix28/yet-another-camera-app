@@ -5,7 +5,6 @@ import android.content.ContentValues
 import android.content.Context
 import android.graphics.ImageFormat
 import android.hardware.camera2.CameraCharacteristics
-import android.hardware.camera2.CameraExtensionCharacteristics
 import android.media.MediaRecorder
 import android.net.Uri
 import android.os.Build
@@ -29,7 +28,7 @@ object Report {
                 appendLine("film: ${c.films.map { "${it.w}x${it.h}@${it.fps}" }}"); appendLine("recorder sizes: ${st.getOutputSizes(MediaRecorder::class.java)?.take(12)}"); appendLine("high speed: ${st.highSpeedVideoSizes?.map { s -> "$s ${st.getHighSpeedVideoFpsRangesFor(s).toList()}" }}")
             }
             if (Build.VERSION.SDK_INT >= 31) c.c[CameraCharacteristics.SCALER_STREAM_CONFIGURATION_MAP_MAXIMUM_RESOLUTION]?.let { appendLine("full sensor: jpeg ${it.getOutputSizes(ImageFormat.JPEG)?.toList()} yuv ${it.getOutputSizes(ImageFormat.YUV_420_888)?.toList()} raw ${it.getOutputSizes(ImageFormat.RAW_SENSOR)?.toList()}") }
-            if (Build.VERSION.SDK_INT >= 31 && c.listed) runCatching { val x = rig.cm.getCameraExtensionCharacteristics(c.id).supportedExtensions; val names = mapOf(CameraExtensionCharacteristics.EXTENSION_AUTOMATIC to "auto", 1 to "face", CameraExtensionCharacteristics.EXTENSION_BOKEH to "bokeh", CameraExtensionCharacteristics.EXTENSION_HDR to "hdr", CameraExtensionCharacteristics.EXTENSION_NIGHT to "night"); appendLine("extensions: ${x.map { names[it] ?: it }}") }
+            if (Build.VERSION.SDK_INT >= 31 && c.listed) Maker.describe(rig.cm, c.id).forEach(::appendLine)
             appendLine("known xiaomi switches: ${XiaomiTags.here(c).map { it.name }}")
             appendLine("own request keys: ${c.keys.filter { !it.startsWith("android.") && it !in common }.sorted()}"); appendLine("own session keys: ${c.sessionKeys.filter { !it.startsWith("android.") }.sorted()}")
         }.onFailure { appendLine("failed: $it") }
