@@ -95,7 +95,9 @@ internal class Painter(private val people: (ByteBuffer) -> FloatArray) {
     private fun soft(kind: Int) { GLES20.glTexParameteri(kind, GLES20.GL_TEXTURE_MIN_FILTER, GLES20.GL_LINEAR); GLES20.glTexParameteri(kind, GLES20.GL_TEXTURE_MAG_FILTER, GLES20.GL_LINEAR); GLES20.glTexParameteri(kind, GLES20.GL_TEXTURE_WRAP_S, GLES20.GL_CLAMP_TO_EDGE); GLES20.glTexParameteri(kind, GLES20.GL_TEXTURE_WRAP_T, GLES20.GL_CLAMP_TO_EDGE) }
     private fun make(fs: String): Int {
         fun sh(type: Int, src: String) = GLES20.glCreateShader(type).also { GLES20.glShaderSource(it, src); GLES20.glCompileShader(it); val ok = IntArray(1); GLES20.glGetShaderiv(it, GLES20.GL_COMPILE_STATUS, ok, 0); check(ok[0] == 1) { GLES20.glGetShaderInfoLog(it) } }
-        return GLES20.glCreateProgram().also { GLES20.glAttachShader(it, sh(GLES20.GL_VERTEX_SHADER, "attribute vec2 p; attribute vec2 t; varying vec2 q; void main(){ gl_Position = vec4(p, 0., 1.); q = t; }")); GLES20.glAttachShader(it, sh(GLES20.GL_FRAGMENT_SHADER, fs)); GLES20.glLinkProgram(it); val ok = IntArray(1); GLES20.glGetProgramiv(it, GLES20.GL_LINK_STATUS, ok, 0); check(ok[0] == 1) { GLES20.glGetProgramInfoLog(it) } }
+        return GLES20.glCreateProgram().also { GLES20.glAttachShader(it, sh(GLES20.GL_VERTEX_SHADER, "attribute vec2 p; attribute vec2 t; varying vec2 q; void main(){ gl_Position = vec4(p, 0., 1.); q = t; }")); GLES20.glAttachShader(it, sh(GLES20.GL_FRAGMENT_SHADER, fs)); GLES20.glLinkProgram(it); val ok = IntArray(1); GLES20.glGetProgramiv(it, GLES20.GL_LINK_STATUS, ok, 0); check(ok[0] == 1) { GLES20.glGetProgramInfoLog(it) }
+            // Each texture has its own plug from the start, used or not. Two kinds of textures on one plug, and a true graphics chip draws nothing at all: a black screen, and no word about it. Emulators let it pass.
+            GLES20.glUseProgram(it); PLUGS.forEachIndexed { i, n -> val l = GLES20.glGetUniformLocation(it, n); if (l >= 0) GLES20.glUniform1i(l, i) } }
     }
     private fun pad(old: Pad?, w: Int, hh: Int): Pad {
         if (old != null && old.w == w && old.h == hh) return old; old?.let { GLES20.glDeleteFramebuffers(1, intArrayOf(it.fbo), 0); GLES20.glDeleteTextures(1, intArrayOf(it.tex), 0) }
@@ -139,18 +141,18 @@ internal class Painter(private val people: (ByteBuffer) -> FloatArray) {
     private fun blur(br: Brush) {
         val long = 480; val w = long * ih / iw; val x = pad(a, w, long).also { a = it }; val y = pad(b, w, long).also { b = it }
         GLES20.glUseProgram(small); camera(small); uni(small, "k", 1f); uni(small, "px", 1f / w, 1f / long); uni(small, "on", 1f); masked(small); draw(small, UP, x)
-        GLES20.glUseProgram(spread); bind(spread, "s", 0, GLES20.GL_TEXTURE_2D, x.tex); val r = br.blur * .032f; uni(spread, "r", r * long / w * (if (br.bokeh == Bokeh.CINEMA && maskTurn % 180 == 0) .52f else 1f), r * (if (br.bokeh == Bokeh.CINEMA && maskTurn % 180 != 0) .52f else 1f)); uni(spread, "six", if (br.bokeh == Bokeh.HEXAGON) 1f else 0f); uni(spread, "swirl", if (br.bokeh == Bokeh.SWIRL) 1f else 0f, w.toFloat() / long); draw(spread, UP, y)
+        GLES20.glUseProgram(spread); bind("s", GLES20.GL_TEXTURE_2D, x.tex); val r = br.blur * .032f; uni(spread, "r", r * long / w * (if (br.bokeh == Bokeh.CINEMA && maskTurn % 180 == 0) .52f else 1f), r * (if (br.bokeh == Bokeh.CINEMA && maskTurn % 180 != 0) .52f else 1f)); uni(spread, "six", if (br.bokeh == Bokeh.HEXAGON) 1f else 0f); uni(spread, "swirl", if (br.bokeh == Bokeh.SWIRL) 1f else 0f, w.toFloat() / long); draw(spread, UP, y)
     }
     /** The whole picture out of focus, for the lights to come from. */
     private fun halo() {
         val long = 240; val w = long * ih / iw; val x = pad(d, w, long).also { d = it }; val y = pad(c, w, long).also { c = it }; plain(x, UP)
-        GLES20.glUseProgram(spread); bind(spread, "s", 0, GLES20.GL_TEXTURE_2D, x.tex); uni(spread, "r", .045f * long / w, .045f); uni(spread, "six", 0f); uni(spread, "swirl", 0f, 1f); draw(spread, UP, y)
+        GLES20.glUseProgram(spread); bind("s", GLES20.GL_TEXTURE_2D, x.tex); uni(spread, "r", .045f * long / w, .045f); uni(spread, "six", 0f); uni(spread, "swirl", 0f, 1f); draw(spread, UP, y)
     }
     private var d: Pad? = null
 
     private fun sheet(o: Sheet, br: Brush, corners: FloatArray, blurred: Boolean, k: Float, time: Long, alarm: Boolean = false) {
         if (!EGL14.eglMakeCurrent(dpy, o.egl, o.egl, glc)) return; GLES20.glUseProgram(all); camera(all); val people = hasMask && br.people
-        if (lut != 0) bind(all, "lut", 1, GLES20.GL_TEXTURE_2D, lut); if (blurred) bind(all, "far", 2, GLES20.GL_TEXTURE_2D, b!!.tex); masked(all); if (br.bloom > 0) bind(all, "halo", 4, GLES20.GL_TEXTURE_2D, c!!.tex); uni(all, "more", br.bloom, br.trick.toFloat(), if (alarm) 1f else 0f)
+        if (lut != 0) bind("lut", GLES20.GL_TEXTURE_2D, lut); if (blurred) bind("far", GLES20.GL_TEXTURE_2D, b!!.tex); masked(all); if (br.bloom > 0) bind("halo", GLES20.GL_TEXTURE_2D, c!!.tex); uni(all, "more", br.bloom, br.trick.toFloat(), if (alarm) 1f else 0f)
         uni(all, "k", k); uni(all, "tone", if (br.table != null) 1f else 0f); uni(all, "blur", if (blurred) 1f else 0f); uni(all, "face", if (people) br.smooth else 0f, if (people) br.glow else 0f, if (people) br.even else 0f); uni(all, "last", br.vignette, br.grain, if (br.bars) 1f else 0f); uni(all, "size", ih.toFloat(), iw.toFloat()); uni(all, "time", (now / 1_000_000 % 9973) / 9973f)
         GLES20.glViewport(0, 0, o.w, o.h); quad(all, corners); if (time != 0L) EGLExt.eglPresentationTimeANDROID(dpy, o.egl, time); EGL14.eglSwapBuffers(dpy, o.egl)
     }
@@ -181,12 +183,14 @@ internal class Painter(private val people: (ByteBuffer) -> FloatArray) {
     private fun uni(pr: Int, n: String, a: Float) = GLES20.glUniform1f(at(pr, n), a)
     private fun uni(pr: Int, n: String, a: Float, b: Float) = GLES20.glUniform2f(at(pr, n), a, b)
     private fun uni(pr: Int, n: String, a: Float, b: Float, c: Float) = GLES20.glUniform3f(at(pr, n), a, b, c)
-    private fun bind(pr: Int, n: String, unit: Int, kind: Int, t: Int) { GLES20.glActiveTexture(GLES20.GL_TEXTURE0 + unit); GLES20.glBindTexture(kind, t); GLES20.glUniform1i(at(pr, n), unit); GLES20.glActiveTexture(GLES20.GL_TEXTURE0) }
-    private fun camera(pr: Int) { bind(pr, "cam", 0, GLES11Ext.GL_TEXTURE_EXTERNAL_OES, tex); GLES20.glUniformMatrix4fv(at(pr, "m"), 1, false, m, 0) }
-    private fun masked(pr: Int) { GLES20.glUniform1i(at(pr, "who"), 3); if (mask != 0) bind(pr, "who", 3, GLES20.GL_TEXTURE_2D, mask); val (a, b) = when (maskTurn) { 90 -> 0f to 1f; 180 -> -1f to 0f; 270 -> 0f to -1f; else -> 1f to 0f }; uni(pr, "head", a, b) }
+    private fun bind(n: String, kind: Int, t: Int) { GLES20.glActiveTexture(GLES20.GL_TEXTURE0 + PLUGS.indexOf(n)); GLES20.glBindTexture(kind, t); GLES20.glActiveTexture(GLES20.GL_TEXTURE0) }
+    private fun camera(pr: Int) { bind("cam", GLES11Ext.GL_TEXTURE_EXTERNAL_OES, tex); GLES20.glUniformMatrix4fv(at(pr, "m"), 1, false, m, 0) }
+    private fun masked(pr: Int) { if (mask != 0) bind("who", GLES20.GL_TEXTURE_2D, mask); val (a, b) = when (maskTurn) { 90 -> 0f to 1f; 180 -> -1f to 0f; 270 -> 0f to -1f; else -> 1f to 0f }; uni(pr, "head", a, b) }
 
     companion object {
         private const val TAG = "Painter"; const val N = 256
+        /** Where each texture is plugged, the same in every program. */
+        private val PLUGS = listOf("cam", "lut", "far", "who", "halo", "s")
         private val PLACES = listOf(0f to 0f, 1f to 0f, 0f to 1f, 1f to 1f); private val UP = floatArrayOf(0f, 0f, 1f, 0f, 0f, 1f, 1f, 1f)
         private const val HEAD = "#extension GL_OES_EGL_image_external : require\nprecision highp float; varying vec2 q; uniform mat4 m; uniform samplerExternalOES cam; uniform float k; vec3 see(vec2 p){ return texture2D(cam, (m * vec4((p - .5) / k + .5, 0., 1.)).xy).rgb; } "
         /** From the picture to the mask, which was made head up. */
