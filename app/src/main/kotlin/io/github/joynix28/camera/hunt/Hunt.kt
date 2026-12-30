@@ -146,7 +146,8 @@ class Hunt(private val dir: File, private val rig: Rig, private val shell: Shell
     // ---------------------------------------------------------------- finishes
 
     private suspend fun finish(main: Cam, all: Map<String, List<Pair<String, Way>>>, bad: Set<String>, p: Prober, step: (Goal) -> Unit, yes: (Find) -> Unit) {
-        val none = listOf(emptyMap<String, String>()); val plain = Way(main.id); fun goal(k: String) = Goal(Gain.SWITCH, k, k, null, emptyList(), main); note("--- finishes")
+        val none = listOf(emptyMap<String, String>()); val plain = Way(main.id); note("--- finishes")
+        fun goal(k: String) = Goal(Gain.SWITCH, k, k, null, emptyList(), main)
         val template = p.known(main.id, all.values.flatten().flatMap { it.second.session.keys }.distinct() + FILTERS); note("known: $template")
         for ((key, ways) in all) { ensure(); step(goal(key)); for ((_, w) in ways) { if ("$w" in bad || w.session.keys.none { it in template }) continue; ensure()
             // The scene as it is, then with the setting, then as it is again: what does not come back has another reason.
