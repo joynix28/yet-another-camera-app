@@ -68,7 +68,7 @@ class ShellService @Keep constructor(ctx: Context) : IShell.Stub() {
     }
     override fun seen(): String { last = System.nanoTime(); return synchronized(sessions) { Dump.write(sessions.values.toList()) } }
     override fun changed(): String = synchronized(sessions) { changes.joinToString("\n").take(60_000) }
-    override fun log(): String { last = System.nanoTime(); return synchronized(said) { said.toString() } + tool("logcat", "-d", "-t", "4000", "-v", "time", most = 6_000_000).lines().filter { l -> LOG.any { l.contains(it, true) } && l.drop(18).firstOrNull() in "EWF" }.takeLast(160).joinToString("\n") { it.take(240) } }
+    override fun log(): String { last = System.nanoTime(); return synchronized(said) { said.toString() } + tool("logcat", "-d", "-t", "4000", "-v", "time", most = 6_000_000).lines().filter { l -> LOG.any { l.contains(it, true) } && (l.getOrNull(19) ?: ' ') in "EWF" }.takeLast(160).joinToString("\n") { it.take(240) } }
 
     private companion object {
         const val NAME = "com.android.shell"; const val MINE = "io.github.joynix28.camera"

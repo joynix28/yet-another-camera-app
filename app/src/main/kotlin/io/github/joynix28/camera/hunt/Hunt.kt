@@ -152,8 +152,9 @@ class Hunt(private val dir: File, private val rig: Rig, private val shell: Shell
             // The scene as it is, then with the setting, then as it is again: what does not come back has another reason.
             last.writeText("$w"); val a = p.looks(plain, none, false)[0]; val b = p.looks(w, none, false)[0]; val c = p.looks(plain, none, false)[0]; last.delete(); if (a == null || c == null) { note("$w: no picture"); continue }; if (b == null) { note("$w: refused"); continue }
             val k = change(a, b, c); note("$w: change %.2f  before ${short(a)} with ${short(b)} after ${short(c)}".format(k)); if (k > 1) { yes(Find(Gain.SWITCH, w, main.id, key, "%.1f".format(k))); break } } }
-        step(goal("filter")); if (FILTERS.all { it in template }) { val w = Way(main.id, session = mapOf(FILTERS[0] to "?[1]")); val r = p.looks(w, listOf(mapOf(FILTERS[1] to "?[0]")) + NUMBERS.map { mapOf(FILTERS[1] to "?[$it]") } + mapOf(FILTERS[1] to "?[0]"), true); val a = r.first(); val z = r.last()
-            if (a != null && z != null) NUMBERS.forEachIndexed { i, n -> val b = r[i + 1] ?: return@forEachIndexed; val k = change(a, b, z); note("filter $n: change %.2f ${short(b)}".format(k)); if (k > 1.5f) yes(Find(Gain.SWITCH, w.copy(session = w.session + (FILTERS[1] to "?[$n]")), main.id, "filter.$n", "%.1f".format(k))) } else note("filters: no picture") }
+        step(goal("filter")); if (!FILTERS.all { it in template }) return
+        val w = Way(main.id, session = mapOf(FILTERS[0] to "?[1]")); val off = mapOf(FILTERS[1] to "?[0]"); val r = p.looks(w, listOf(off) + NUMBERS.map { mapOf(FILTERS[1] to "?[$it]") } + off, true); val a = r.first(); val z = r.last(); if (a == null || z == null) { note("filters: no picture"); return }
+        NUMBERS.forEachIndexed { i, n -> val b = r[i + 1]; if (b != null) { val k = change(a, b, z); note("filter $n: change %.2f ${short(b)}".format(k)); if (k > 1.5f) yes(Find(Gain.SWITCH, w.copy(session = w.session + (FILTERS[1] to "?[$n]")), main.id, "filter.$n", "%.1f".format(k))) } }
     }
     private fun short(f: FloatArray) = f.joinToString(" ", "[", "]") { "%.1f".format(it) }
     /** How much of the difference is not chance. Above 1, the setting did it. */

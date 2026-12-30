@@ -156,12 +156,12 @@ internal class Prober(private val cm: CameraManager, private val note: (String) 
         val none = each.map { null }; val x = open(w.camera) ?: return none; var s: CameraCaptureSession? = null; val old = ArrayList<ImageReader>()
         try {
             val v = view(x.c, false).also(old::add); val all = x.c[CameraCharacteristics.SCALER_STREAM_CONFIGURATION_MAP]?.getOutputSizes(ImageFormat.YUV_420_888)?.toList().orEmpty()
-            val z = all.filter { it.width in 480..1280 }.minByOrNull { abs(it.width - 640) + abs(it.width * 3 - it.height * 4) } ?: Size(640, 480); val r = ImageReader.newInstance(z.width, z.height, ImageFormat.YUV_420_888, 3).also(old::add); val seen = ArrayBlockingQueue<FloatArray>(4); @Volatile var want = false
-            r.setOnImageAvailableListener({ q -> runCatching { q.acquireLatestImage()?.use { i -> if (want) seen.offer(measure(i)) } } }, eh)
+            val z = all.filter { it.width in 480..1280 }.minByOrNull { abs(it.width - 640) + abs(it.width * 3 - it.height * 4) } ?: Size(640, 480); val r = ImageReader.newInstance(z.width, z.height, ImageFormat.YUV_420_888, 3).also(old::add); val seen = ArrayBlockingQueue<FloatArray>(4); val want = java.util.concurrent.atomic.AtomicBoolean(false)
+            r.setOnImageAvailableListener({ q -> runCatching { q.acquireLatestImage()?.use { i -> if (want.get()) seen.offer(measure(i)) } } }, eh)
             s = session(x, w.mode, listOf(out(v.surface, w.lens), out(r.surface, w.lens)), request(x, CameraDevice.TEMPLATE_PREVIEW, w.session, 30)) ?: return none
             fun show(m: Map<String, String>, held: Boolean) = request(x, CameraDevice.TEMPLATE_PREVIEW, w.session + m, 30).also { it.addTarget(v.surface); it.addTarget(r.surface); if (held) { it.set(CaptureRequest.CONTROL_AE_LOCK, true); it.set(CaptureRequest.CONTROL_AWB_LOCK, true) } }.build()
             val eye = Eye(); s.setRepeatingRequest(show(emptyMap(), false), eye, h); if (!eye.settle(26, 2200)) return none
-            return each.map { m -> if (stop || x.dead != null) null else { s!!.setRepeatingRequest(show(m, hold), eye, h); eye.more(12, 1500); seen.clear(); want = true; val l = List(4) { seen.poll(900, TimeUnit.MILLISECONDS) }.filterNotNull(); want = false; if (l.isEmpty()) null else FloatArray(l[0].size) { k -> l.map { it[k] }.average().toFloat() } } }
+            return each.map { m -> if (stop || x.dead != null) null else { s!!.setRepeatingRequest(show(m, hold), eye, h); eye.more(12, 1500); seen.clear(); want.set(true); val l = List(4) { seen.poll(900, TimeUnit.MILLISECONDS) }.filterNotNull(); want.set(false); if (l.isEmpty()) null else FloatArray(l[0].size) { k -> l.map { it[k] }.average().toFloat() } } }
         } catch (e: Exception) { note("looks: ${short(e)}"); return none } finally { runCatching { s?.close() }; shut(x); old.forEach { q -> eh.post { runCatching { q.close() } } } }
     }
 

@@ -412,7 +412,7 @@
     <string name="x_stuck">La caméra ne répond plus. Redémarre le téléphone : ce qui l’a fait tomber ne sera pas redemandé.</string>
     <string name="x_nothing">Rien de caché n’a répondu cette fois. Envoie le fichier : il dit ce que le pilote a répondu.</string>
     <string name="x_found">Trouvé sur ce téléphone</string>
-    <string name="x_found_text">Déjà dans les modes : 50 MP, Vidéo et Cinéma.</string>
+    <string name="x_found_text">Déjà dans les modes : Ultra HD, Vidéo et Cinéma.</string>
     <string name="x_sets">Les rendus de la marque</string>
     <string name="x_sets_text">Ils ont changé l’image pendant la recherche. Les vidéos les prennent tous, les photos seulement les couleurs.</string>
     <string name="x_style">Couleurs %1$s %2$s</string>

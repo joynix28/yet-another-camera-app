@@ -413,7 +413,7 @@
     <string name="x_stuck">The camera no longer answers. Start the phone again: what made it fall will not be asked twice.</string>
     <string name="x_nothing">Nothing hidden answered this time. Send the file: it says what the driver replied.</string>
     <string name="x_found">Found on this phone</string>
-    <string name="x_found_text">Already in the modes: 50 MP, Video and Cinema.</string>
+    <string name="x_found_text">Already in the modes: Ultra HD, Video and Cinema.</string>
     <string name="x_sets">The maker’s finishes</string>
     <string name="x_sets_text">They changed the picture during the search. Films use them all, photos only the colours.</string>
     <string name="x_style">%1$s colours %2$s</string>
