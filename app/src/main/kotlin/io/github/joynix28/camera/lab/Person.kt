@@ -76,7 +76,7 @@ internal class Person(private val ctx: Context) {
     /** @return how much the most serious of them smiles, 0..1; null when there is nobody */
     fun smile(f: Frame, turn: Int): Float? { grinned = grin.follow({ x, y, side, angle, n -> f.cut(x, y, side, angle, n) }, f.w, f.h, up(turn), 3, grinned, 4, true); return grinned.filter { it.half > maxOf(f.w, f.h) * .025f }.minOfOrNull { it.smile } }
     /** Somebody has both eyes closed. Those who are far away are not looked at. */
-    fun asleep(f: Frame): Boolean = faces(f, 0).any { it.half > maxOf(f.w, f.h) * .03f && it.eyes < .32f }
+    fun asleep(f: Frame): Boolean = faces(f, 0).any { it.half > maxOf(f.w, f.h) * .03f && it.eyes < .42f }
     /** The first look takes a while: the networks are read. */
     fun warm() { runCatching { watch.warm(); flat }.onFailure { io.github.joynix28.camera.cam.Journal.note("! faces", it) } }
 

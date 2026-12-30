@@ -180,7 +180,7 @@ class Engine(private val ctx: Context, private val settings: Settings, private v
     private fun anew() { val p = plan ?: return; val apart = ext != null || lent(p, cam) != null; dropSession(); if (apart) { closeDevice(); open(p.camera) } else size() }
     /** A small picture of the scene without any style, to show what each would do. */
     suspend fun sample(w: Int = 96, h: Int = 128): Bitmap? { val d = CompletableDeferred<Bitmap?>(); if (_state.value.painted && painting) painter.snap(w, h, 0) { d.complete(it) } else return glance()?.let { android.graphics.BitmapFactory.decodeByteArray(it, 0, it.size) }?.let { Bitmap.createScaledBitmap(it, w, h, true) }; return withTimeoutOrNull(900) { d.await() } }
-    fun stop() = handler.post { lab.post { person.rest() }; want = null; eager = 0; stopping = true; if (_state.value.filming) endFilm(); freely { if (stopping) { stopping = false; plan = null; asked = null; dropSession(); closeDevice(); _state.update { it.copy(ready = false, seen = false, camera = null) } } } }
+    fun stop() = handler.post { serious = true; lab.post { person.rest() }; want = null; eager = 0; stopping = true; if (_state.value.filming) endFilm(); freely { if (stopping) { stopping = false; plan = null; asked = null; dropSession(); closeDevice(); _state.update { it.copy(ready = false, seen = false, camera = null) } } } }
     /** Same, and only comes back once the camera is free for somebody else. */
     suspend fun stopped() { val d = CompletableDeferred<Unit>(); stop(); fun gone(n: Int) { if (leaving == null && coming == 0 && !stopping || n > 60) d.complete(Unit) else handler.postDelayed({ gone(n + 1) }, 40) }; handler.post { gone(0) }; withTimeoutOrNull(4500) { d.await() } }
 
@@ -783,8 +783,8 @@ class Engine(private val ctx: Context, private val settings: Settings, private v
     }
 
     /** Everybody smiles: [Deck] knows whether a photo may be taken now. */
-    var smiled: (() -> Unit)? = null; private var grins = 0; private var serious = false; private var grinAt = 0L
-    /** The photo goes when the last one smiles; for the next, somebody has to be serious again first. */
+    var smiled: (() -> Unit)? = null; private var grins = 0; @Volatile private var serious = true; private var grinAt = 0L
+    /** The photo goes when the last one smiles, once each time the app is opened; for the next, somebody has to be serious again first. */
     private fun smiles(f: () -> Frame) {
         val m = plan?.mode; val now = SystemClock.uptimeMillis(); if (!settings.smiles.value || m != Mode.AUTO && m != Mode.PORTRAIT || now < grinAt) return; val z = _state.value; if (z.work != null || z.row > 0) { grins = 0; return }
         val s = runCatching { f().use { person.smile(it, turnNow()) } }.onFailure { Journal.note("! smile", it) }.getOrNull(); val end = SystemClock.uptimeMillis(); grinAt = end + maxOf(150L, (end - now) * 3)
@@ -792,7 +792,7 @@ class Engine(private val ctx: Context, private val settings: Settings, private v
     }
     /** Looks at the photo that was just saved, small, once it is out of the way. */
     private fun blinks(u: Uri) { val m = plan?.mode; if (!settings.blinks.value || m != Mode.AUTO && m != Mode.PORTRAIT && m != Mode.NIGHT || _state.value.row > 0) return
-        Thread { runCatching { val b = android.graphics.ImageDecoder.decodeBitmap(android.graphics.ImageDecoder.createSource(ctx.contentResolver, u)) { d, i, _ -> d.allocator = android.graphics.ImageDecoder.ALLOCATOR_SOFTWARE; val k = maxOf(i.size.width, i.size.height) / 1100f; if (k > 1) d.setTargetSize((i.size.width / k).toInt(), (i.size.height / k).toInt()) }; if (Frame.of(b).use(person::asleep) && trouble.value == null) trouble.value = Trouble.BLINK }.onFailure { Journal.note("! blinks", it) } }.apply { priority = Thread.MIN_PRIORITY }.start() }
+        Thread { runCatching { val b = android.graphics.ImageDecoder.decodeBitmap(android.graphics.ImageDecoder.createSource(ctx.contentResolver, u)) { d, i, _ -> d.allocator = android.graphics.ImageDecoder.ALLOCATOR_SOFTWARE; val k = maxOf(i.size.width, i.size.height) / 1100f; if (k > 1) d.setTargetSize((i.size.width / k).toInt(), (i.size.height / k).toInt()) }; if (Frame.of(b).use(person::asleep)) { Journal.note("closed eyes"); if (trouble.value == null) trouble.value = Trouble.BLINK } }.onFailure { Journal.note("! blinks", it) } }.apply { priority = Thread.MIN_PRIORITY }.start() }
 
     /** Light, movement, edges, codes: everything that only needs luma. */
     private fun study(y: java.nio.ByteBuffer, w: Int, h: Int, stride: Int) {

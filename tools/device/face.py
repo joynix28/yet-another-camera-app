@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: GPL-3.0-or-later
 """A face in front of the lens: found, made up and dressed, on the screen, in the photo, in the film and in the gallery.
-The face is a drawing of ours, doll.png, hung in front of the pretend camera: see .github/workflows/build.yml.
+The face is a drawing of ours, doll.png, hung in front of the pretend camera: see .github/workflows/build.yml. It smiles in another drawing, and sleeps in a third.
 
     python3 tools/device/face.py app.apk out
 """
-import subprocess, sys, time
+import pathlib, subprocess, sys, time
 from phone import *
 
 def rose(p):
@@ -32,4 +32,14 @@ if tap("Effects"):
 start("--es mode AUTO --es wear glam=NONE"); time.sleep(5); photo("bare"); start("--es page REVIEW"); time.sleep(5); shot("review")
 if tap("Effects"):
     time.sleep(4); tap("Face"); time.sleep(1); tap("Make-up"); time.sleep(6); tap("Fresh"); time.sleep(3); shot("retouch"); had = media("images"); tap("Save"); p = taken("images", had, "retouch"); p and show(p, "retouch-photo"); crash("retouch")
-print(notes("face", "mirror", ": !")); [bad.append(l) for l in notes("! mirror", "! faces").splitlines()]; end("face")
+# Smile to shoot, and closed eyes: another drawing takes the place of the first one on the wall.
+def hang(f): print(adb("emu", "virtualscene-image", "wall", str(pathlib.Path(__file__).resolve().parent / f)).strip())
+start("--es mode AUTO --es wear glam=NONE --es quality FAST --es smiles on"); time.sleep(10); had = media("images"); time.sleep(6); len(media("images")) > len(had) and bad.append("smile: a photo of somebody serious")
+hang("doll-smile.jpg"); p = taken("images", had, "smile"); shot("smile"); p and show(p, "smile-photo"); time.sleep(12); n = len(media("images")) - len(had); print("photos of one smile", n); n > 1 and bad.append(f"smile: {n} photos of the same one")
+start("--es mode AUTO --es smiles off"); hang("doll-asleep.jpg"); time.sleep(6); "closed eyes" in journal() and bad.append("closed eyes: said of open ones"); photo("asleep")
+for _ in range(10):
+    if "closed eyes" in journal(): break
+    time.sleep(2)
+else: bad.append("closed eyes: nothing said")
+shot("asleep"); hang("doll.png")
+print(notes("face", "mirror", "smile", "eyes", ": !")); [bad.append(l) for l in notes("! mirror", "! faces").splitlines()]; end("face")
