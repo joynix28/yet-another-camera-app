@@ -172,10 +172,11 @@ class Hunt(private val dir: File, private val rig: Rig, private val shell: Shell
 
     private val lesson = File(dir, "hunt.learning"); private val _learning = MutableStateFlow(lesson.exists()); val learning: StateFlow<Boolean> = _learning
     /** Watches the cameras until [learned]: the maker's own app shows how it asks for what it gets. */
-    suspend fun learn(): Boolean { val ok = shell.use { it.watch(true); true } == true; if (ok) runCatching { lesson.createNewFile() }; _learning.value = ok; return ok }
-    /** @return how many things were seen */
-    suspend fun learned(): Int {
-        if (!_learning.value) return 0; _learning.value = false; lesson.delete(); val l = shell.use { it.watch(false); val s = it.seen() to it.changed(); s } ?: return -1; val seen = runCatching { Dump.of(l.first) }.getOrDefault(emptyList()); val w = seen.flatMap(Dump::ways)
+    suspend fun learn(): Boolean { val ok = shell.use { it.watch(true); true } == true; since = SystemClock.elapsedRealtime(); if (ok) runCatching { lesson.createNewFile() }; _learning.value = ok; return ok }
+    private var since = 0L
+    /** @return how many things were seen, or null when there is nothing to look at yet */
+    suspend fun learned(): Int? {
+        if (!_learning.value || since > 0 && SystemClock.elapsedRealtime() - since < 4000) return null; _learning.value = false; lesson.delete(); val l = shell.use { it.watch(false); val s = it.seen() to it.changed(); s } ?: return -1; val seen = runCatching { Dump.of(l.first) }.getOrDefault(emptyList()); val w = seen.flatMap(Dump::ways)
         runCatching { taught.writeText(JSONArray(w.map { JSONObject().put("gain", it.first.name).put("way", it.second.json()) }).toString()); File(dir, "hunt.seen").writeText("${java.util.Date()}\n" + seen.joinToString("\n") + "\n" + l.second) }
         Journal.note("learnt: ${seen.size} sessions, ${w.size} ways"); return w.size
     }

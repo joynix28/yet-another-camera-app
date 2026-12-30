@@ -42,9 +42,9 @@ internal object Dump {
         return Seen(a, camera, n, l, tags.filter { !it.key.startsWith("android.") && !mine.containsMatchIn(it.key) }, if (r?.size == 2) r[0].toInt() to r[1].toInt() else null)
     }
 
-    private val known = Regex("""0x[0-9a-f]+ \(([\w.]+)\) with type \d+ \((\w+)\)""")
+    private val known = Regex("""0x[0-9a-f]+ \(([\w.]+)\) with type \d+ \((\w+)\) defined in section ([\w.]+)""")
     /** Every setting of the maker this driver knows, with the letter of its kind. */
-    fun names(t: String): Map<String, Char> { val at = t.indexOf("== Vendor tags"); return if (at < 0) emptyMap() else known.findAll(t, at).associate { it.groupValues[1] to (letters[it.groupValues[2]] ?: '?') } }
+    fun names(t: String): Map<String, Char> { val at = t.indexOf("== Vendor tags"); return if (at < 0) emptyMap() else known.findAll(t, at).associate { "${it.groupValues[3]}.${it.groupValues[1]}" to (letters[it.groupValues[2]] ?: '?') } }
 
     /** Every setting of a request: name, kind, how many, then the values between brackets on the lines below. */
     fun tags(t: String): Map<String, String> {

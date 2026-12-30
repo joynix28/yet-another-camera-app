@@ -1,0 +1,255 @@
+  12-30 08:11:08 : ADD device 1, reason: (Device added)
+== Camera device 1 dynamic info: ==
+  Device 1 is closed, no client instance
+== Camera device 10 dynamic info: ==
+  12-30 08:11:53 : Device 10 is open. Client instance dump:
+    Client priority score: 0 state: 2
+    Client PID: 2124
+    Client package: io.github.joynix28.camera
+  CameraDeviceClient[10] (0x73343d50a030) dump:
+    Current client UID 10209
+    State:
+      Request ID counter: 1
+      No input stream configured.
+      Current output stream/surface IDs:
+        Stream 1 Surface 0
+        Stream 0 Surface 0
+        Stream 2 Surface 0
+    Latest received frame:
+      Dumping camera metadata array: 62 / 62 entries, 240 / 240 bytes of extra data.
+        Version: 1, Flags: 00000000
+        android.colorCorrection.mode (00000): byte[1]
+          [FAST ]
+        android.colorCorrection.transform (00001): rational[9]
+          [(128 / 128) (0 / 128) ]
+          [(0 / 128) (0 / 128) ]
+          [(128 / 128) (0 / 128) ]
+          [(0 / 128) (0 / 128) ]
+          [(128 / 128) ]
+        android.colorCorrection.gains (00002): float[4]
+          [1.00000000 1.00000000 1.00000000 1.00000000 ]
+        android.colorCorrection.aberrationMode (00003): byte[1]
+          [OFF ]
+        android.control.aeAntibandingMode (10000): byte[1]
+          [AUTO ]
+        android.control.aeExposureCompensation (10001): int32[1]
+          [0 ]
+        android.control.aeLock (10002): byte[1]
+          [OFF ]
+        android.control.aeMode (10003): byte[1]
+          [ON ]
+        android.control.aeTargetFpsRange (10005): int32[2]
+          [2 30 ]
+        android.control.aePrecaptureTrigger (10006): byte[1]
+          [IDLE ]
+        android.control.afMode (10007): byte[1]
+          [AUTO ]
+        android.control.afTrigger (10009): byte[1]
+          [IDLE ]
+        android.control.awbLock (1000a): byte[1]
+          [OFF ]
+        android.control.awbMode (1000b): byte[1]
+          [AUTO ]
+        android.control.captureIntent (1000d): byte[1]
+          [PREVIEW ]
+        android.control.effectMode (1000e): byte[1]
+          [OFF ]
+        android.control.mode (1000f): byte[1]
+          [AUTO ]
+        android.control.sceneMode (10010): byte[1]
+          [DISABLED ]
+        android.control.videoStabilizationMode (10011): byte[1]
+          [OFF ]
+        android.control.aeState (1001f): byte[1]
+          [CONVERGED ]
+        android.control.afState (10020): byte[1]
+          [INACTIVE ]
+        android.control.awbState (10022): byte[1]
+          [CONVERGED ]
+        android.control.zoomRatio (1002f): float[1]
+          [1.00000000 ]
+        android.control.autoframing (10037): byte[1]
+          [OFF ]
+        android.edge.mode (30000): byte[1]
+          [OFF ]
+        android.flash.mode (40002): byte[1]
+          [OFF ]
+        android.flash.state (40005): byte[1]
+          [UNAVAILABLE ]
+        android.hotPixel.mode (60000): byte[1]
+          [OFF ]
+        android.jpeg.orientation (70003): int32[1]
+          [0 ]
+        android.jpeg.quality (70004): byte[1]
+          [85 ]
+        android.jpeg.thumbnailQuality (70005): byte[1]
+          [85 ]
+        android.jpeg.thumbnailSize (70006): int32[2]
+          [0 0 ]
+        android.lens.aperture (80000): float[1]
+          [4.00000000 ]
+        android.lens.focalLength (80002): float[1]
+          [1.00000000 ]
+        android.lens.focusDistance (80003): float[1]
+          [2.00000000 ]
+        android.lens.opticalStabilizationMode (80004): byte[1]
+          [OFF ]
+        android.lens.state (80009): byte[1]
+          [STATIONARY ]
+        android.noiseReduction.mode (a0000): byte[1]
+          [OFF ]
+        android.request.id (c0001): int32[1]
+          [0 ]
+        android.request.metadataMode (c0003): byte[1]
+          [FULL ]
+        android.request.pipelineDepth (c0009): byte[1]
+          [4 ]
+        android.scaler.cropRegion (d0000): int32[4]
+          [0 0 1279 959 ]
+        android.scaler.rotateAndCrop (d0011): byte[1]
+          [NONE ]
+        android.sensor.exposureTime (e0000): int64[1]
+          [10000000 ]
+        android.sensor.frameDuration (e0001): int64[1]
+          [62500000 ]
+        android.sensor.sensitivity (e0002): int32[1]
+          [200 ]
+        android.sensor.timestamp (e0010): int64[1]
+          [60836919613 ]
+        android.sensor.neutralColorPoint (e0012): rational[3]
+          [(1023 / 1) (1023 / 1) ]
+          [(1023 / 1) ]
+        android.sensor.noiseProfile (e0013): double[8]
+          [1.00000000 0.00000100 1.00000000 0.00000100 ]
+          [1.00000000 0.00000100 1.00000000 0.00000100 ]
+        android.sensor.testPatternMode (e0018): int32[1]
+          [OFF ]
+        android.sensor.rollingShutterSkew (e001a): int64[1]
+          [50000 ]
+        android.shading.mode (100000): byte[1]
+          [OFF ]
+        android.statistics.faceDetectMode (110000): byte[1]
+          [OFF ]
+        android.statistics.sharpnessMapMode (110002): byte[1]
+          [OFF ]
+        android.statistics.hotPixelMapMode (110003): byte[1]
+          [OFF ]
+        android.statistics.sceneFlicker (11000e): byte[1]
+          [NONE ]
+        android.statistics.lensShadingMapMode (110010): byte[1]
+          [OFF ]
+        android.blackLevel.lock (160000): byte[1]
+          [OFF ]
+        android.distortionCorrection.mode (1b0000): byte[1]
+          [OFF ]
+        android.flash.strengthLevel (40006): int32[1]
+          [262150 ]
+        android.control.autoframingState (10039): byte[1]
+          [INACTIVE ]
+        android.request.frameCount (c0000): int32[1]
+          [37 ]
+  Device dump:
+    Device status: ACTIVE
+    Stream configuration:
+    Operation mode: NORMAL (0) 
+      No input stream.
+    Stream[0]: Output
+      Consumer name: SurfaceView[io.github.joynix28.camera/io.github.joynix28.camera.ui.MainActivity]#1(BLAST Consumer)1
+      State: 4
+      Dims: 1280 x 960, format 0x1, dataspace 0x0
+      Max size: 0
+      Combined usage: 0x20930, max HAL buffers: 4
+      Dynamic Range Profile: 0x1
+      Color Space: -1
+      Stream use case: 0
+      Timestamp base: 0
+      Frames produced: 38, last timestamp: 60836919613 ns
+      Total buffers: 7, currently dequeued: 4, currently cached: 0
+      Latency histogram for wait on max_buffers (33) samples
+       33     66     99    132    165    198    231    264    297    inf (max ms)
+     12.12   0.00   6.06   9.09   21.21   9.09   6.06   3.03   15.15   18.18 (%)
+      DequeueBuffer latency histogram: (42) samples
+        5     10     15     20     25     30     35     40     45    inf (max ms)
+     88.10   2.38   0.00   0.00   0.00   2.38   0.00   0.00   0.00   7.14 (%)
+    Stream[1]: Output
+      Consumer name: ImageReader-1280x960f21m4-2124-0
+      State: 4
+      Dims: 1280 x 960, format 0x21, dataspace 0x8c20000
+      Max size: 1228808
+      Combined usage: 0x20033, max HAL buffers: 4
+      Dynamic Range Profile: 0x1
+      Color Space: -1
+      Stream use case: 0
+      Timestamp base: 0
+      Frames produced: 0, last timestamp: 0 ns
+      Total buffers: 8, currently dequeued: 0, currently cached: 0
+    Stream[2]: Output
+      Consumer name: ImageReader-1280x960f23m3-2124-1
+      State: 4
+      Dims: 1280 x 960, format 0x23, dataspace 0x8c20000
+      Max size: 0
+      Combined usage: 0x20033, max HAL buffers: 4
+      Dynamic Range Profile: 0x1
+      Color Space: -1
+      Stream use case: 0
+      Timestamp base: 0
+      Frames produced: 38, last timestamp: 60836919613 ns
+      Total buffers: 7, currently dequeued: 4, currently cached: 0
+      Latency histogram for wait on max_buffers (25) samples
+       33     66     99    132    165    198    231    264    297    inf (max ms)
+     100.00   0.00   0.00   0.00   0.00   0.00   0.00   0.00   0.00   0.00 (%)
+      DequeueBuffer latency histogram: (42) samples
+        5     10     15     20     25     30     35     40     45    inf (max ms)
+     83.33   0.00   0.00   0.00   2.38   0.00   0.00   0.00   0.00   14.29 (%)
+    Camera3 Buffer Manager:
+      Total stream sets: 0
+    In-flight requests:
+      Frame 38 |  Timestamp: 0, metadata arrived: false, buffers left: 2
+      Frame 39 |  Timestamp: 0, metadata arrived: false, buffers left: 2
+      Frame 40 |  Timestamp: 0, metadata arrived: false, buffers left: 2
+      Frame 41 |  Timestamp: 0, metadata arrived: false, buffers left: 2
+    ProcessCaptureRequest latency histogram: (42) samples
+       40     80    120    160    200    240    280    320    360    inf (max ms)
+     92.86   7.14   0.00   0.00   0.00   0.00   0.00   0.00   0.00   0.00 (%)
+    Last request sent:
+      Dumping camera metadata array: 46 / 46 entries, 48 / 48 bytes of extra data.
+        Version: 1, Flags: 00000001
+        android.colorCorrection.mode (00000): byte[1]
+          [FAST ]
+        android.colorCorrection.aberrationMode (00003): byte[1]
+          [OFF ]
+        android.control.aeAntibandingMode (10000): byte[1]
+          [AUTO ]
+        android.control.aeExposureCompensation (10001): int32[1]
+          [0 ]
+        android.control.aeLock (10002): byte[1]
+          [OFF ]
+        android.control.aeMode (10003): byte[1]
+          [ON ]
+        android.control.aeTargetFpsRange (10005): int32[2]
+          [2 30 ]
+        com.xiaomi.sessionparams.clientName (80010003): byte[9]
+          [99 111 109 46 97 46 98 99 0 ]
+        xiaomi.app.module (80010004): int32[1]
+          [163 ]
+        com.xiaomi.snapshot.gpsLocation (80010005): float[2]
+          [48.80000000 2.30000000 ]
+        com.xiaomi.sessionparams.processId (80010006): int32[1]
+          [1234 ]
+        org.codeaurora.qcamera3.sessionParameters.EISMode (80010007): int64[1]
+          [0 ]
+== Camera Provider HAL internal/0 (v2.5, remote) static info: 2 devices: ==
+== Vendor tags: ==
+  Dumping vendor tag descriptors for vendor with id 12551620819983530877 
+  Dumping configured vendor tag descriptors: None set
+  Dumping vendor tag descriptors for vendor with id 8932615658386372252 
+  Dumping configured vendor tag descriptors: 16 entries
+    0x84000000 (DefaultPhysicalCamId) with type 1 (int32) defined in section com.google.hal.logicalcamera
+    0x84000001 (3a.hybrid_ae_enable) with type 1 (int32) defined in section com.google.pixel.experimental2016
+    0x84000002 (request.disable_hdrplus) with type 0 (byte) defined in section com.google.pixel.experimental2017
+    0x84000003 (hdrplus.PayloadFrames) with type 1 (int32) defined in section com.google.internal
+    0x84000004 (ProcessingMode) with type 0 (byte) defined in section com.google.internal
+    0x84000005 (thermal_throttling) with type 0 (byte) defined in section com.google.internal
+    0x84000006 (OutputIntent) with type 0 (byte) defined in section com.google.internal
+    0x84000007 (AvailableNonWarpedYuvSizes) with type 1 (int32) defined in section com.google.internal
+    0x84000008 (NonWarpedYuvStreamId) with type 1 (int32) defined in section com.google.internal

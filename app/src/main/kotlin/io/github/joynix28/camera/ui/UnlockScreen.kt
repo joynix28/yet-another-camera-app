@@ -32,7 +32,8 @@ import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import androidx.lifecycle.compose.LifecycleResumeEffect
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.joynix28.camera.Deck
 import io.github.joynix28.camera.R
@@ -57,7 +58,7 @@ internal fun Unlock(deck: Deck) {
     val h by deck.hunt.state.collectAsStateWithLifecycle(); val finds by deck.hunt.finds.collectAsStateWithLifecycle(); val step by deck.shell.step.collectAsStateWithLifecycle(); val learning by deck.hunt.learning.collectAsStateWithLifecycle()
     val ctx = LocalContext.current; val uri = LocalUriHandler.current; val scope = rememberCoroutineScope(); var said by remember { mutableStateOf<Int?>(null) }; val own = remember { ctx.packageManager.getLaunchIntentForPackage("com.android.camera") }
     // Back from Shizuku or from the maker's app: what changed there is looked at again.
-    LifecycleResumeEffect(learning) { deck.shell.look(); if (learning) scope.launch { val n = deck.hunt.learned(); said = if (n > 0) R.string.x_learnt else R.string.x_learnt_none; if (n > 0) deck.hunt.start() }; onPauseOrDispose { } }
+    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { deck.shell.look(); if (learning) scope.launch { val n = deck.hunt.learned() ?: return@launch; said = if (n > 0) R.string.x_learnt else R.string.x_learnt_none; if (n > 0) deck.hunt.start() } }
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).navigationBarsPadding().padding(bottom = 30.dp), Arrangement.spacedBy(12.dp)) {
         Say(stringResource(R.string.x_text), Modifier.padding(horizontal = 6.dp), color = Ink.soft)
         if (h.running) Part(R.string.x_going) {

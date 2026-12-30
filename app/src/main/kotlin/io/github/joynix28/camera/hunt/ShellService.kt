@@ -68,13 +68,13 @@ class ShellService @Keep constructor(ctx: Context) : IShell.Stub() {
     }
     override fun seen(): String { last = System.nanoTime(); return synchronized(sessions) { Dump.write(sessions.values.toList()) } }
     override fun changed(): String = synchronized(sessions) { changes.joinToString("\n").take(60_000) }
-    override fun log(): String { last = System.nanoTime(); return synchronized(said) { said.toString() } + tool("logcat", "-d", "-t", "4000", "-v", "time", most = 6_000_000).lines().filter { l -> LOG.any { l.contains(it, true) } && (l.getOrNull(19) ?: ' ') in "EWF" }.takeLast(160).joinToString("\n") { it.take(240) } }
+    override fun log(): String { last = System.nanoTime(); return synchronized(said) { said.toString() } + tool("logcat", "-d", "-t", "4000", "-v", "time", most = 6_000_000).lines().filter { l -> (l.getOrNull(19) ?: ' ') in "EWF" && l.drop(21).substringBefore('(').let { t -> LOG.any { t.contains(it, true) } } }.distinctBy { it.drop(19) }.takeLast(200).joinToString("\n") { it.take(240) } }
 
     private companion object {
         const val NAME = "com.android.shell"; const val MINE = "io.github.joynix28.camera"
         /** Never read, even though they are about the camera of this phone and no more. */
         val WORDS = listOf("serial", "imei", "token", "key", "sn]")
-        val LOG = listOf("camx", "chi", "camera", "mivi")
+        val LOG = listOf("camx", "chi", "camera", "mivi", "gralloc")
         val TAGS = listOf("xiaomi.remosaic.enabled", "com.xiaomi.qcfa.expectSize", "com.xiaomi.control.qcfa.isSuperRemosaic", "xiaomi.app.module", "com.xiaomi.sessionparams.clientName", "com.xiaomi.sessionparams.operation", "com.xiaomi.sessionparams.customizeFunctionMask", "com.xiaomi.sessionparams.stylizationType", "com.xiaomi.camera.stylizationType", "xiaomi.videofilter.enabled", "xiaomi.videofilter.filterApplied", "com.xiaomi.sessionparams.EnableVideoHDR", "xiaomi.pro.video.log.enabled", "xiaomi.pro.video.movie.enabled", "xiaomi.video.cinelook.enabled", "xiaomi.superResolution.enabled", "xiaomi.mfnr.enabled", "xiaomi.hdr.enabled", "xiaomi.supernight.enabled")
     }
 }

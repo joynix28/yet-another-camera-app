@@ -4,12 +4,15 @@
 
     python3 tools/device/hunt.py app.apk out [shizuku.apk]
 """
-import pathlib, re, subprocess, sys, time
+import base64, pathlib, re, subprocess, sys, time
 
 APP = "io.github.joynix28.camera"; SHIZUKU = "moe.shizuku.privileged.api"; apk, out = sys.argv[1], pathlib.Path(sys.argv[2]); out.mkdir(parents=True, exist_ok=True); bad = []; other = sys.argv[3] if len(sys.argv) > 3 and pathlib.Path(sys.argv[3]).exists() else None
 def adb(*a, **k): return subprocess.run(["adb", *a], capture_output=True, text=True, timeout=180, errors="replace", **k).stdout
 def sh(c): return adb("shell", c)
 def shot(n): (out / f"{n}.png").write_bytes(subprocess.run(["adb", "exec-out", "screencap", "-p"], capture_output=True, timeout=60).stdout)
+def show(n):
+    """A small copy in the text of the run: it can be looked at when no branch keeps the pictures."""
+    subprocess.run(["convert", str(out / f"{n}.png"), "-resize", "360x", "-quality", "45", "/tmp/s.jpg"]); print("PIC", n, base64.b64encode(pathlib.Path("/tmp/s.jpg").read_bytes()).decode())
 def journal(): return adb("logcat", "-d", "-s", "Journal:I", "-v", "time")
 def start(*extra): sh(f"am start -W -n {APP}/.ui.MainActivity " + " ".join(extra))
 def crash(n):
@@ -33,8 +36,10 @@ if other:
     cam = next((p for p in ("com.android.camera2", "com.google.android.GoogleCamera", "com.android.camera") if p in sh("pm list packages")), None); print("other camera", cam)
     if cam:
         for p in ("CAMERA", "RECORD_AUDIO", "ACCESS_FINE_LOCATION", "READ_MEDIA_IMAGES", "READ_MEDIA_VIDEO"): sh(f"pm grant {cam} android.permission.{p}")
-        adb("logcat", "-c"); start("--es learn 1"); time.sleep(6); shot("lesson-0"); sh(f"am start -W -a android.media.action.STILL_IMAGE_CAMERA -p {cam}"); time.sleep(12); shot("lesson-1"); start("--es page SETTINGS"); time.sleep(10); shot("lesson-2"); l = re.search(r"learnt: (\d+) sessions", journal()); print("lesson", l and l.group(0)); crash("lesson")
+        adb("logcat", "-c"); start("--es learn 1"); time.sleep(6); shot("lesson-0"); sh(f"am start -W -a android.media.action.STILL_IMAGE_CAMERA -p {cam}"); time.sleep(12); shot("lesson-1"); start("--es page SETTINGS"); time.sleep(3); shot("lesson-2"); time.sleep(20); l = re.search(r"learnt: (\d+) sessions", journal()); print("lesson", l and l.group(0)); crash("lesson")
         if not l or int(l[1]) < 1: bad.append("lesson: nothing seen"); print(journal()[-3000:])
 adb("root"); time.sleep(4); adb("wait-for-device")
 for f in ("hunt.txt", "hunt.seen", "hunt.ways"): t = sh(f"cat /data/data/{APP}/files/{f}"); (out / f).write_text(t); print(f"---- {f}, {len(t)} letters"); print(t[:7000]); print("...", t[-2500:] if len(t) > 9500 else "")
+for n in ("unlock-alone-going", "unlock-alone", "unlock-shizuku", "lesson-0", "lesson-1", "lesson-2"):
+    if (out / f"{n}.png").exists(): show(n)
 print("\n".join(bad) or "all good"); sys.exit(1 if bad else 0)
