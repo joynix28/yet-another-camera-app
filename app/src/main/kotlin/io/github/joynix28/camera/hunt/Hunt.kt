@@ -72,11 +72,11 @@ class Hunt(private val dir: File, private val rig: Rig, private val shell: Shell
         val formats = listOf(ImageFormat.JPEG, ImageFormat.YUV_420_888, ImageFormat.RAW_SENSOR); val sizes = whole(c); val read = HardwareBuffer.USAGE_CPU_READ_OFTEN or Prober.MARK; val still = if (xiaomi) mapOf("xiaomi.remosaic.enabled" to "?[1]") else emptyMap()
         val modes = if (xiaomi) listOf(0x9001, 0x80F3, 0x9007, 0x9004, 0, 0x8001) else listOf(0)
         return sizes.take(if (xiaomi) 2 else 1).flatMap { z -> modes.flatMap { m -> formats.map { f -> Way(door.first, m, z.width, z.height, f, read, 0, door.second, emptyMap(), still) } } } +
-            if (xiaomi) sizes.take(1).flatMap { z -> listOf(0x9001, 0x9007).flatMap { m -> formats.take(2).map { f -> Way(door.first, m, z.width, z.height, f, read, 0, door.second, mapOf("xiaomi.app.module" to "?[167]"), still) } } } else emptyList()
+            if (xiaomi) sizes.take(1).flatMap { z -> listOf(0x9001, 0x9007).flatMap { m -> formats.take(2).map { f -> Way(door.first, m, z.width, z.height, f, read, 0, door.second, mapOf("xiaomi.app.module" to "?[167]"), still) } } + listOf(0x9001, 0x9007).map { m -> Way(door.first, m, z.width, z.height, ImageFormat.YUV_420_888, read, 0, door.second, mapOf("xiaomi.app.module" to "?[167]", CLIENT), still) } } else emptyList()
     }
     private fun film(c: Cam, door: Pair<String, String?>, w: Int, h: Int, fps: Int): List<Way> {
         val modes = if (!xiaomi) listOf(0) else if (fps == 120) listOf(0x801E, 0x8078, 0) else if (fps == 60) listOf(0, 0x8004, 0x803C) else listOf(0, 0x8004)
-        return modes.map { Way(door.first, it, w, h, ImageFormat.PRIVATE, 0, fps, door.second) } + if (xiaomi) modes.filter { it != 0 }.map { Way(door.first, it, w, h, ImageFormat.PRIVATE, 0, fps, door.second, mapOf("xiaomi.app.module" to "?[162]")) } else emptyList()
+        return modes.map { Way(door.first, it, w, h, ImageFormat.PRIVATE, 0, fps, door.second) } + if (xiaomi) modes.filter { it != 0 }.map { Way(door.first, it, w, h, ImageFormat.PRIVATE, 0, fps, door.second, mapOf("xiaomi.app.module" to "?[162]")) } + (if (fps == 60) listOf(Way(door.first, 0x8004, w, h, ImageFormat.PRIVATE, 0, fps, door.second, mapOf("xiaomi.app.module" to "?[162]", CLIENT))) else emptyList()) else emptyList()
     }
     /** What the maker's circuits can do to the picture, by the name of the setting. */
     private fun finishes(m: Cam): List<Pair<String, Way>> = if (!xiaomi) emptyList() else buildList {
@@ -187,6 +187,8 @@ class Hunt(private val dir: File, private val rig: Rig, private val shell: Shell
         .flatMap { w -> val few = w.session.filterKeys { k -> SAID.any { k.contains(it, true) } }; listOf(w, w.copy(session = few), w.copy(session = emptyMap()), w.copy(camera = door.first, lens = door.second, session = few)) }.distinct()
 
     private companion object {
+        /** Some drivers of the brand open more to the name of its own app, which any request may carry. Only asked when nothing else worked. */
+        val CLIENT = "com.xiaomi.sessionparams.clientName" to Vendor.words("com.android.camera")
         val FILTERS = listOf("xiaomi.videofilter.enabled", "xiaomi.videofilter.filterApplied"); val NUMBERS = listOf(110) + (129..134) + listOf(144) + (146..162)
         val SAID = listOf("sessionparam", "app.module", "pro.video", "videofilter.enabled", "cinelook", "remosaic", "qcfa")
     }

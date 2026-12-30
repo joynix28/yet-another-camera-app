@@ -7,7 +7,7 @@ Observé dans `com.android.camera` 6.7.000480.0 (HyperOS), l'appli installée su
 ## Comment l'appli de Xiaomi est faite
 
 - Elle repose sur **Camera2**, comme n'importe quelle appli. La différence tient à trois choses : des sessions ouvertes avec un mode de fonctionnement privé, des centaines de réglages non documentés, et un service de traitement (« MIVI ») qui finit les photos après coup.
-- Elle déclare des autorisations réservées au système (`SYSTEM_CAMERA`, `DEVICE_POWER`…). Une appli installée normalement ne peut pas les obtenir, et Shizuku non plus : le pilote vérifie qui appelle.
+- Elle déclare des autorisations réservées au système (`SYSTEM_CAMERA`, `DEVICE_POWER`…). Une appli installée normalement ne peut pas les obtenir. Shizuku, qui prête les droits de débogage du téléphone, donne `CAMERA`, `SYSTEM_CAMERA` et `DUMP` : assez pour voir les caméras réservées au système et lire `dumpsys media.camera`, qui montre comment une autre appli parle au pilote.
 - L'APK sert à tous les téléphones de la marque : les particularités du Xiaomi 15 sont dans le système, pas dans l'APK (le mot « dada » n'y figure pas). C'est pour ça que l'appli contient une **auscultation des caméras** : elle lit sur le téléphone ce que le pilote accepte vraiment.
 
 ## Modes de session privés
@@ -21,7 +21,26 @@ Observé dans `com.android.camera` 6.7.000480.0 (HyperOS), l'appli installée su
 | 36866 (0x9002) | Traitement Xiaomi, tous objectifs réunis |
 | 36869 (0x9005) | Traitement Xiaomi, un objectif |
 
-Les applis tierces n'ont droit qu'aux sessions normales (0) et à grande vitesse (1). YA Camera n'utilise que celles-là.
+| 32771 (0x8003) | Manuel |
+| 32772 (0x8004) | Vidéo stabilisée |
+| 32798 (0x801E) | Vidéo 4K à 120 |
+| 32819 (0x8033) | Cinelook |
+| 32828 (0x803C) | Vidéo à 60, sans stabilisation |
+| 32888 (0x8078) | Vidéo à 120 |
+| 33011 (0x80F3) | Pleine définition, traitement normal |
+| 36868 (0x9004) | HD |
+| 36871 (0x9007) | Pleine définition, réglages manuels |
+
+Android n'interdit pas ces modes aux autres applis : le service caméra ne refuse que les modes négatifs, et c'est le pilote qui répond oui ou non (`checkOperatingMode`, AOSP). Deux autres règles comptent :
+
+- une taille que le téléphone n'annonce pas est ramenée à la plus proche qu'il annonce, sauf si les images sont marquées pour l'encodeur vidéo ou pour Renderscript : alors elle passe telle quelle (`createConfiguredSurface`, AOSP) ;
+- un réglage non documenté se lit et s'écrit par son nom, qu'il soit annoncé ou non, si le pilote le connaît.
+
+### Ce que l'appli en fait
+
+*Réglages → Débloquer* pose ces questions au pilote une par une, dans l'appli, sans root ni Shizuku : capteur entier sur chaque objectif, 4K à 60, 8K, 4K à 120, rendus de la marque. Elle regarde ce qui arrive vraiment (une image de la bonne taille, éclairée, avec du détail ; le nombre d'images par seconde ; ce qui change dans l'image) et ne garde que ce qui marche. Rien n'est supposé d'avance.
+
+Avec Shizuku, si l'utilisateur le veut, l'appli lit en plus tous les noms que le pilote connaît, regarde pendant quelques secondes comment l'appareil photo Xiaomi ouvre ses sessions, et commence par ces façons-là. L'assistant qui tourne avec ces droits ne sait faire que les lectures écrites dans `hunt/ShellService.kt`.
 
 ## Numéros de rôle des caméras
 

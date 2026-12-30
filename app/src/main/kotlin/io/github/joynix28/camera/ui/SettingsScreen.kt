@@ -115,7 +115,7 @@ private fun Main(deck: Deck, back: () -> Unit, open: (Sub) -> Unit) {
             Pick(s.sphereWidth, R.string.s_sphere, listOf(4096 to stringResource(R.string.q_light), 6144 to stringResource(R.string.q_high), 8192 to stringResource(R.string.q_max)), R.string.s_sphere_text)
         }
         Part(R.string.s_film) {
-            val h = main?.films.orEmpty().map { it.h }.distinct(); val f = main?.films.orEmpty().map { it.fps }.distinct().sorted()
+            val all = remember { deck.films() }; val h = all.map { it.h }.distinct(); val f = all.map { it.fps }.distinct().sorted()
             if (h.isNotEmpty()) Pick(s.filmHeight, R.string.s_size, h.map { it to size(it) }); if (f.isNotEmpty()) Pick(s.filmFps, R.string.s_fps, f.map { it to "$it" }, R.string.s_fps_text)
             Pick(s.steady, R.string.s_steady, listOf(Steady.OFF to off, Steady.NORMAL to stringResource(R.string.st_normal)) + if (main != null && 2 in main.steady) listOf(Steady.STRONG to stringResource(R.string.st_strong)) else emptyList(), R.string.s_steady_text)
             Pick(s.mic, R.string.s_mic, listOf(Mic.STEREO to stringResource(R.string.mic_all), Mic.BACK to stringResource(R.string.mic_scene), Mic.FRONT to stringResource(R.string.mic_me), Mic.NONE to stringResource(R.string.mic_none)), R.string.s_mic_text)

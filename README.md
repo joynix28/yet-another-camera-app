@@ -11,7 +11,7 @@ Appli caméra **libre**, en **français et en anglais**, sans pub, sans compte, 
 1. Ouvre [la dernière compilation](https://github.com/joynix28/yet-another-camera-app/releases/tag/latest-build) depuis ton téléphone et télécharge `ya-camera.apk`.
 2. Autorise l'installation, puis ouvre **YA Camera**.
 
-Elle s'installe **à côté** de l'appli de Xiaomi et ne la modifie pas. Ni root, ni Shizuku.
+Elle s'installe **à côté** de l'appli de Xiaomi et ne la modifie pas. Ni root, ni Shizuku. *Réglages → Débloquer* cherche ce que le téléphone cache aux applis (capteur entier, 4K à 60, rendus de la marque) et ajoute ce qui marche ; Shizuku, si tu l'as, l'aide à chercher.
 
 Ensuite, *Réglages → Mise à jour* dit s'il y a plus récent. Si Android refuse d'installer par-dessus, désinstalle l'ancienne version d'abord : tes photos restent, tes réglages et tes clés non.
 
@@ -86,7 +86,7 @@ Toucher *Mise à jour* demande à GitHub le numéro de la dernière version. L'a
 
 Free camera app in **French and English**, no ads, no account, no tracking. Made with the **Xiaomi 15** in mind; other Xiaomi, Redmi and POCO phones, and in principle any phone on Android 10 or later, should work. **Preview**: tested on an emulator at every change; first trials on a Xiaomi 15 are under way.
 
-Install `ya-camera.apk` from [the latest build](https://github.com/joynix28/yet-another-camera-app/releases/tag/latest-build). It sits beside the stock app. No root, no Shizuku. *Settings → Update* asks GitHub for a newer build, only when touched; Google is only reached with your own Gemini key, after you agree.
+Install `ya-camera.apk` from [the latest build](https://github.com/joynix28/yet-another-camera-app/releases/tag/latest-build). It sits beside the stock app. No root, no Shizuku. *Settings → Unlock* looks for what the phone keeps from apps (the whole sensor, 4K at 60, the maker's finishes) and adds what works; Shizuku helps it if you have it, and is never needed. *Settings → Update* asks GitHub for a newer build, only when touched; Google is only reached with your own Gemini key, after you agree.
 
 Video, photo, portrait and night in sight; two cameras at once, slow motion, time-lapse, 360°, panorama, long exposure, macro, document, pro and full size behind More. Photos join several frames, straight from the raw sensor when the phone allows it. Offline tips, and optional Gemini coaching, live voice, questions and editing with up to ten of your own keys.
 
