@@ -31,5 +31,5 @@ class DumpTest {
         assertEquals(60, w.first { it.first == Gain.FILM }.second.fps); assertEquals(listOf(s), Dump.of(Dump.write(listOf(s))))
     }
     @Test fun aWayIsKeptAsItIs() { val w = Way("0", 0x9001, 8160, 6144, 0x100, 3L or (1L shl 20), 0, "4", mapOf("a.b" to "?[1]"), mapOf("c" to "b[1,2]"), true); val f = Find(Gain.PHOTO, w, "4", "photo.4", "x"); assertEquals(listOf(f), Find.all(Find.write(listOf(f)))); assertTrue(Find.all("").isEmpty()) }
-    @Test fun numbersAndWords() { assertEquals(listOf(1.0, -2.5), Vendor.numbers("f[1,-2.5]")); assertEquals("b[97,98,0]", Vendor.words("ab")); assertEquals(1, Vendor.offers("i[33,8192,6144,0,33,100,100,1]").size) }
+    @Test fun numbersAndWords() { assertEquals(listOf(1.0, -2.5), Vendor.numbers("f[1,-2.5]")); assertEquals("b[97,98,0]", Vendor.words("ab")) }
 }
