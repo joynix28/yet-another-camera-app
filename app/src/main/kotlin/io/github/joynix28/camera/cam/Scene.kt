@@ -41,13 +41,14 @@ internal class Scene(private val assets: AssetManager) {
 
     /** Paints [name] from [from] onto what is bound by [target], which says its size. @param q the corners: bottom left, bottom right, top left, top right; where each looks in the picture */
     fun paint(name: String, from: Sight, say: Say, q: FloatArray = WHOLE, target: () -> Unit) {
-        val behind = if (name in NEEDS || name.startsWith("back/")) soft(from, say) else 0
-        val p = program(name, from.chroma != 0); use(p, from, say, behind); GLES20.glUniform2f(at(p, "head"), say.head[0], say.head[1]); GLES20.glUniform2f(at(p, "size"), from.w.toFloat(), from.h.toFloat()); GLES20.glUniform1f(at(p, "time"), say.time); val o = say.own; GLES20.glUniform4f(at(p, "pick"), say.pick[0], say.pick[1], say.pick[2], if (o == null) 1f else o.width / o.height.toFloat()); if (name == OWN) bind("own", own(o))
+        val behind = if (name in NEEDS || name.startsWith("back/")) soft(from, say) else 0; val mine = if (name == OWN) own(say.own) else 0
+        val p = program(name, from.chroma != 0); use(p, from, say, behind); GLES20.glUniform2f(at(p, "head"), say.head[0], say.head[1]); GLES20.glUniform2f(at(p, "size"), from.w.toFloat(), from.h.toFloat()); GLES20.glUniform1f(at(p, "time"), say.time); val o = say.own; GLES20.glUniform4f(at(p, "pick"), say.pick[0], say.pick[1], say.pick[2], if (o == null) 1f else o.width / o.height.toFloat()); if (mine != 0) bind("own", mine)
         target(); draw(p, q)
     }
     fun ready(name: String, photo: Boolean) { program(name, photo); if (name in NEEDS || name.startsWith("back/")) { program("soft", photo); program("fill", false) } }
 
-    private fun use(p: Int, from: Sight, say: Say, behind: Int) { GLES20.glUseProgram(p); bind("stage", from.tex); if (from.chroma != 0) bind("chroma", from.chroma); bind("who", if (say.who != 0) say.who else none()); if (behind != 0) bind("soft", behind); GLES20.glUniform3f(at(p, "lay"), say.lay[0], say.lay[1], say.lay[2]) }
+    /** A texture is made before any is plugged in: making one takes the first plug. */
+    private fun use(p: Int, from: Sight, say: Say, behind: Int) { val who = if (say.who != 0) say.who else none(); GLES20.glUseProgram(p); bind("stage", from.tex); if (from.chroma != 0) bind("chroma", from.chroma); bind("who", who); if (behind != 0) bind("soft", behind); GLES20.glUniform3f(at(p, "lay"), say.lay[0], say.lay[1], say.lay[2]) }
     /** Nobody anywhere. */
     private fun none(): Int { if (black == 0) { val t = IntArray(1); GLES20.glGenTextures(1, t, 0); black = t[0]; GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, black); smooth(); GLES20.glTexImage2D(GLES20.GL_TEXTURE_2D, 0, GLES20.GL_LUMINANCE, 2, 2, 0, GLES20.GL_LUMINANCE, GLES20.GL_UNSIGNED_BYTE, ByteBuffer.allocateDirect(4)) }; return black }
     private fun own(b: Bitmap?): Int { if (b == null) return none(); if (b !== ownOf) { if (ownTex == 0) { val t = IntArray(1); GLES20.glGenTextures(1, t, 0); ownTex = t[0] }; GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, ownTex); smooth(); GLUtils.texImage2D(GLES20.GL_TEXTURE_2D, 0, b, 0); ownOf = b }; return ownTex }

@@ -53,6 +53,10 @@ def tidy(b):
                 for t in i[1:]: v = const(t); w = S.BufferT(); w.data = np.frombuffer(v[[0, 2, 3, 1]].tobytes(), np.uint8); m.buffers.append(w); g.tensors[t].buffer = len(m.buffers) - 1
         keep.append(o)
     for t in side - set(same): v = list(g.tensors[t].shape); g.tensors[t].shape = [v[0], v[2], v[3], v[1]] if len(v) == 4 else v
+    # Every size is written in full: one left open, and the phone gives up the fast way for the whole network.
+    for t in g.tensors: t.shapeSignature = None
+    for o in keep:
+        if code(o) == B.SLICE: w = S.BufferT(); w.data = np.frombuffer(np.array([int(x) for x in g.tensors[int(o.outputs[0])].shape], np.int32).tobytes(), np.uint8); m.buffers.append(w); g.tensors[int(o.inputs[2])].buffer = len(m.buffers) - 1
     for o in keep: o.inputs = [real(int(x)) for x in o.inputs]
     g.outputs = [real(int(t)) for t in g.outputs]; g.operators = keep; made = {int(t): o for o in keep for t in o.outputs}; uses = collections.Counter(int(t) for o in keep for t in o.inputs)
     for o in [o for o in keep if code(o) == B.RELU]: # done by the step before, at once

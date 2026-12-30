@@ -10,6 +10,7 @@ import io.github.joynix28.camera.core.Face
 import io.github.joynix28.camera.core.Kit
 import io.github.joynix28.camera.core.Mask
 import io.github.joynix28.camera.core.Pose
+import io.github.joynix28.camera.core.Trick
 import org.tensorflow.lite.Interpreter
 import java.io.FileInputStream
 import java.nio.ByteBuffer
@@ -30,7 +31,7 @@ internal class Person(private val ctx: Context) {
     fun cut(f: Frame, turn: Int, things: Boolean): Cut? = synchronized(big) {
         val x = wide ?: Matte(ctx, 512).also { wide = it }; val n = x.n; val rgb = f.thumb(turn, n, n); x.forget(); var a = FloatArray(0)
         // It was taught on films: the same picture seen three times is better understood.
-        for (k in 0 until 3) { val g = x.given; for (b in rgb) g.put((b.toInt() and 255) / 255f); a = x.look() }
+        for (k in 0 until (if (poor) 2 else 3)) { val all = FloatArray(rgb.size) { (rgb[it].toInt() and 255) / 255f }; x.given.put(all); a = x.look() }
         val c = Cut(a, n, true); if (c.share >= FEW) return Cut(Turns.back(a, n, turn), n, true); if (!things) return null
         val t = thing ?: Thing(ctx).also { thing = it }; val m = f.thumb(turn, Thing.N, Thing.N); t.look { m[it].toInt() and 255 }?.let { Cut(Turns.back(it, Thing.N, turn), Thing.N, false) }
     }
@@ -38,7 +39,7 @@ internal class Person(private val ctx: Context) {
     fun rest() = synchronized(big) { wide?.close(); wide = null }
 
     // The viewfinder: what it saw a moment ago helps, unless the world has changed.
-    private var seenAt = 0L; private var seenTurn = 0; private var pace = 0f; private var looks = 0; private var poor = false; private val top = FloatArray(N * N)
+    private var seenAt = 0L; private var seenTurn = 0; private var pace = 0f; private var looks = 0; @Volatile private var poor = false; private val top = FloatArray(N * N); private val bytes = ByteArray(N * N * 4); private val reds = FloatArray(N * N * 3)
     /** The first look takes a while: the network is read. */
     @Synchronized fun wake() { runCatching { quick.look(top); quick.forget() }.onFailure { poor = true; io.github.joynix28.camera.cam.Journal.note("! people", it) } }
     /**
@@ -47,13 +48,14 @@ internal class Person(private val ctx: Context) {
      */
     @Synchronized fun live(px: ByteBuffer, turn: Int, another: ByteBuffer?): Cut {
         val now = System.nanoTime(); if ((now - seenAt > 700_000_000L || turn != seenTurn) && !poor) quick.forget(); seenTurn = turn
-        if (poor) { val i = ByteBuffer.allocateDirect(N * N * 12).order(ByteOrder.nativeOrder()); each(px, N) { i.putFloat(it / 255f) }; i.rewind(); val o = ByteBuffer.allocateDirect(N * N * 4).order(ByteOrder.nativeOrder()); small.run(i, o); o.rewind(); o.asFloatBuffer().get(top); for (k in top.indices) { val v = ((top[k] - .3f) / .4f).coerceIn(0f, 1f); top[k] = v * v * (3 - 2 * v) } }
-        else { val g = quick.given; each(px, N) { g.put(it / 255f) }; quick.look(top); val ms = (System.nanoTime() - now) / 1e6f; pace = if (looks == 0) ms else pace + (ms - pace) * .15f; if (++looks == 12 && pace > 55f) { poor = true; io.github.joynix28.camera.cam.Journal.note("people: ${pace.toInt()} ms, the small network from now on") } else if (looks == 12) io.github.joynix28.camera.cam.Journal.note("people: ${"%.1f".format(java.util.Locale.ROOT, pace)} ms") }
+        if (poor) little { i -> val p = i / 3; px.get(((N - 1 - p / N) * N + p % N) * 4 + i % 3).toInt() and 255 }
+        else { px.rewind(); px.get(bytes); var o = 0; for (y in N - 1 downTo 0) { var q = y * N * 4; for (x in 0 until N) { reds[o++] = (bytes[q].toInt() and 255) / 255f; reds[o++] = (bytes[q + 1].toInt() and 255) / 255f; reds[o++] = (bytes[q + 2].toInt() and 255) / 255f; q += 4 } }; quick.given.put(reds); quick.look(top); val ms = (System.nanoTime() - now) / 1e6f; pace = if (looks == 0) ms else pace + (ms - pace) * .15f; if (++looks == 12 && pace > 55f || looks == 3 && pace > 160f) { poor = true; io.github.joynix28.camera.cam.Journal.note("people: ${pace.toInt()} ms, the small network from now on") } else if (looks == 12) io.github.joynix28.camera.cam.Journal.note("people: ${"%.1f".format(java.util.Locale.ROOT, pace)} ms") }
         seenAt = System.nanoTime(); val c = Cut(FloatArray(N * N) { k -> top[(N - 1 - k / N) * N + k % N] }, N, true); if (c.share >= FEW) return c
         another?.let { q -> val t = synchronized(big) { thing ?: Thing(ctx).also { thing = it } }; val n = Thing.N; t.look { i -> val p = i / 3; q.get(((n - 1 - p / n) * n + p % n) * 4 + i % 3).toInt() and 255 }?.let { a -> return Cut(FloatArray(n * n) { k -> a[(n - 1 - k / n) * n + k % n] }, n, false) } }
         return c
     }
-    private inline fun each(px: ByteBuffer, n: Int, put: (Int) -> Unit) { for (y in n - 1 downTo 0) for (x in 0 until n) { val q = (y * n + x) * 4; for (k in 0..2) put(px.get(q + k).toInt() and 255) } }
+    /** The small network, its edges made as clear as they can be. */
+    private inline fun little(rgb: (Int) -> Int): FloatArray { val i = ByteBuffer.allocateDirect(N * N * 12).order(ByteOrder.nativeOrder()); for (k in 0 until N * N * 3) i.putFloat(rgb(k) / 255f); i.rewind(); val o = ByteBuffer.allocateDirect(N * N * 4).order(ByteOrder.nativeOrder()); small.run(i, o); o.rewind(); o.asFloatBuffer().get(top); for (k in top.indices) { val v = ((top[k] - .3f) / .4f).coerceIn(0f, 1f); top[k] = v * v * (3 - 2 * v) }; return top }
 
     // ---- faces
     val flat by lazy { Flat(ctx) }
@@ -103,13 +105,18 @@ internal class Person(private val ctx: Context) {
     fun backdrop(b: Bitmap) { synchronized(ownFile) { ownFile.outputStream().use { b.compress(Bitmap.CompressFormat.JPEG, 92, it) }; own = b } }
     /** What is behind somebody is replaced, then the whole is painted again, by the graphics chip. @return false when it could not */
     fun scene(f: Frame, b: Brush, turn: Int, time: Float = android.os.SystemClock.uptimeMillis() % 1_000_000 / 1000f): Boolean {
-        if (b.scenes.isEmpty()) return true; val c = if (b.back != Back.NONE || b.scene.who) runCatching { cut(f, turn, b.back != Back.NONE) }.onFailure { io.github.joynix28.camera.cam.Journal.note("! people", it) }.getOrNull() else null
+        if (b.scenes.isEmpty()) return true; val c = if (b.back != Back.NONE || b.scene.who) runCatching { cut(f, turn, true) }.onFailure { io.github.joynix28.camera.cam.Journal.note("! people", it) }.getOrNull() else null
         val names = if (c == null) b.scenes.filter { !it.startsWith("back/") } else b.scenes; return names.isEmpty() || dark.paint(f, names, c, turn, time, Back.pick(b.tint), if (b.back == Back.OWN) backdrop() else null)
     }
     /** The same for the tricks that the photo lab knows by itself. */
     fun tryTrick(b: Bitmap, kind: Int): Bitmap = Frame.of(b).use { f -> f.trick(kind, 0); f.bitmap() }
     /** A small picture with each of these scenes, told one by one. */
-    fun tryScenes(b: Bitmap, names: List<String>, tint: Int, stopped: () -> Boolean, each: (String, Bitmap) -> Unit) { val c = Frame.of(b).use { f -> cut(f, 0, true) }; dark.tries(b, if (c == null) names.filter { !it.startsWith("back/") } else names, c, 3.7f, Back.pick(tint), backdrop(), stopped, each) }
+    fun tryScenes(b: Bitmap, names: List<String>, tint: Int, stopped: () -> Boolean, each: (String, Bitmap) -> Unit) {
+        // Those that need nobody come at once.
+        val (first, then) = names.partition { n -> n.startsWith("trick/") && Trick.entries.none { it.scene == n && it.who } }; if (first.isNotEmpty()) dark.tries(b, first, null, 4.4f, Back.pick(tint), null, stopped, each); if (then.isEmpty() || stopped()) return
+        val c = glance(b); dark.tries(b, if (c == null) then.filter { !it.startsWith("back/") } else then, c, 4.4f, Back.pick(tint), backdrop(), stopped, each) }
+    /** Who, or what, is in a small picture: less finely, and faster. */
+    private fun glance(b: Bitmap): Cut? = Frame.of(b).use { f -> val rgb = f.thumb(0, N, N); val c = synchronized(this) { val a = if (poor) little { i -> rgb[i].toInt() and 255 } else { quick.forget(); for (k in 0 until 2) { val g = quick.given; for (x in rgb) g.put((x.toInt() and 255) / 255f); quick.look(top) }; quick.forget(); top }; Cut(a.copyOf(), N, true) }; if (c.share >= FEW) c else cut(f, 0, true) }
 
     /** How many faces were made up in the last photo. */
     @Volatile var met = 0; private set

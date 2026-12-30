@@ -38,7 +38,7 @@ internal class Brush(val table: ByteArray? = null, val vignette: Float = 0f, val
     /** The programs of the scenes, in order. */
     val scenes: List<String> = listOfNotNull(back.scene, scene.scene)
     /** Things will do when there is nobody. */
-    val things get() = blur > 0 || back != Back.NONE
+    val things get() = blur > 0 || back != Back.NONE || scene.who
     val people get() = blur > 0 || face || back != Back.NONE || scene.who; val face get() = smooth > 0 || glow > 0 || even > 0; val masked = !mask.none; /** Faces are looked for. */ val faces get() = face || masked
     val colours get() = table != null || vignette > 0 || grain > 0 || bloom > 0 || trick > 0
     val none get() = !people && !masked && scenes.isEmpty() && !colours && !bars && !falseColour
@@ -61,7 +61,8 @@ internal class Painter(private val person: Person) {
     /** Faces in the last picture. */
     @Volatile var met = 0; private set
     /** How they are found, for the check-up. */
-    val facing: String get() { fun ms(v: Float) = "%.1f".format(java.util.Locale.ROOT, v); return listOfNotNull(if (cost == 0f) null else "faces $met in ${ms(cost)} ms${if (late) ", late" else ""}${if (mirrorless) ", refused" else ""}", if (load == 0f) null else "people in ${ms(load)} ms", if (dead.isEmpty()) null else "refused $dead").joinToString() }
+    val facing: String get() = listOfNotNull(if (cost == 0f) null else "faces $met in ${ms(cost)} ms${if (late) ", late" else ""}${if (mirrorless) ", refused" else ""}", if (load == 0f) null else "people in ${ms(load)} ms", if (dead.isEmpty()) null else "refused $dead").joinToString()
+    private fun ms(v: Float) = "%.1f".format(java.util.Locale.ROOT, v)
     /** Luma alone, lying like the sensor, ten times a second. */
     @Volatile var peek: ((ByteBuffer, Int, Int) -> Unit)? = null
     /** Time of the last picture, on the clock of the microphone. */

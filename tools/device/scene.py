@@ -25,5 +25,5 @@ if tap("Effects"):
 # From the gallery: a plain photo, given another background afterwards.
 start("--es mode AUTO --es trick NONE --es back NONE"); time.sleep(5); photo("bare"); start("--es page REVIEW"); time.sleep(5)
 if tap("Effects"):
-    time.sleep(4); tap("Background"); time.sleep(20); tap("Neon"); time.sleep(4); shot("retouch"); had = media("images"); tap("Save"); p = taken("images", had, "retouch"); p and show(p, "retouch-photo"); crash("retouch")
+    time.sleep(4); tap("Background"); time.sleep(20); sh("input swipe 900 2000 150 2000 300"); time.sleep(2); tap("Neon"); time.sleep(6); shot("retouch"); had = media("images"); tap("Save"); p = taken("images", had, "retouch"); p and show(p, "retouch-photo"); crash("retouch")
 print(notes("people", "scene", "darkroom", ": !")); [bad.append(l) for l in notes("! scene", "! darkroom", "! people").splitlines()]; end("scene")
