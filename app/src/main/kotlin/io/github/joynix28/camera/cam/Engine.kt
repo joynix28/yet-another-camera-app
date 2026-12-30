@@ -175,7 +175,7 @@ class Engine(private val ctx: Context, private val settings: Settings, private v
         if (!same) { closeDevice(); open(p.camera) } else { cam = rig.cam(p.camera) ?: rig.main; size() }
     }
     /** What is really done, which may be less than what was asked. For the check-up. */
-    fun how(): String = plan?.let { p -> "${p.quality}${p.lens?.let { " lens $it" } ?: ""}${if (_state.value.lent) " maker" else ""}${if (_state.value.painted) " painted ${painter.shown}/${painter.given}" else ""}" } ?: "nothing"
+    fun how(): String = plan?.let { p -> "${p.quality}${p.lens?.let { " lens $it" } ?: ""}${if (_state.value.lent) " maker" else ""}${if (_state.value.painted) " painted ${painter.shown}/${painter.given} ${painter.facing}" else ""}" } ?: "nothing"
     /** The same camera, another way. */
     private fun anew() { val p = plan ?: return; val apart = ext != null || lent(p, cam) != null; dropSession(); if (apart) { closeDevice(); open(p.camera) } else size() }
     /** A small picture of the scene without any style, to show what each would do. */

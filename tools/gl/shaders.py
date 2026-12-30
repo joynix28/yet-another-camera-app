@@ -16,6 +16,6 @@ def take(name, programs, first):
     (out / f"{first}.plugs").write_text("\n".join(re.findall(r'"(\w+)"', plugs[1])))
     for n in programs: (out / f"{n}.frag").write_text(known[n])
     return src
-src = take("Painter.kt", ("DOWN", "SPREAD", "LUMA", "ALL"), "painter"); (out / "V.vert").write_text(re.search(r'GL_VERTEX_SHADER, "([^"]*)"', src)[1])
-take("Duo.kt", ("PANE", "EDGE"), "duo"); (out / "STAND.vert").write_text(known["STAND"])
-print(", ".join(f"{k} {len(known[k])}" for k in ("DOWN", "SPREAD", "LUMA", "ALL", "PANE", "EDGE")))
+src = take("Painter.kt", ("DOWN", "SPREAD", "LUMA", "ALL", "LOW", "WHOLE"), "painter"); (out / "V.vert").write_text(re.search(r'GL_VERTEX_SHADER, "([^"]*)"', src)[1])
+take("Mirror.kt", ("BEND", "MAKE", "WEAR", "BARE"), "mirror"); take("Duo.kt", ("PANE", "EDGE"), "duo"); (out / "STAND.vert").write_text(known["STAND"])
+print(", ".join(f"{k} {len(known[k])}" for k in ("DOWN", "SPREAD", "LUMA", "ALL", "LOW", "WHOLE", "BEND", "MAKE", "WEAR", "BARE", "PANE", "EDGE")))

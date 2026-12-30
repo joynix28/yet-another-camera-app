@@ -51,6 +51,8 @@ internal class Painter(private val person: Person) {
     @Volatile var flip = false
     /** Faces in the last picture. */
     @Volatile var met = 0; private set
+    /** How they are found, for the check-up. */
+    val facing: String get() = if (cost == 0f) "" else "faces $met in ${"%.1f".format(java.util.Locale.ROOT, cost)} ms${if (late) ", late" else ""}${if (mirrorless) ", refused" else ""}"
     /** Luma alone, lying like the sensor, ten times a second. */
     @Volatile var peek: ((ByteBuffer, Int, Int) -> Unit)? = null
     /** Time of the last picture, on the clock of the microphone. */
@@ -71,7 +73,7 @@ internal class Painter(private val person: Person) {
     private var dpy: EGLDisplay = EGL14.EGL_NO_DISPLAY; private var glc: EGLContext = EGL14.EGL_NO_CONTEXT; private var conf: EGLConfig? = null; private var idle: EGLSurface = EGL14.EGL_NO_SURFACE
     private var all = 0; private var small = 0; private var spread = 0; private var luma = 0; /** The same two, reading [stage] instead of the camera. */ private var whole = 0; private var low = 0
     // Faces: the picture where they are made up, 0 for none; where their skin is; and how long they take to be found, since they must be there before the picture is shown.
-    private var mirror: Mirror? = null; private var mirrorless = false; private var stage = 0; private var area = 0; private var seen: List<Face> = emptyList(); private var warm = 0; private var late = false; private var busy = false; private var cost = 0f; private var beat = 33f; private var was = 0L; private var beats = 0; private var album: Pad? = null; private var albumPx: ByteBuffer? = null
+    private var mirror: Mirror? = null; private var said = 0; private var mirrorless = false; private var stage = 0; private var area = 0; private var seen: List<Face> = emptyList(); private var warm = 0; private var late = false; private var busy = false; private var cost = 0f; private var beat = 33f; private var was = 0L; private var beats = 0; private var album: Pad? = null; private var albumPx: ByteBuffer? = null
     private class Sheet(val s: Surface, val egl: EGLSurface, val w: Int, val h: Int)
     private class Pad(val fbo: Int, val tex: Int, val w: Int, val h: Int)
     private var screen: Sheet? = null; private var film: Sheet? = null; private var tape: Sheet? = null
@@ -152,7 +154,7 @@ internal class Painter(private val person: Person) {
     /** The faces of this picture, made up on a sheet of their own; everything else is then painted from that sheet. */
     private fun meet(br: Brush) {
         try {
-            val x = mirror ?: Mirror(person.flat, person::sheet).also { mirror = it }; find(x); met = seen.size; if (seen.isEmpty()) return
+            val x = mirror ?: Mirror(person.flat, person::sheet).also { mirror = it }; find(x); if (seen.isNotEmpty() && met == 0 && said++ < 30) Journal.note("$facing, a picture every ${beat.toInt()} ms"); met = seen.size; if (seen.isEmpty()) return
             if (br.masked) { if (whole == 0) { low = make(LOW); whole = make(WHOLE) }; stage = x.show(tex, m, across, down, seen, br.mask, flip) }
             if (br.face) area = x.area(across, down, if (br.masked) x.seen else seen)
         } catch (e: RuntimeException) { mirrorless = true; stage = 0; area = 0; Journal.note("! mirror", e); for (i in 0 until 8) if (GLES20.glGetError() == GLES20.GL_NO_ERROR) break }

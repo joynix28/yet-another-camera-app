@@ -4,7 +4,7 @@ name: Build
 # A versionName that is new in app/build.gradle.kts also publishes that version.
 on:
   push:
-    branches-ignore: [device-test]
+    branches-ignore: ['device-test*']
   pull_request:
   workflow_dispatch:
 
@@ -105,10 +105,14 @@ jobs:
             dist/ya-camera-${{ steps.apk.outputs.version }}.apk
             dist/sha256.txt
 
-  # Every mode, on an emulator with two pretend cameras. The pictures are on the "device-test" branch, which holds the last run only.
+  # Every mode, on an emulator with two pretend cameras; and beside it, the search for hidden things and a face in front of the lens.
+  # The pictures are on the branches "device-test" and "device-test-more", which hold the last run only.
   device:
     needs: apk
     if: github.event_name != 'pull_request'
+    strategy:
+      fail-fast: false
+      matrix: { part: [modes, more] }
     runs-on: ubuntu-latest
     timeout-minutes: 60
     permissions:
@@ -123,7 +127,7 @@ jobs:
           sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
       - name: Something to look at pictures with
         continue-on-error: true
-        run: sudo apt-get update -qq; sudo apt-get install -y -qq imagemagick > /dev/null
+        run: sudo apt-get update -qq; sudo apt-get install -y -qq imagemagick ffmpeg > /dev/null
       # Another app, only ever installed on the pretend phone. The signing key is not in this job.
       - name: Shizuku, to try what it opens
         continue-on-error: true
@@ -138,15 +142,19 @@ jobs:
           ram-size: 4096M
           disk-size: 6G
           force-avd-creation: true
-          emulator-options: -no-window -gpu swiftshader_indirect -no-audio -no-boot-anim -no-snapshot -camera-back virtualscene -camera-front emulated
+          emulator-options: -no-window -gpu swiftshader_indirect -no-audio -no-boot-anim -no-snapshot -camera-back virtualscene -camera-front emulated ${{ matrix.part == 'more' && '-virtualscene-poster wall=$GITHUB_WORKSPACE/tools/device/doll.png' || '' }}
           disable-animations: false
-          # With [search] in the message, only the search for hidden things is tried: five minutes instead of forty.
-          script: ${{ contains(github.event.head_commit.message, '[search]') && 'true' || 'python3 tools/device/run.py dist/ya-camera.apk device-test' }} && python3 tools/device/hunt.py dist/ya-camera.apk device-test shizuku.apk
+          # The pretend room gets a poster right in front of the lens: a face of ours, to see what is made of it.
+          pre-emulator-launch-script: |
+            cat $ANDROID_HOME/emulator/resources/*.posters || true
+            [ ${{ matrix.part }} = modes ] || printf 'poster wall\nsize 1.5 2\nposition 0 0 -1.7\nrotation 0 0 0\ndefault poster.png\n' > $ANDROID_HOME/emulator/resources/Toren1BD.posters
+          # With [quick] in the message, the long round of the modes is left out: ten minutes instead of forty.
+          script: ${{ matrix.part == 'more' && 'python3 tools/device/face.py dist/ya-camera.apk device-test; a=$?; python3 tools/device/hunt.py dist/ya-camera.apk device-test shizuku.apk && exit $a' || contains(github.event.head_commit.message, '[quick]') && 'true' || 'python3 tools/device/run.py dist/ya-camera.apk device-test' }}
       - name: Keep the pictures and the log
         if: always() && github.ref_name == 'main'
         run: |
           [ -d device-test ] || exit 0
           cd device-test; for f in *.png; do convert "$f" -resize 60% -quality 82 "${f%.png}.jpg" && rm "$f"; done
-          git init -q -b device-test; git config user.name ci; git config user.email ci@users.noreply.github.com
+          B=device-test${{ matrix.part == 'more' && '-more' || '' }}; git init -q -b $B; git config user.name ci; git config user.email ci@users.noreply.github.com
           git add -A; git commit -qm "Test of ${{ github.sha }}"
-          git push -qf "https://x-access-token:${{ github.token }}@github.com/$GITHUB_REPOSITORY" device-test
+          git push -qf "https://x-access-token:${{ github.token }}@github.com/$GITHUB_REPOSITORY" $B
