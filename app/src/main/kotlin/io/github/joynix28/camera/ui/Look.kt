@@ -115,7 +115,7 @@ fun Chip(text: String, on: Boolean, modifier: Modifier = Modifier, @DrawableRes 
 
 @Composable
 fun BigButton(text: String, modifier: Modifier = Modifier, @DrawableRes icon: Int? = null, strong: Boolean = true, colour: Color = Ink.sun, enabled: Boolean = true, onClick: () -> Unit) =
-    Row(modifier.springy(.04f).height(54.dp).clip(RoundedCornerShape(27.dp)).background(if (strong) (if (enabled) colour else Ink.raised) else Color.Transparent).then(if (strong) Modifier else Modifier.border(1.dp, Ink.line, RoundedCornerShape(27.dp))).tap(text, enabled, onClick).padding(horizontal = 22.dp), verticalAlignment = Alignment.CenterVertically) {
+    Row(modifier.springy(.04f).height(54.dp).clip(RoundedCornerShape(27.dp)).background(if (strong) (if (enabled) colour else Ink.raised) else Color.Transparent).then(if (strong) Modifier else Modifier.border(1.dp, Ink.line, RoundedCornerShape(27.dp))).tap(text, enabled, onClick).padding(horizontal = 22.dp), androidx.compose.foundation.layout.Arrangement.Center, Alignment.CenterVertically) {
         val c = if (strong && enabled) Ink.black else if (enabled) Ink.white else Ink.faint
         if (icon != null) { Glyph(icon, 20.dp, c); Spacer(Modifier.width(10.dp)) }; Say(text, size = 16, color = c, weight = FontWeight.SemiBold, lines = 1)
     }

@@ -38,7 +38,7 @@ import io.github.joynix28.camera.R
 internal fun TrialCard(deck: Deck, share: () -> Unit) {
     val t by deck.trial.state.collectAsStateWithLifecycle(); if (!t.running && !t.done) return; BackHandler { if (t.running) deck.trial.stop() else deck.trial.close() }
     if (t.running) Box(Modifier.fillMaxSize().tap {}) {
-        Column(Modifier.align(Alignment.TopCenter).statusBarsPadding().padding(14.dp).fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(Color(0xF2101114)).padding(18.dp), Arrangement.spacedBy(12.dp)) {
+        Column(Modifier.align(Alignment.TopCenter).statusBarsPadding().padding(14.dp).fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(Color(0xFF101114)).padding(18.dp), Arrangement.spacedBy(12.dp)) {
             Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween, Alignment.CenterVertically) { Say(stringResource(R.string.trial_title), size = 17, weight = FontWeight.Bold); Say("${t.step} / ${t.steps}", size = 15, color = Ink.soft) }
             Say(t.what, size = 15, color = Ink.sun, weight = FontWeight.SemiBold, lines = 1)
             Box(Modifier.fillMaxWidth().height(5.dp).clip(CircleShape).background(Ink.raised)) { Box(Modifier.fillMaxWidth(if (t.steps == 0) 0f else t.step / t.steps.toFloat()).fillMaxHeight().background(Ink.sun)) }
