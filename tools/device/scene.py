@@ -5,7 +5,7 @@ Somebody is the drawing of face.py, hung in front of the pretend camera.
 
     python3 tools/device/scene.py app.apk out
 """
-import pathlib, subprocess, sys, time
+import subprocess, sys, time
 from phone import *
 
 def small(p, crop=None): return subprocess.run(["convert", f"{p}[0]", "-auto-orient", *(["-gravity", "North", "-crop", crop] if crop else []), "+repage", "-resize", "48x48!", "-depth", "8", "rgb:-"], capture_output=True).stdout
@@ -22,7 +22,8 @@ start("--es mode VIDEO --es trick COMIC --es back SPACE"); time.sleep(8); film("
 start("--es mode AUTO --es trick NONE --es back NONE"); time.sleep(4)
 if tap("Effects"):
     time.sleep(3); tap("Background"); time.sleep(20); shot("shelf-back"); sh("input swipe 900 1800 150 1800 300"); time.sleep(2); shot("shelf-back-2"); tap("Fun"); time.sleep(8); shot("shelf-fun"); tap("Drawing"); time.sleep(12); shot("shelf-drawing"); tap("Scenery"); time.sleep(12); shot("shelf-scenery"); tap("Snow", False); time.sleep(2); shot("shelf-snow"); sh("input keyevent KEYCODE_BACK"); crash("shelves")
-start("--es mode AUTO --es trick NONE --es back NONE"); sh("mkdir -p /sdcard/DCIM/Camera"); adb("push", str(pathlib.Path(__file__).with_name("doll.png")), "/sdcard/DCIM/Camera/doll.png"); sh("content call --method scan_volume --uri content://media --arg external_primary"); time.sleep(4); start("--es page REVIEW"); time.sleep(5)
+# From the gallery: a plain photo, given another background afterwards.
+start("--es mode AUTO --es trick NONE --es back NONE"); time.sleep(5); photo("bare"); start("--es page REVIEW"); time.sleep(5)
 if tap("Effects"):
     time.sleep(4); tap("Background"); time.sleep(20); tap("Neon"); time.sleep(4); shot("retouch"); had = media("images"); tap("Save"); p = taken("images", had, "retouch"); p and show(p, "retouch-photo"); crash("retouch")
 print(notes("people", "scene", "darkroom", ": !")); [bad.append(l) for l in notes("! scene", "! darkroom", "! people").splitlines()]; end("scene")

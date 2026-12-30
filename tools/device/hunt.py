@@ -35,7 +35,11 @@ adb("wait-for-device"); print(adb("install", "-r", "-g", apk)); sh("settings put
 d = sh("dumpsys media.camera"); (out / "dump.txt").write_text(d); i = d.find("is open. Client instance dump"); print("---- dump, the camera in use"); print(d[max(0, i - 200):i + 9000]); j = d.find("== Vendor tags"); print("---- vendor tags"); print(d[j:j + 1200])
 search("alone")
 # What was found is used by the app itself: the photo has every point.
-n = len(photos()); start("--es mode HIRES"); time.sleep(6); shot("whole"); sh("input keyevent KEYCODE_CAMERA"); time.sleep(8); got = photos()[n:]; print("whole sensor", got); print("\n".join(l.split("Journal", 1)[1] for l in journal().splitlines()[-14:]))
+n = len(photos()); start("--es mode HIRES"); time.sleep(6); shot("whole"); sh("input keyevent KEYCODE_CAMERA"); got = []
+for _ in range(30): # the pretend phone is sometimes three times slower than the day before
+    time.sleep(2); got = photos()[n:]
+    if got: break
+print("whole sensor", got); print("\n".join(l.split("Journal", 1)[1] for l in journal().splitlines()[-14:]))
 if not any("2560" in l and "1920" in l for l in got): bad.append(f"whole sensor: {got}")
 if other:
     print(adb("install", "-r", "-g", other)); sh(f"pm grant {APP} moe.shizuku.manager.permission.API_V23"); lib = sh(f"pm path {SHIZUKU}").strip().splitlines()[0].replace("package:", "").replace("base.apk", "lib/x86_64/libshizuku.so"); sh(f"am start -W -n {SHIZUKU}/moe.shizuku.manager.MainActivity"); time.sleep(4); shot("shizuku"); print(sh(lib)[-1500:]); time.sleep(5)

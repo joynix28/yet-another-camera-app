@@ -165,7 +165,7 @@ internal class Painter(private val person: Person) {
     /** The faces of this picture, made up on a sheet of their own; everything else is then painted from that sheet. */
     private fun meet(br: Brush) {
         try {
-            val x = mirror ?: Mirror(person.flat, person::sheet).also { mirror = it }; find(x); if (seen.isNotEmpty() && met == 0 && said++ < 30) Journal.note("$facing, a picture every ${beat.toInt()} ms"); met = seen.size; if (seen.isEmpty()) return
+            val x = mirror ?: Mirror(person.flat, person::sheet).also { mirror = it }; find(x); val had = met; met = seen.size; if (had == 0 && met > 0 && said++ < 30) Journal.note("$facing, a picture every ${beat.toInt()} ms"); if (met == 0) return
             if (br.masked) { if (whole == 0) { low = make(LOW); whole = make(WHOLE) }; stage = x.show(tex, m, across, down, seen, br.mask, flip) }
             if (br.face) area = x.area(across, down, if (br.masked) x.seen else seen)
         } catch (e: RuntimeException) { mirrorless = true; stage = 0; area = 0; Journal.note("! mirror", e); for (i in 0 until 8) if (GLES20.glGetError() == GLES20.GL_NO_ERROR) break }
