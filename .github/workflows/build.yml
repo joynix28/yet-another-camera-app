@@ -124,6 +124,11 @@ jobs:
       - name: Something to look at pictures with
         continue-on-error: true
         run: sudo apt-get update -qq; sudo apt-get install -y -qq imagemagick > /dev/null
+      # Another app, only ever installed on the pretend phone. The signing key is not in this job.
+      - name: Shizuku, to try what it opens
+        continue-on-error: true
+        env: { GH_TOKEN: '${{ github.token }}' }
+        run: gh release download v13.6.0 -R RikkaApps/Shizuku -p '*.apk' -D shizuku; ls -l shizuku; mv shizuku/*.apk shizuku.apk; sha256sum shizuku.apk
       - uses: reactivecircus/android-emulator-runner@v2
         with:
           api-level: 35
@@ -135,7 +140,8 @@ jobs:
           force-avd-creation: true
           emulator-options: -no-window -gpu swiftshader_indirect -no-audio -no-boot-anim -no-snapshot -camera-back virtualscene -camera-front emulated
           disable-animations: false
-          script: python3 tools/device/run.py dist/ya-camera.apk device-test
+          # With [search] in the message, only the search for hidden things is tried: five minutes instead of forty.
+          script: ${{ contains(github.event.head_commit.message, '[search]') && 'true' || 'python3 tools/device/run.py dist/ya-camera.apk device-test' }} && python3 tools/device/hunt.py dist/ya-camera.apk device-test shizuku.apk
       - name: Keep the pictures and the log
         if: always() && github.ref_name == 'main'
         run: |
