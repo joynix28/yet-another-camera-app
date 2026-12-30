@@ -142,7 +142,7 @@ class Engine(private val ctx: Context, private val settings: Settings, private v
     // So what is asked waits for the first picture and for the photo, and of several changes in a row only the last one is made.
     private class Want(val p: Plan, val z: Float, val k: Float)
     private var want: Want? = null; private var stopping = false; private var begun = 0L; private var eager = 0L; private val turning = Runnable { change() }
-    private fun waking() = SystemClock.uptimeMillis() - begun < 2600 && (opening != null && leaving == null || building || (session != null || maker != null) && seenAge != age)
+    private fun waking() = SystemClock.uptimeMillis() - begun < 2600 && (opening != null && leaving == null && coming == doors || building || (session != null || maker != null) && seenAge != age)
     private fun shooting() = SystemClock.uptimeMillis() - shotAt < (if (maker != null) 10_000 else 6_000) && (job.let { it != null && !it.over && it.mode != Mode.TRAILS && it.got < it.expected } || pendings.isNotEmpty())
     private var shotAt = 0L
     /** Once the photo being taken is safe. */
@@ -175,7 +175,7 @@ class Engine(private val ctx: Context, private val settings: Settings, private v
     suspend fun sample(): Bitmap? { val d = CompletableDeferred<Bitmap?>(); if (_state.value.painted && painting) painter.snap(96, 128, 0) { d.complete(it) } else return glance()?.let { android.graphics.BitmapFactory.decodeByteArray(it, 0, it.size) }?.let { Bitmap.createScaledBitmap(it, 96, 128, true) }; return withTimeoutOrNull(900) { d.await() } }
     fun stop() = handler.post { want = null; eager = 0; stopping = true; if (_state.value.filming) endFilm(); freely { if (stopping) { stopping = false; plan = null; asked = null; dropSession(); closeDevice(); _state.update { it.copy(ready = false, seen = false, camera = null) } } } }
     /** Same, and only comes back once the camera is free for somebody else. */
-    suspend fun stopped() { val d = CompletableDeferred<Unit>(); stop(); fun gone(n: Int) { if (leaving == null && !stopping || n > 60) d.complete(Unit) else handler.postDelayed({ gone(n + 1) }, 40) }; handler.post { gone(0) }; withTimeoutOrNull(4500) { d.await() } }
+    suspend fun stopped() { val d = CompletableDeferred<Unit>(); stop(); fun gone(n: Int) { if (leaving == null && coming == 0 && !stopping || n > 60) d.complete(Unit) else handler.postDelayed({ gone(n + 1) }, 40) }; handler.post { gone(0) }; withTimeoutOrNull(4500) { d.await() } }
 
     /** The screen says a surface is no more. It may say so after having given the next one: only the one in use matters. */
     fun gone(s: Surface) = handler.post { if (screen === s) shown(null, 0, 0) else Journal.note("an old surface left") }
@@ -220,21 +220,28 @@ class Engine(private val ctx: Context, private val settings: Settings, private v
     @SuppressLint("MissingPermission")
     private fun open(id: String) {
         val c = rig.cam(id) ?: rig.main; if (c == null) { trouble.value = Trouble.NO_CAMERA; return }
-        val door = rig.door(c.id); cam = c; opening = door; begun = SystemClock.uptimeMillis(); val mine = ++doors; size(); if (leaving != null) { next = id; return }
-        Journal.note("open $door for ${c.id}")
+        val door = rig.door(c.id); cam = c; opening = door; begun = SystemClock.uptimeMillis(); val mine = ++doors; size(); if (leaving != null || coming != 0) { next = id; return }
+        Journal.note("open $door for ${c.id}"); coming = mine; await(mine)
         try {
             rig.cm.openCamera(door, object : CameraDevice.StateCallback() {
-                override fun onOpened(d: CameraDevice) { Journal.note("opened ${d.id}"); if (mine != doors || plan == null || cam?.let { rig.door(it.id) } != d.id) { d.close(); return }; opening = null; device = d; build() }
+                override fun onOpened(d: CameraDevice) { Journal.note("opened ${d.id}"); if (coming == mine && mine != doors && plan != null && next?.let(rig::door) == d.id) { next = null; doors = mine } // left, then asked again: this one will do
+                    if (mine != doors || plan == null || cam?.let { rig.door(it.id) } != d.id) { if (coming == mine) coming = 0; leave(d); return }; coming = 0; opening = null; device = d; build() }
                 override fun onClosed(d: CameraDevice) { Journal.note("closed ${d.id}"); if (leaving === d) left() }
-                override fun onDisconnected(d: CameraDevice) { Journal.note("! disconnected ${d.id}"); d.close(); if (device === d) { device = null; dropSession() } }
+                override fun onDisconnected(d: CameraDevice) { Journal.note("! disconnected ${d.id}"); d.close(); if (device === d) { device = null; dropSession() }; if (coming == mine && mine == doors) { opening = null; again(800L) }; come(mine) }
                 override fun onError(d: CameraDevice, e: Int) {
-                    Journal.note("! error $e on ${d.id}"); d.close(); if (mine == doors && (device === d || opening == d.id)) { device = null; opening = null; dropSession(); if (plan != null && tries++ < 5) handler.postDelayed({ plan?.let { if (device == null && opening == null) open(it.camera) } }, 500L * tries) else trouble.value = Trouble.BUSY }
+                    Journal.note("! error $e on ${d.id}"); d.close(); come(mine); if (mine == doors && (device === d || opening == d.id)) { device = null; opening = null; dropSession(); again(500L * (tries + 1)) }
                 }
             }, handler)
-        } catch (e: Exception) { Journal.note("! open", e); opening = null; if (tries++ < 3 && plan != null) handler.postDelayed({ plan?.let { if (device == null && opening == null) open(it.camera) } }, 500) else trouble.value = Trouble.BUSY }
+        } catch (e: Exception) { Journal.note("! open", e); coming = 0; opening = null; again(500L) }
     }
     /** A camera takes a moment to leave. Opening it again before it has is what makes some drivers go silent. */
-    private fun closeDevice() { device?.let { d -> leaving = d; d.close(); handler.postDelayed({ if (leaving === d) { Journal.note("! ${d.id} is slow to leave"); left() } }, 1500) }; device = null; opening = null; next = null; doors++; cam = null }
+    private fun closeDevice() { device?.let(::leave); device = null; opening = null; next = null; doors++; cam = null }
+    private fun leave(d: CameraDevice) { leaving = d; d.close(); handler.postDelayed({ if (leaving === d) { Journal.note("! ${d.id} is slow to leave"); left() } }, 1500) }
+    /** Asked of Android and not answered yet: closed in the meantime, it still opens, and only then can it leave. */
+    private var coming = 0
+    private fun come(n: Int) { if (coming != n) return; coming = 0; if (n != doors && leaving == null) left() }
+    private fun await(n: Int) { handler.postDelayed({ if (coming == n) { if (n == doors) await(n) else { Journal.note("! a camera never answered"); come(n) } } }, 3000) }
+    private fun again(wait: Long) { if (plan != null && tries++ < 5) handler.postDelayed({ plan?.let { if (device == null && opening == null) open(it.camera) } }, wait) else if (plan != null) trouble.value = Trouble.BUSY }
     private var leaving: CameraDevice? = null; private var next: String? = null; private var doors = 0
     private fun left() { leaving = null; next?.let { next = null; if (plan != null) open(it) } }
 
@@ -244,7 +251,7 @@ class Engine(private val ctx: Context, private val settings: Settings, private v
     private fun guard() { val g = ++guards; handler.postDelayed({ if (g == guards && plan != null && screen != null && !alive()) { if (shooting()) guard() else stuck() } }, if (ext != null) 6000 else 4500) }
     private fun stuck() {
         val p = plan ?: return; stucks++; Journal.note("! no picture: ${p.mode} ${p.quality} ext $ext painted ${_state.value.painted} device ${device != null} opening $opening building $building session ${session != null} maker ${maker != null} screen $screenSize view ${_state.value.view} valid ${screen?.isValid} times $stucks")
-        if (stucks > 6) { trouble.value = Trouble.BUSY; return }
+        if (stucks > 6) { trouble.value = Trouble.BUSY; return }; if (device == null) coming = 0 // it never answered: it is not waited for any longer
         if (ext != null) { if (_state.value.painted) noPaint = maxOf(noPaint, 1) else noMaker(p) } // shown as it is first, given up afterwards
         else if (byName(p) && settings.lensWay.value < 2) { dropSession(); closeDevice(); asked = null; settings.lensWay.value++; return } // the deck asks again, another way
         else if (_state.value.painted) noPaint = maxOf(noPaint, 1)
