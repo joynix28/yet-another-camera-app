@@ -112,6 +112,7 @@ private fun Main(deck: Deck, back: () -> Unit, open: (Sub) -> Unit) {
             if (main?.raw == true) Flag(s.raw, R.string.s_dng, R.string.s_dng_text)
             Flag(s.moving, R.string.p_moving, R.string.p_moving_text)
             Flag(s.mirror, R.string.s_mirror, R.string.s_mirror_text)
+            Flag(s.smiles, R.string.s_smiles, R.string.s_smiles_text); Flag(s.blinks, R.string.s_blinks)
             Pick(s.sphereWidth, R.string.s_sphere, listOf(4096 to stringResource(R.string.q_light), 6144 to stringResource(R.string.q_high), 8192 to stringResource(R.string.q_max)), R.string.s_sphere_text)
         }
         Part(R.string.s_film) {

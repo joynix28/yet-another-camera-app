@@ -85,7 +85,7 @@ data class Reading(val iso: Int = 0, val time: Long = 0, val focus: Float = 0f, 
 /** The small picture used to look at the scene. [d]: mean, black, white, sharpness, then 64 columns. */
 class Look(val d: FloatArray, val overlay: Bitmap?)
 
-enum class Trouble { HIDDEN, EFFECTS, MAKER, NO_CAMERA, BUSY, SESSION, SAVE, FILM, MEMORY, NOBODY }
+enum class Trouble { HIDDEN, EFFECTS, /** The photo is there, without its background or its drawing. */ SCENE, /** Not a trouble of ours: somebody has their eyes closed. */ BLINK, MAKER, NO_CAMERA, BUSY, SESSION, SAVE, FILM, MEMORY, NOBODY }
 
 data class State(
     val ready: Boolean = false, /** A picture has come since the last change. */ val seen: Boolean = false, /** What was asked when that picture came. */ val of: Plan? = null, val camera: Cam? = null, val view: Size = Size(4, 3), /** The picture reaches the screen head up, through the painter. */ val painted: Boolean = false, /** The maker's own processing is at work. */ val lent: Boolean = false, val filming: Boolean = false, val paused: Boolean = false, val filmedSince: Long = 0, val filmedBefore: Long = 0,
@@ -115,7 +115,7 @@ class Engine(private val ctx: Context, private val settings: Settings, private v
     private var maker: Maker? = null; private var ext: Int? = null; private var rewind: Rewind? = null
     /** Style, face, blur: the same on the screen and in the photo. */
     @Volatile internal var brush = Brush(); private set
-    internal fun brush(b: Brush) = handler.post { brush = b; if (painting) painter.brush = shown(); if (maker != null) refresh() }
+    internal fun brush(b: Brush) = handler.post { val was = brush.slow; brush = b; if (painting) painter.brush = shown(); if (maker != null || was != b.slow) refresh() }
     /** What the maker blurs is not blurred twice. */
     private fun shown() = brush.let { if (ext == 2) it.sharp() else it }
 
@@ -180,7 +180,7 @@ class Engine(private val ctx: Context, private val settings: Settings, private v
     private fun anew() { val p = plan ?: return; val apart = ext != null || lent(p, cam) != null; dropSession(); if (apart) { closeDevice(); open(p.camera) } else size() }
     /** A small picture of the scene without any style, to show what each would do. */
     suspend fun sample(w: Int = 96, h: Int = 128): Bitmap? { val d = CompletableDeferred<Bitmap?>(); if (_state.value.painted && painting) painter.snap(w, h, 0) { d.complete(it) } else return glance()?.let { android.graphics.BitmapFactory.decodeByteArray(it, 0, it.size) }?.let { Bitmap.createScaledBitmap(it, w, h, true) }; return withTimeoutOrNull(900) { d.await() } }
-    fun stop() = handler.post { want = null; eager = 0; stopping = true; if (_state.value.filming) endFilm(); freely { if (stopping) { stopping = false; plan = null; asked = null; dropSession(); closeDevice(); _state.update { it.copy(ready = false, seen = false, camera = null) } } } }
+    fun stop() = handler.post { lab.post { person.rest() }; want = null; eager = 0; stopping = true; if (_state.value.filming) endFilm(); freely { if (stopping) { stopping = false; plan = null; asked = null; dropSession(); closeDevice(); _state.update { it.copy(ready = false, seen = false, camera = null) } } } }
     /** Same, and only comes back once the camera is free for somebody else. */
     suspend fun stopped() { val d = CompletableDeferred<Unit>(); stop(); fun gone(n: Int) { if (leaving == null && coming == 0 && !stopping || n > 60) d.complete(Unit) else handler.postDelayed({ gone(n + 1) }, 40) }; handler.post { gone(0) }; withTimeoutOrNull(4500) { d.await() } }
 
@@ -305,7 +305,7 @@ class Engine(private val ctx: Context, private val settings: Settings, private v
         val p = plan ?: return; val c = cam ?: return; val d = device ?: return; val s = screen ?: return
         val painted = _state.value.painted; if (building || session != null || maker != null || !s.isValid || screenSize != _state.value.view.let { if (painted) Size(it.height, it.width) else it }) return
         building = true; begun = SystemClock.uptimeMillis(); guard(); Journal.note("build ${p.mode} ${p.quality} painted $painted ext $ext"); val mine = ++age; val outs = ArrayList<Out>(); val r = ratio(p); front = s
-        if (painted) try { val v = _state.value.view; val z = if (p.mode.films && p.film != null) c.painted(p.film.w, p.film.h) else v; painter.brush = shown(); painter.beyond = cut; painter.screen(s, v.height, v.width).getOrThrow(); painter.flip = c.front && (p.mode.films || !settings.mirror.value); front = painter.open(z.width, z.height, c.turn, c.front); painter.frozen = fault == "painter"; painter.began = { handler.post { if (mine == age) first() } }; painter.refused = { why -> handler.post { if (mine == age) unpainted(why) } }; painter.peek = if (ext != null || p.hidden != null) { y, w, h -> eye.post { study(y, w, h, w) } } else null }
+        if (painted) try { val v = _state.value.view; val z = if (p.mode.films && p.film != null) c.painted(p.film.w, p.film.h) else v; painter.brush = shown(); painter.beyond = cut; painter.screen(s, v.height, v.width).getOrThrow(); painter.flip = c.front && (p.mode.films || !settings.mirror.value); front = painter.open(z.width, z.height, c.turn, c.front); painter.frozen = fault == "painter"; painter.began = { handler.post { if (mine == age) first() } }; painter.refused = { why -> handler.post { if (mine == age) unpainted(why) } }; painter.peek = if (ext != null || p.hidden != null) { y, w, h -> eye.post { study(y, w, h, w); smiles { Frame.grey(y, w, h, w) } } } else null }
         catch (e: Exception) { Journal.note("! painter", e); building = false; painter.screen(null, 0, 0); if (++unpaints < 4) handler.postDelayed({ if (mine == age) build() }, 150L * unpaints) else { noPaint = 1; size() }; return } // the screen may still be in somebody's hands
         ext?.let { x -> if (Build.VERSION.SDK_INT >= 31) try { lend(p, c, d, x, mine); return } catch (e: Exception) { Journal.note("! maker", e); building = false; dropSession(); if (!easier()) trouble.value = Trouble.SESSION; return } }
         try {
@@ -426,7 +426,7 @@ class Engine(private val ctx: Context, private val settings: Settings, private v
     private fun rate(c: Cam, p: Plan): Range<Int>? {
         if (p.mode == Mode.SLOW) { val f = p.film?.fps ?: return null; return if (_state.value.filming) Range(f, f) else Range(30, f) }
         if (p.mode == Mode.VIDEO || p.mode == Mode.CINEMA) { val f = p.film?.fps ?: 30; if (p.hidden != null) return Range(f, f); return c.rates.find { it.lower == f && it.upper == f } ?: c.rates.filter { it.upper == f }.maxByOrNull { it.lower } }
-        val top = if (p.smooth && c.rates.any { it.upper == 60 } && !p.mode.films && p.mode.kind != Kind.SPHERE && p.mode != Mode.TRAILS) 60 else 30
+        val top = if (p.smooth && !brush.slow && c.rates.any { it.upper == 60 } && !p.mode.films && p.mode.kind != Kind.SPHERE && p.mode != Mode.TRAILS) 60 else 30
         return c.rates.filter { it.upper == top && it.lower <= 30 }.minByOrNull { it.lower } ?: c.rates.filter { it.upper == 30 }.minByOrNull { it.lower }
     }
 
@@ -595,7 +595,7 @@ class Engine(private val ctx: Context, private val settings: Settings, private v
     private fun side(w: Int, h: Int, k: Float, d: Dish, full: Int = 0): Int { val r = shape(d).takeIf { it > 0 } ?: (maxOf(w, h).toFloat() / minOf(w, h)); val mp = if (d.plan.mode == Mode.HIRES) (if (d.points == 25) 25 else if (d.plan.way != null || wholeSensor) 0 else 50) else d.points
         return if (mp > 0) kotlin.math.sqrt(mp * 1_000_000.0 * r).toInt() else if (full > 0) full else if (k > 1.01f) maxOf(w, h) else 0 }
     /** Shape, size and style: the last things done to any photo. The frame given is closed. */
-    private fun last(f: Frame, k: Float, turn: Int, d: Dish, full: Int = 0): Frame { val b = d.brush; val r = shape(d); val s = side(f.w, f.h, k, d, full); val n = if (b.scenes.isNotEmpty() && (if (s > 0) s else maxOf(f.w, f.h)) > 6000) 6000 /* a drawing has no use for more, and the graphics chip no room */ else s; val o = if (k > 1.01f || r > 0 || n > 0) f.use { it.crop(k, r, n) } else f; if (!person.scene(o, b, turn)) trouble.value = Trouble.EFFECTS; o.dress(b, turn); return o }
+    private fun last(f: Frame, k: Float, turn: Int, d: Dish, full: Int = 0): Frame { val b = d.brush; val r = shape(d); val s = side(f.w, f.h, k, d, full); val n = if (b.scenes.isNotEmpty() && (if (s > 0) s else maxOf(f.w, f.h)) > 6000) 6000 /* a drawing has no use for more, and the graphics chip no room */ else s; val o = if (k > 1.01f || r > 0 || n > 0) f.use { it.crop(k, r, n) } else f; if (!person.scene(o, b, turn)) trouble.value = Trouble.SCENE; o.dress(b, turn); return o }
     /** The people: what is behind them out of focus, their skin smoothed. */
     private fun people(f: Frame, turn: Int, blur: Boolean, b: Brush, flip: Boolean, say: Boolean = true) { if (!person.dress(f, turn, b, blur, flip) && blur && say) trouble.value = Trouble.NOBODY }
     private fun worked(bytes: ByteArray, p: Pending): Uri {
@@ -613,7 +613,7 @@ class Engine(private val ctx: Context, private val settings: Settings, private v
         while (rawImages.size > 1) { val k = rawImages.keys.min(); rawImages.remove(k)?.close() }
     }
 
-    private fun save(last: Boolean = true, at: Long = 0, write: () -> Uri) { try { val u = write(); if (last) _last.value = u; val w = tapes.remove(at); if (w != null) Thread { runCatching { val x = w.get(); if (x != null) { if (!store.animate(u, x.first, x.second)) Journal.note("! moving photo: nowhere to write that there is a film"); x.first.delete() } }.onFailure { Journal.note("! moving photo", it) } }.start() } catch (e: OutOfMemoryError) { trouble.value = Trouble.MEMORY } catch (e: Exception) { Journal.note("! save", e); trouble.value = Trouble.SAVE } }
+    private fun save(last: Boolean = true, at: Long = 0, write: () -> Uri) { try { val u = write(); if (last) { _last.value = u; blinks(u) }; val w = tapes.remove(at); if (w != null) Thread { runCatching { val x = w.get(); if (x != null) { if (!store.animate(u, x.first, x.second)) Journal.note("! moving photo: nowhere to write that there is a film"); x.first.delete() } }.onFailure { Journal.note("! moving photo", it) } }.start() } catch (e: OutOfMemoryError) { trouble.value = Trouble.MEMORY } catch (e: Exception) { Journal.note("! save", e); trouble.value = Trouble.SAVE } }
 
     // ---------------------------------------------------------------- several frames, one photo
 
@@ -778,9 +778,21 @@ class Engine(private val ctx: Context, private val settings: Settings, private v
             if (w != null) { wanted = null; w.complete(runCatching { Frame.of(i).use { f -> val t = turnNow(); val side = t % 180 != 0; val k = minOf(1f, 1024f / maxOf(f.w, f.h)); val bw = ((if (side) f.h else f.w) * k).toInt(); val bh = ((if (side) f.w else f.h) * k).toInt(); val o = ByteArrayOutputStream(); f.bitmap(t, bw, bh).compress(Bitmap.CompressFormat.JPEG, 78, o); o.toByteArray() } }.getOrNull()) }
             if (now - looked < 100) return; looked = now
             model?.let { j -> model = null; if (!j.over) j.seen = runCatching { Frame.of(i) }.getOrNull() }
-            val y = i.planes[0]; study(y.buffer, i.width, i.height, y.rowStride)
+            val y = i.planes[0]; study(y.buffer, i.width, i.height, y.rowStride); smiles { Frame.of(i) }
         }
     }
+
+    /** Everybody smiles: [Deck] knows whether a photo may be taken now. */
+    var smiled: (() -> Unit)? = null; private var grins = 0; private var serious = false; private var grinAt = 0L
+    /** The photo goes when the last one smiles; for the next, somebody has to be serious again first. */
+    private fun smiles(f: () -> Frame) {
+        val m = plan?.mode; val now = SystemClock.uptimeMillis(); if (!settings.smiles.value || m != Mode.AUTO && m != Mode.PORTRAIT || now < grinAt) return; val z = _state.value; if (z.work != null || z.row > 0) { grins = 0; return }
+        val s = runCatching { f().use { person.smile(it, turnNow()) } }.onFailure { Journal.note("! smile", it) }.getOrNull(); val end = SystemClock.uptimeMillis(); grinAt = end + maxOf(150L, (end - now) * 3)
+        if (s == null) grins = 0 else if (s < .55f) { serious = true; grins = 0 } else if (s < .72f || !serious) grins = 0 else if (++grins >= 2) { grins = 0; serious = false; Journal.note("everybody smiles"); smiled?.invoke() }
+    }
+    /** Looks at the photo that was just saved, small, once it is out of the way. */
+    private fun blinks(u: Uri) { val m = plan?.mode; if (!settings.blinks.value || m != Mode.AUTO && m != Mode.PORTRAIT && m != Mode.NIGHT || _state.value.row > 0) return
+        Thread { runCatching { val b = android.graphics.ImageDecoder.decodeBitmap(android.graphics.ImageDecoder.createSource(ctx.contentResolver, u)) { d, i, _ -> d.allocator = android.graphics.ImageDecoder.ALLOCATOR_SOFTWARE; val k = maxOf(i.size.width, i.size.height) / 1100f; if (k > 1) d.setTargetSize((i.size.width / k).toInt(), (i.size.height / k).toInt()) }; if (Frame.of(b).use(person::asleep) && trouble.value == null) trouble.value = Trouble.BLINK }.onFailure { Journal.note("! blinks", it) } }.apply { priority = Thread.MIN_PRIORITY }.start() }
 
     /** Light, movement, edges, codes: everything that only needs luma. */
     private fun study(y: java.nio.ByteBuffer, w: Int, h: Int, stride: Int) {

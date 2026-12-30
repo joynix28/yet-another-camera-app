@@ -33,6 +33,8 @@ import java.util.concurrent.TimeUnit
 /** What is painted over the picture of the camera. The table comes from [Looks]; null leaves the colours alone. */
 internal class Brush(val table: ByteArray? = null, val vignette: Float = 0f, val grain: Float = 0f, val blur: Float = 0f, val bokeh: Bokeh = Bokeh.ROUND, val smooth: Float = 0f, val glow: Float = 0f, val even: Float = 0f, val bars: Boolean = false, val bloom: Float = 0f, val trick: Int = 0, /** On the screen only. */ val falseColour: Boolean = false, /** What is done to a face, apart from its skin. */ val mask: Mask = Mask(), /** What is behind somebody, then what is made of the whole picture: see [Scene]. */ val back: Back = Back.NONE, val scene: Trick = Trick.NONE, val tint: Int = 0) {
     fun sharp() = Brush(table, vignette, grain, 0f, bokeh, smooth, glow, even, bars, bloom, trick, falseColour, mask, back, scene, tint)
+    /** Somebody is looked for in each picture: thirty a second are enough, in time rather than late. */
+    val slow get() = people || faces || scenes.isNotEmpty()
     /** The programs of the scenes, in order. */
     val scenes: List<String> = listOfNotNull(back.scene, scene.scene)
     /** Things will do when there is nobody. */
@@ -59,7 +61,7 @@ internal class Painter(private val person: Person) {
     /** Faces in the last picture. */
     @Volatile var met = 0; private set
     /** How they are found, for the check-up. */
-    val facing: String get() = if (cost == 0f) "" else "faces $met in ${"%.1f".format(java.util.Locale.ROOT, cost)} ms${if (late) ", late" else ""}${if (mirrorless) ", refused" else ""}"
+    val facing: String get() { fun ms(v: Float) = "%.1f".format(java.util.Locale.ROOT, v); return listOfNotNull(if (cost == 0f) null else "faces $met in ${ms(cost)} ms${if (late) ", late" else ""}${if (mirrorless) ", refused" else ""}", if (load == 0f) null else "people in ${ms(load)} ms", if (dead.isEmpty()) null else "refused $dead").joinToString() }
     /** Luma alone, lying like the sensor, ten times a second. */
     @Volatile var peek: ((ByteBuffer, Int, Int) -> Unit)? = null
     /** Time of the last picture, on the clock of the microphone. */

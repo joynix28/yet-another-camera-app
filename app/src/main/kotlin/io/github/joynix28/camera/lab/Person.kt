@@ -66,6 +66,12 @@ internal class Person(private val ctx: Context) {
     fun faces(f: Frame, turn: Int): List<Face> = faces.all({ x, y, side, angle, n -> f.cut(x, y, side, angle, n) }, f.w, f.h, up(turn), 3)
     /** The faces of the viewfinder, one picture after the other. The square cuts have four bytes a point. */
     fun follow(eye: Faces.Eye, w: Int, h: Int, turn: Int, before: List<Face>, most: Int, look: Boolean): List<Face> = watch.follow(eye, w, h, up(turn), 4, before, most, look)
+    // Those of the viewfinder again, when nothing is painted on them: only to know when everybody smiles.
+    private val grin by lazy { Faces(ctx) }; private var grinned: List<Face> = emptyList()
+    /** @return how much the most serious of them smiles, 0..1; null when there is nobody */
+    fun smile(f: Frame, turn: Int): Float? { grinned = grin.follow({ x, y, side, angle, n -> f.cut(x, y, side, angle, n) }, f.w, f.h, up(turn), 3, grinned, 4, true); return grinned.filter { it.half > maxOf(f.w, f.h) * .025f }.minOfOrNull { it.smile } }
+    /** Somebody has both eyes closed. Those who are far away are not looked at. */
+    fun asleep(f: Frame): Boolean = faces(f, 0).any { it.half > maxOf(f.w, f.h) * .03f && it.eyes < .32f }
     /** The first look takes a while: the networks are read. */
     fun warm() { runCatching { watch.warm(); flat }.onFailure { io.github.joynix28.camera.cam.Journal.note("! faces", it) } }
 

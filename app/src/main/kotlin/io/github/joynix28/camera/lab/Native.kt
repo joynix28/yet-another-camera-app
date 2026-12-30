@@ -31,6 +31,7 @@ internal object Native {
     @JvmStatic external fun frameBloom(f: Long, k: Float)
     @JvmStatic external fun frameTrick(f: Long, kind: Int, turn: Int)
     @JvmStatic external fun frameBeauty(f: Long, mask: FloatArray, mw: Int, mh: Int, smooth: Float, glow: Float, even: Float, flat: ByteBuffer?, faces: FloatArray?)
+    @JvmStatic external fun frameGrey(y: ByteBuffer, w: Int, h: Int, stride: Int): Long
     @JvmStatic external fun frameMemory(f: Long): ByteBuffer
     @JvmStatic external fun frameTake(f: Long, px: ByteBuffer, y: Int, lines: Int)
     @JvmStatic external fun frameRefine(f: Long, mask: FloatArray, n: Int): ByteArray?
@@ -110,6 +111,8 @@ internal class Frame private constructor(internal var p: Long) : AutoCloseable {
     companion object {
         /** Copies the image, which can be closed at once. */
         fun of(i: Image): Frame { val (y, u, v) = i.planes; val p = Native.frame(i.width, i.height, y.buffer, u.buffer, v.buffer, y.rowStride, u.rowStride, v.rowStride, u.pixelStride, v.pixelStride); check(p != 0L); return Frame(p) }
+        /** Light alone. */
+        fun grey(y: ByteBuffer, w: Int, h: Int, stride: Int): Frame { val p = Native.frameGrey(y, w, h, stride); check(p != 0L); return Frame(p) }
         fun of(b: Bitmap): Frame { val c = if (b.config == Bitmap.Config.ARGB_8888) b else b.copy(Bitmap.Config.ARGB_8888, false); val p = Native.frameOf(c); check(p != 0L); return Frame(p) }
         internal fun own(p: Long) = Frame(p)
     }

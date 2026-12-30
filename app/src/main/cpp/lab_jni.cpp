@@ -42,6 +42,8 @@ FN(void, frameFinishing)(JNIEnv*, jclass, jlong f, jfloat vignette, jfloat grain
 FN(void, frameQuiet)(JNIEnv*, jclass, jlong f, jfloat k, jfloat black) { quiet(*at<Nv21>(f), k, black); }
 FN(void, frameBloom)(JNIEnv*, jclass, jlong f, jfloat k) { bloom(*at<Nv21>(f), k); }
 FN(void, frameTrick)(JNIEnv*, jclass, jlong f, jint kind, jint turn) { trick(*at<Nv21>(f), kind, turn); }
+// Light alone, for whoever has no colours to give.
+FN(jlong, frameGrey)(JNIEnv* e, jclass, jobject y, jint w, jint h, jint stride) { const uint8_t* s = mem(e, y); if (!s || e->GetDirectBufferCapacity(y) < (jlong)stride * (h - 1) + w) return 0; auto* o = new Nv21(w & ~1, h & ~1); for (int r = 0; r < o->h; r++) std::memcpy(o->y(r), s + (size_t)r * stride, o->w); std::fill(o->vu(0), o->vu(0) + (size_t)o->w * o->h / 2, 128); return reinterpret_cast<jlong>(o); }
 // The darkroom reads the photo where it is, and writes it back strip by strip: four bytes a point, the top line first.
 FN(jobject, frameMemory)(JNIEnv* e, jclass, jlong f) { auto* s = at<Nv21>(f); return e->NewDirectByteBuffer(s->d.data(), (jlong)s->d.size()); }
 FN(void, frameTake)(JNIEnv* e, jclass, jlong f, jobject px, jint y0, jint n) { auto* s = at<Nv21>(f); const uint8_t* q = mem(e, px); if (!q || y0 < 0 || y0 + n > s->h || e->GetDirectBufferCapacity(px) < (jlong)s->w * n * 4) return;

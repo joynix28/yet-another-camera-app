@@ -446,7 +446,7 @@ private fun Bubbles(deck: Deck, mode: Mode, openAi: () -> Unit) {
     LaunchedEffect(code) { if (code != null) { delay(7000); deck.engine.codeSeen() } }
     data class Said(val key: String, val icon: Int, val text: String, val colour: Color, val button: String?, val act: () -> Unit)
     val say = when {
-        trouble != null -> Said("e", R.drawable.ic_info, stringResource(trouble.words), Ink.red, null) {}
+        trouble != null -> Said("e", if (trouble == Trouble.BLINK) R.drawable.ic_face else R.drawable.ic_info, stringResource(trouble.words), if (trouble == Trouble.BLINK) Ink.sun else Ink.red, null) {}
         code != null -> { val c = code!!; val web = c.startsWith("http", true); Said("q", R.drawable.ic_qr, c.take(90), Ink.sun, stringResource(if (web) R.string.open else R.string.copy)) { if (web) runCatching { ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(c))) } else ctx.getSystemService(android.content.ClipboardManager::class.java).setPrimaryClip(android.content.ClipData.newPlainText("QR", c)); deck.engine.codeSeen() } }
         live.problem != null -> Said("l", R.drawable.ic_voice, stringResource(live.problem!!.words), Ink.red, if (live.problem == AiProblem.NO_KEY) stringResource(R.string.a_add) else null, openAi)
         live.on -> Said("l", R.drawable.ic_voice, if (!live.connected) stringResource(R.string.live_wait) else live.said.ifBlank { stringResource(R.string.live_ready) }, Ink.mint, stringResource(R.string.stop)) { deck.talk() }

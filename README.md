@@ -35,9 +35,10 @@ Zoom continu jusqu'à 50× en photo. L'objectif actif est toujours affiché ; on
 Le bouton palette, sur l'image, ouvre tout ce qui se voit en direct, en photo comme en vidéo :
 
 - **Style** : 42 styles rangés en couleurs, pellicules, cinéma, ambiances et noir et blanc, plus ta propre table `.cube`
-- **Visage** : peau lissée, éclat, teint uni, avec des réglages prêts à l'emploi
+- **Visage** : 478 points repérés sur chaque visage, jusqu'à quatre à la fois. Peau, 12 maquillages montrés sur le tien, rouges à lèvres, couleur des yeux, dents, sourire, forme, 16 accessoires
+- **Fond** : ce qu'il y a derrière une personne, un animal ou un objet, cheveux compris : flou, studio, néon, autocollant, aurore, espace, feu d'artifice, clones, ta propre photo… 19 en tout
 - **Ouverture** (Portrait et Cinéma) : de f/1 à f/16, flou rond, hexagonal, ovale ou en tourbillon
-- **Jeu** : miroir, kaléidoscope, bulle, mosaïque, vieille cassette, croquis
+- **Jeu** : 36 effets, du miroir au dessin (BD, magazine, peinture, aquarelle, néon), du décor (neige, pluie, confettis, lucioles, sous l'eau) à la personne elle-même (hologramme, or, statue, fantôme)
 - **Cadre** : bande avec ta signature et les réglages, instantané, bord blanc, date à l'ancienne
 - **Looks** : tes propres réglages, gardés sous un nom
 - **Lumière** : exposition, ombres, clairs, contraste, saturation, chaleur
@@ -96,4 +97,4 @@ Video, photo, portrait and night in sight; two cameras at once, slow motion, tim
     ./gradlew :app:testDebugUnitTest    # logic
     tools/native/run.sh                 # photo lab, on your computer
 
-GPL-3.0-or-later. Icons: Phosphor (MIT). People model: MediaPipe selfie segmentation (Apache 2.0). Libraries: AndroidX, OkHttp, TensorFlow Lite, ZXing (Apache 2.0). Not made, approved or supported by Xiaomi, Leica or Google.
+GPL-3.0-or-later. Icons: Phosphor (MIT). People and faces: MediaPipe models (Apache 2.0). Cutting out: Robust Video Matting (GPL-3.0) and U²-Net (Apache 2.0). Libraries: AndroidX, OkHttp, TensorFlow Lite, ZXing (Apache 2.0). Not made, approved or supported by Xiaomi, Leica or Google.

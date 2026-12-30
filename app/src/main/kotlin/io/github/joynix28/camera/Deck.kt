@@ -78,7 +78,7 @@ class Deck(val ctx: Context) {
     private val handler = Handler(HandlerThread("camera").apply { start() }.looper)
     val motion = Motion(ctx, handler)
     val rig by lazy { Rig(ctx) }
-    val engine by lazy { Engine(ctx, settings, store, rig, motion, handler).also { it.place = ::where; it.lost = { w -> hunt.lost(w) }; it.filmed = { u, m -> if (m == Mode.SLOW) scope.launch { val b = paint(settings.dress(m), false); if (!b.none) again(u, b, true) } } } }
+    val engine by lazy { Engine(ctx, settings, store, rig, motion, handler).also { it.place = ::where; it.lost = { w -> hunt.lost(w) }; it.smiled = { scope.launch { if (awake && counting == null && !trial.state.value.running) fire() } }; it.filmed = { u, m -> if (m == Mode.SLOW) scope.launch { val b = paint(settings.dress(m), false); if (!b.none) again(u, b, true) } } } }
     val globe by lazy { Globe(engine, motion, settings, store) }
     val duo by lazy { Duo(ctx, settings, store, rig, motion) }
     val trial by lazy { Trial(this) }

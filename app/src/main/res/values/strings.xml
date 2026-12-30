@@ -145,6 +145,11 @@
     <string name="s_level">Level</string>
     <string name="s_level_text">A line that turns yellow when the phone is straight.</string>
     <string name="s_license">Free software, GPL 3. Icons: Phosphor (MIT). People model: MediaPipe (Apache 2.0). Not made or approved by Xiaomi or Google.</string>
+    <string name="s_smiles">Smile to shoot</string>
+    <string name="s_smiles_text">In Photo and Portrait, the photo goes by itself when everybody smiles.</string>
+    <string name="s_blinks">Tell me when eyes are closed</string>
+    <string name="e_scene">The effect could not be added: the photo is there without it.</string>
+    <string name="e_blink">Somebody has their eyes closed.</string>
     <string name="s_mirror">Selfies like in a mirror</string>
     <string name="s_mirror_text">Otherwise as others see you.</string>
     <string name="s_model_image">Model for pictures</string>

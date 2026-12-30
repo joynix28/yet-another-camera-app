@@ -108,6 +108,10 @@ class Settings(ctx: Context) {
     val timer = number("timer", 0)
     val flash = one("flash", Flash.OFF)
     val mirror = flag("mirror", true)
+    /** The photo goes by itself when everybody smiles. */
+    val smiles = flag("smiles", false)
+    /** Says so when somebody has their eyes closed. */
+    val blinks = flag("blinks", true)
     val trick = one("trick", Trick.NONE)
     val border = one("border", Border.NONE)
     val back = one("back", Back.NONE)

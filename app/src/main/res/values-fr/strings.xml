@@ -144,6 +144,11 @@
     <string name="s_level">Niveau</string>
     <string name="s_level_text">Une ligne qui passe au jaune quand le téléphone est droit.</string>
     <string name="s_license">Logiciel libre, GPL 3. Icônes : Phosphor (MIT). Modèle de détourage : MediaPipe (Apache 2.0). Ni fait ni approuvé par Xiaomi ou Google.</string>
+    <string name="s_smiles">Photo au sourire</string>
+    <string name="s_smiles_text">En Photo et en Portrait, la photo part toute seule quand tout le monde sourit.</string>
+    <string name="s_blinks">Prévenir si des yeux sont fermés</string>
+    <string name="e_scene">L’effet n’a pas pu être ajouté : la photo est là, sans lui.</string>
+    <string name="e_blink">Quelqu’un a les yeux fermés.</string>
     <string name="s_mirror">Selfies comme dans un miroir</string>
     <string name="s_mirror_text">Sinon, comme les autres te voient.</string>
     <string name="s_model_image">Modèle pour les images</string>

@@ -81,11 +81,11 @@ class Trial(private val deck: Deck) {
     private fun name(q: Quality) = when (q) { Quality.FAST -> w(R.string.q_fast); Quality.FUSION -> w(R.string.q_fusion); Quality.RAW -> "RAW"; Quality.MAKER -> android.os.Build.MANUFACTURER }
 
     /** Every choice that is moved here comes back afterwards; nothing is written meanwhile. */
-    private fun loans(): List<Setting<*>> = deck.settings.run { listOf(engine, style, strength, trick, border, smooth2, glow, even, shadows, lights, punch, colour, warm, moving, points, timer, flash, sound, fstop, bokeh, cineStyle, cineStop, falseColour, makerSilent, makerLost, trailSeconds, ratio, raw, freeze, filmFps, filmHdr, hevc, duoFiles, tips, back, tint) + visage.all }
+    private fun loans(): List<Setting<*>> = deck.settings.run { listOf(engine, style, strength, trick, border, smooth2, glow, even, shadows, lights, punch, colour, warm, moving, points, timer, flash, sound, fstop, bokeh, cineStyle, cineStop, falseColour, makerSilent, makerLost, trailSeconds, ratio, raw, freeze, filmFps, filmHdr, hevc, duoFiles, tips, back, tint, smiles) + visage.all }
     private fun <T> hold(s: Setting<T>): () -> Unit { val v = s.value; return { s.lend(v) } }
     /** A pretend phone writes HEVC one picture every few seconds. */
     private val pretend = android.os.Build.HARDWARE in setOf("ranchu", "goldfish")
-    private fun calm() = deck.settings.run { if (pretend) hevc.lend(false); engine.lend(Quality.FAST); style.lend(Style.NATURAL); strength.lend(1f); trick.lend(Trick.NONE); border.lend(io.github.joynix28.camera.core.Border.NONE); smooth2.lend(0f); glow.lend(0f); even.lend(0f); for (x in listOf(shadows, lights, punch, colour, warm)) x.lend(0f); visage.plain(); back.lend(Back.NONE); moving.lend(false); points.lend(0); timer.lend(0); flash.lend(Flash.OFF); sound.lend(false); falseColour.lend(false); trailSeconds.lend(2); ratio.lend(Ratio.R43); raw.lend(false); freeze.lend(false); filmFps.lend(30); filmHdr.lend(false); tips.lend(false); makerSilent.lend(""); makerLost.lend(0) }
+    private fun calm() = deck.settings.run { if (pretend) hevc.lend(false); engine.lend(Quality.FAST); style.lend(Style.NATURAL); strength.lend(1f); trick.lend(Trick.NONE); border.lend(io.github.joynix28.camera.core.Border.NONE); smooth2.lend(0f); glow.lend(0f); even.lend(0f); for (x in listOf(shadows, lights, punch, colour, warm)) x.lend(0f); visage.plain(); back.lend(Back.NONE); moving.lend(false); points.lend(0); timer.lend(0); flash.lend(Flash.OFF); sound.lend(false); falseColour.lend(false); trailSeconds.lend(2); ratio.lend(Ratio.R43); raw.lend(false); freeze.lend(false); filmFps.lend(30); filmHdr.lend(false); tips.lend(false); smiles.lend(false); makerSilent.lend(""); makerLost.lend(0) }
 
     private suspend fun run() {
         val back = loans().map { hold(it) }; val was = deck.mode.value; val lines = ArrayList<Line>(); val woes = ArrayList<Trouble>(); val from = SystemClock.uptimeMillis()
@@ -128,7 +128,7 @@ class Trial(private val deck: Deck) {
                 withContext(Dispatchers.IO) { deck.store.delete(u) } }
             until(3000) { deck.engine.state.value.work == null }
         }
-        if (woes.isNotEmpty()) { out.append(" [${woes.distinct().joinToString()}]"); if (woes.any { it != Trouble.NOBODY }) good = false }
+        if (woes.isNotEmpty()) { out.append(" [${woes.distinct().joinToString()}]"); if (woes.any { it != Trouble.NOBODY && it != Trouble.BLINK }) good = false }
         return Line(st.name, good, "$out ($how)")
     }
 
