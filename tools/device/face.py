@@ -20,7 +20,7 @@ elif now < base + 1: bad.append(f"lipstick: does not show on the screen, {base:.
 p = photo("lipstick")
 if p: k = rose(p); print("pink in the photo", k); (found and k < .8) and bad.append(f"lipstick: not in the photo, {k:.1f}")
 for n, w in [("glam", "glam=GLAM,worn=ROUND,faceTeeth=.6"), ("cat", "glam=SOFT,worn=CAT,iris=3"), ("year", "glam=GOLD,worn=YEAR"), ("tiger", "glam=NONE,worn=TIGER"), ("shape", "faceSlim=1,faceEyes=1,faceNose=.8,faceLips=.8,faceSmile=1")]:
-    start(f"--es mode AUTO --es quality FUSION --es wear {w}"); time.sleep(5); shot(n); photo(n)
+    start(f"--es mode AUTO --es quality FUSION --es wear {w}"); time.sleep(11 if n == "glam" else 6); shot(n); photo(n)
 start(f"--es mode PORTRAIT --es fstop 1.4 --es face 1 --es wear {LIPS}"); time.sleep(8); shot("portrait"); photo("portrait")
 start(f"--es mode VIDEO --es face 0 --es wear {LIPS}"); time.sleep(6); f = film("film")
 if f: k = rose(f); print("pink in the film", k); (found and k < .8) and bad.append(f"lipstick: not in the film, {k:.1f}")

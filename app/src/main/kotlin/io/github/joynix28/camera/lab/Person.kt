@@ -22,24 +22,25 @@ internal class Person(private val ctx: Context) {
     /** What was found in a picture: [n] by [n], 1 on it, 0 behind it, and in between where hair lets the light through. */
     class Cut(val a: FloatArray, val n: Int, /** Somebody, or else an animal or a thing. */ val somebody: Boolean) { /** How much of the picture it takes. */ val share: Float = a.average().toFloat() }
 
-    private var wide: Matte? = null; private var thing: Thing? = null; private val quick by lazy { Matte(ctx, N) }
+    private var wide: Matte? = null; private var calm: Matte? = null; private val thing by lazy { Thing(ctx) }; private val quick by lazy { Matte(ctx, N) }
     /** The first and smallest network, for phones where the good one is too slow for the viewfinder. */
     private val small by lazy { Interpreter(ctx.assets.openFd("person.tflite").use { a -> FileInputStream(a.fileDescriptor).use { it.channel.map(FileChannel.MapMode.READ_ONLY, a.startOffset, a.declaredLength) } }, Interpreter.Options().setNumThreads(4)) }
     private val big = Any()
 
     /** Who is in a photo, or what when there is nobody. Laid out like the picture, not turned. Null when nothing stands out. @param things nobody will do too */
     fun cut(f: Frame, turn: Int, things: Boolean): Cut? = synchronized(big) {
-        val x = wide ?: Matte(ctx, 512).also { wide = it }; val n = x.n; val rgb = f.thumb(turn, n, n); x.forget(); var a = FloatArray(0)
-        // It was taught on films: the same picture seen three times is better understood.
-        for (k in 0 until (if (poor) 2 else 3)) { val all = FloatArray(rgb.size) { (rgb[it].toInt() and 255) / 255f }; x.given.put(all); a = x.look() }
+        // It was taught on films: the same picture seen several times is better understood. From afar first, to know what is somebody, then closely, for the hair.
+        val y = calm ?: Matte(ctx, N).also { calm = it }; val x = wide ?: Matte(ctx, 512).also { wide = it }; val n = x.n
+        fun see(m: Matte, times: Int): FloatArray { val rgb = f.thumb(turn, m.n, m.n); val all = FloatArray(rgb.size) { (rgb[it].toInt() and 255) / 255f }; var a = all; for (k in 0 until times) { m.given.put(all); a = m.look() }; return a }
+        y.forget(); see(y, if (poor) 2 else 3); x.learn(y); val a = see(x, if (poor) 1 else 2)
         val c = Cut(a, n, true); if (c.share >= FEW) return Cut(Turns.back(a, n, turn), n, true); if (!things) return null
-        val t = thing ?: Thing(ctx).also { thing = it }; val m = f.thumb(turn, Thing.N, Thing.N); t.look { m[it].toInt() and 255 }?.let { Cut(Turns.back(it, Thing.N, turn), Thing.N, false) }
+        val m = f.thumb(turn, Thing.N, Thing.N); thing.look { m[it].toInt() and 255 }?.let { Cut(Turns.back(it, Thing.N, turn), Thing.N, false) }
     }
     /** The large networks are given back while nobody takes photos. */
-    fun rest() = synchronized(big) { wide?.close(); wide = null }
+    fun rest() = synchronized(big) { wide?.close(); wide = null; calm?.close(); calm = null }
 
     // The viewfinder: what it saw a moment ago helps, unless the world has changed.
-    private var seenAt = 0L; private var seenTurn = 0; private var pace = 0f; private var looks = 0; @Volatile private var poor = false; private val top = FloatArray(N * N); private val bytes = ByteArray(N * N * 4); private val reds = FloatArray(N * N * 3)
+    private var seenAt = 0L; private var seenTurn = 0; private val paces = FloatArray(12); private var looks = 0; @Volatile private var poor = false; private val top = FloatArray(N * N); private val bytes = ByteArray(N * N * 4); private val reds = FloatArray(N * N * 3)
     /** The first look takes a while: the network is read. */
     @Synchronized fun wake() { runCatching { quick.look(top); quick.forget() }.onFailure { poor = true; io.github.joynix28.camera.cam.Journal.note("! people", it) } }
     /**
@@ -49,11 +50,13 @@ internal class Person(private val ctx: Context) {
     @Synchronized fun live(px: ByteBuffer, turn: Int, another: ByteBuffer?): Cut {
         val now = System.nanoTime(); if ((now - seenAt > 700_000_000L || turn != seenTurn) && !poor) quick.forget(); seenTurn = turn
         if (poor) little { i -> val p = i / 3; px.get(((N - 1 - p / N) * N + p % N) * 4 + i % 3).toInt() and 255 }
-        else { px.rewind(); px.get(bytes); var o = 0; for (y in N - 1 downTo 0) { var q = y * N * 4; for (x in 0 until N) { reds[o++] = (bytes[q].toInt() and 255) / 255f; reds[o++] = (bytes[q + 1].toInt() and 255) / 255f; reds[o++] = (bytes[q + 2].toInt() and 255) / 255f; q += 4 } }; quick.given.put(reds); quick.look(top); val ms = (System.nanoTime() - now) / 1e6f; pace = if (looks == 0) ms else pace + (ms - pace) * .15f; if (++looks == 12 && pace > 55f || looks == 3 && pace > 160f) { poor = true; io.github.joynix28.camera.cam.Journal.note("people: ${pace.toInt()} ms, the small network from now on") } else if (looks == 12) io.github.joynix28.camera.cam.Journal.note("people: ${"%.1f".format(java.util.Locale.ROOT, pace)} ms") }
+        else { px.rewind(); px.get(bytes); var o = 0; for (y in N - 1 downTo 0) { var q = y * N * 4; for (x in 0 until N) { reds[o++] = (bytes[q].toInt() and 255) / 255f; reds[o++] = (bytes[q + 1].toInt() and 255) / 255f; reds[o++] = (bytes[q + 2].toInt() and 255) / 255f; q += 4 } }; quick.given.put(reds); quick.look(top); if (looks < paces.size) paced((System.nanoTime() - now) / 1e6f) }
         seenAt = System.nanoTime(); val c = Cut(FloatArray(N * N) { k -> top[(N - 1 - k / N) * N + k % N] }, N, true); if (c.share >= FEW) return c
-        another?.let { q -> val t = synchronized(big) { thing ?: Thing(ctx).also { thing = it } }; val n = Thing.N; t.look { i -> val p = i / 3; q.get(((n - 1 - p / n) * n + p % n) * 4 + i % 3).toInt() and 255 }?.let { a -> return Cut(FloatArray(n * n) { k -> a[(n - 1 - k / n) * n + k % n] }, n, false) } }
+        another?.let { q -> val n = Thing.N; thing.look { i -> val p = i / 3; q.get(((n - 1 - p / n) * n + p % n) * 4 + i % 3).toInt() and 255 }?.let { a -> return Cut(FloatArray(n * n) { k -> a[(n - 1 - k / n) * n + k % n] }, n, false) } }
         return c
     }
+    /** A phone that starts an app has much to do: what counts is what it can do, not how long it took once. */
+    private fun paced(ms: Float) { paces[looks++] = ms; val all = paces.take(looks).sorted(); poor = looks == 3 && all[0] > 160f || looks == paces.size && all[looks / 2] > 55f; if (poor || looks == paces.size) io.github.joynix28.camera.cam.Journal.note("people: ${all.joinToString(" ") { it.toInt().toString() }} ms${if (poor) ", the small network from now on" else ""}") }
     /** The small network, its edges made as clear as they can be. */
     private inline fun little(rgb: (Int) -> Int): FloatArray { val i = ByteBuffer.allocateDirect(N * N * 12).order(ByteOrder.nativeOrder()); for (k in 0 until N * N * 3) i.putFloat(rgb(k) / 255f); i.rewind(); val o = ByteBuffer.allocateDirect(N * N * 4).order(ByteOrder.nativeOrder()); small.run(i, o); o.rewind(); o.asFloatBuffer().get(top); for (k in top.indices) { val v = ((top[k] - .3f) / .4f).coerceIn(0f, 1f); top[k] = v * v * (3 - 2 * v) }; return top }
 

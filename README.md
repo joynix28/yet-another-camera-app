@@ -63,6 +63,7 @@ Une image seule, RAW fusionné, RAW avec le rendu final, et l'original. Mesuré 
 ## L'aide
 
 - **Conseils instantanés**, sans internet : horizon penché, contre-jour, visage coupé, objectif sale…
+- **Photo au sourire** : la photo part quand tout le monde sourit ; et l'appli prévient quand quelqu'un a les yeux fermés. Dans *Réglages → Photo*.
 - **Coach Gemini** : regarde le viseur et dit en une phrase quoi changer.
 - **Parler avec Gemini** : il voit ce que tu vois, répond à voix haute et commande l'appareil.
 - **Après la photo** : « comment faire mieux ? », traduire, copier un texte, reconnaître un lieu ; retouches (enlever les passants, lumière, ciel…).
@@ -89,7 +90,7 @@ Free camera app in **French and English**, no ads, no account, no tracking. Made
 
 Install `ya-camera.apk` from [the latest build](https://github.com/joynix28/yet-another-camera-app/releases/tag/latest-build). It sits beside the stock app. No root, no Shizuku. *Settings → Unlock* looks for what the phone keeps from apps (the whole sensor, 4K at 60, the maker's finishes) and adds what works; Shizuku helps it if you have it, and is never needed. *Settings → Update* asks GitHub for a newer build, only when touched; Google is only reached with your own Gemini key, after you agree.
 
-Video, photo, portrait and night in sight; two cameras at once, slow motion, time-lapse, 360°, panorama, long exposure, macro, document, pro and full size behind More. Photos join several frames, straight from the raw sensor when the phone allows it. Offline tips, and optional Gemini coaching, live voice, questions and editing with up to ten of your own keys.
+Video, photo, portrait and night in sight; two cameras at once, slow motion, time-lapse, 360°, panorama, long exposure, macro, document, pro and full size behind More. Photos join several frames, straight from the raw sensor when the phone allows it. A smile can take the photo, and closed eyes are pointed out. Offline tips, and optional Gemini coaching, live voice, questions and editing with up to ten of your own keys.
 
 ## Compiler / Build
 

@@ -142,9 +142,9 @@ jobs:
           ram-size: 4096M
           disk-size: 6G
           force-avd-creation: true
-          emulator-options: -no-window -gpu swiftshader_indirect -no-audio -no-boot-anim -no-snapshot -camera-back virtualscene -camera-front emulated ${{ (matrix.part == 'face' || matrix.part == 'scene') && '-virtualscene-poster wall=$GITHUB_WORKSPACE/tools/device/doll.png' || '' }}
+          emulator-options: -no-window -gpu swiftshader_indirect -no-audio -no-boot-anim -no-snapshot -camera-back virtualscene -camera-front emulated ${{ matrix.part == 'face' && '-virtualscene-poster wall=$GITHUB_WORKSPACE/tools/device/doll.png' || matrix.part == 'scene' && '-virtualscene-poster wall=$GITHUB_WORKSPACE/tools/device/bust.jpg' || '' }}
           disable-animations: false
-          # The pretend room gets a poster right in front of the lens: a face of ours, to see what is made of it.
+          # The pretend room gets a poster right in front of the lens: somebody we drew, flat for the faces, in relief for what is cut out.
           pre-emulator-launch-script: |
             cat $ANDROID_HOME/emulator/resources/*.posters || true
             [ ${{ matrix.part }} = modes ] || [ ${{ matrix.part }} = hunt ] || printf 'poster wall\nsize 1.5 2\nposition 0 0 -1.7\nrotation 0 0 0\ndefault poster.png\n' > $ANDROID_HOME/emulator/resources/Toren1BD.posters
