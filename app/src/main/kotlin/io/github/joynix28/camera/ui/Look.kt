@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -39,6 +40,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -95,6 +97,14 @@ fun RoundButton(@DrawableRes id: Int, label: String, modifier: Modifier = Modifi
 
 @Composable
 fun Say(text: String, modifier: Modifier = Modifier, size: Int = 15, color: Color = Ink.white, weight: FontWeight = FontWeight.Normal, lines: Int = Int.MAX_VALUE, style: TextStyle = TextStyle(lineHeight = (size * 1.36f).sp)) = Text(text, modifier, color, fontSize = size.sp, fontWeight = weight, maxLines = lines, overflow = TextOverflow.Ellipsis, style = style)
+
+/** In a row that scrolls, the choice that is made comes into sight, with a piece of its neighbour. */
+@Composable
+internal fun Modifier.follow(on: Boolean): Modifier {
+    val r = remember { androidx.compose.foundation.relocation.BringIntoViewRequester() }; var s by remember { mutableStateOf(androidx.compose.ui.unit.IntSize.Zero) }; val more = with(androidx.compose.ui.platform.LocalDensity.current) { 52.dp.toPx() }
+    androidx.compose.runtime.LaunchedEffect(on, s) { if (on && s.width > 0) r.bringIntoView(androidx.compose.ui.geometry.Rect(-more, 0f, s.width + more, s.height.toFloat())) }
+    return bringIntoViewRequester(r).onSizeChanged { s = it }
+}
 
 @Composable
 fun Chip(text: String, on: Boolean, modifier: Modifier = Modifier, @DrawableRes icon: Int? = null, colour: Color = Ink.sun, onClick: () -> Unit) =
