@@ -90,7 +90,11 @@ for name, extra, wait in [("classic", "--es mode AUTO --es style CLASSIC", 9), (
 start("--es mode VIDEO --es moving off --es style CINE"); time.sleep(5); shot("fx-film"); n = len(media("video")); sh("input keyevent KEYCODE_CAMERA"); time.sleep(5); sh("input keyevent KEYCODE_CAMERA"); time.sleep(4); alive("styled film")
 if not fresh("video", n): bad.append("styled film: nothing saved")
 start("--es mode AUTO --es style NATURAL --es quality MAKER"); time.sleep(5); alive("back to plain")
-if tap("Effects"): time.sleep(3); shot("fx-panel"); tap("Cinema"); time.sleep(1); shot("fx-panel-cinema"); tap("Light"); time.sleep(1); shot("fx-panel-light"); slide("Contrast"); tap("Face"); time.sleep(1); shot("fx-panel-face"); tap("Fun"); time.sleep(1); shot("fx-panel-fun"); tap("Frame"); time.sleep(1); tap("Caption"); time.sleep(1); shot("fx-panel-frame"); tap("Off"); time.sleep(1); tap("Mine"); time.sleep(1); tap("Keep"); time.sleep(1); shot("fx-panel-mine"); sh("input keyevent KEYCODE_BACK"); time.sleep(1)
+def builds(): return sum(" build " in l or ": build " in l for l in adb("logcat", "-d", "-s", "Journal:I").splitlines())
+if tap("Effects"):
+    time.sleep(4); k = builds(); tap("Vivid"); time.sleep(.3); shot("fx-touch"); time.sleep(1); print("first touch, sessions started:", builds() - k)
+    if builds() != k: bad.append("effect: the camera starts again at the first touch")
+    tap("Natural"); time.sleep(1); shot("fx-panel"); tap("Cinema"); time.sleep(1); shot("fx-panel-cinema"); tap("Light"); time.sleep(1); shot("fx-panel-light"); slide("Contrast"); tap("Face"); time.sleep(1); shot("fx-panel-face"); tap("Fun"); time.sleep(1); shot("fx-panel-fun"); tap("Frame"); time.sleep(1); tap("Caption"); time.sleep(1); shot("fx-panel-frame"); tap("Off"); time.sleep(1); tap("Mine"); time.sleep(1); tap("Keep"); time.sleep(1); shot("fx-panel-mine"); sh("input keyevent KEYCODE_BACK"); time.sleep(1)
 start("--es mode CINEMA --es fstop 2"); time.sleep(5)
 if tap("Effects"): time.sleep(2); tap("Aperture"); time.sleep(1); shot("fx-panel-aperture"); sh("input keyevent KEYCODE_BACK")
 # The film and the two cameras have views of the same size: from one to the other, the second must still come up.
