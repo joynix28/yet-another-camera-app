@@ -52,6 +52,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.merge
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
@@ -154,7 +155,7 @@ class Deck(val ctx: Context) {
         if (m == Mode.DUO) { android.util.Log.i("Duo", "asked, double ${_double.value}"); engine.stopped(); motion.spin(false); if (_double.value) duo.brush = brush(m); duoSurface?.let(::duoStart); _double.value = true; return }
         if (_double.value) { duo.stopped(); duoSurface = null; _double.value = false }
         motion.spin(m.kind == Kind.SPHERE); val b = brush(m); painted = paints(m, b); engine.brush(b); val s = sight() ?: return; val c = s.camera; named = s.lens ?: c.id
-        val p = Plan(m, c.id, settings.ratio.value, settings.format.value, settings.raw.value, film(c, m), settings.hevc.value, settings.filmHdr.value && m == Mode.VIDEO && b.none /* an effect is painted in ordinary light: it wins */, if (m == Mode.CINEMA && c.steady.contains(2) && settings.steady.value != io.github.joynix28.camera.core.Steady.OFF) io.github.joynix28.camera.core.Steady.STRONG else settings.steady.value, settings.lapse.value, settings.smooth.value, settings.tags.value, settings.mic.value, safe(m, quality(m), s), painted, settings.moving.value && !m.films && m.kind != Kind.SPHERE && m != Mode.SCAN && m != Mode.TRAILS && m != Mode.HIRES, s.lens)
+        val p = Plan(m, c.id, settings.ratio.value, settings.format.value, settings.raw.value, film(c, m), settings.hevc.value, settings.filmHdr.value && m == Mode.VIDEO && !painted /* an effect is painted in ordinary light: it wins */, if (m == Mode.CINEMA && c.steady.contains(2) && settings.steady.value != io.github.joynix28.camera.core.Steady.OFF) io.github.joynix28.camera.core.Steady.STRONG else settings.steady.value, settings.lapse.value, settings.smooth.value, settings.tags.value, settings.mic.value, safe(m, quality(m), s), painted, settings.moving.value && !m.films && m.kind != Kind.SPHERE && m != Mode.SCAN && m != Mode.TRAILS && m != Mode.HIRES, s.lens)
         // Another lens behind the same viewfinder is nothing to hide.
         if (p != plan && (p.copy(lens = null) != plan?.copy(lens = null)) || !engine.state.value.seen) cover(); plan = p; engine.start(p, s.zoom, s.cut) }
     }
@@ -196,7 +197,14 @@ class Deck(val ctx: Context) {
             then(made) }
     }
     fun redoStop() { redoJob?.cancel() }
-    private fun paints(m: Mode, b: Brush) = when (m) { Mode.CINEMA -> true; Mode.SLOW, Mode.SCAN, Mode.DUO -> false; else -> !b.none }
+    private fun paints(m: Mode, b: Brush) = when (m) { Mode.CINEMA -> true; Mode.SLOW, Mode.SCAN, Mode.DUO -> false; else -> trying || !b.none }
+    /** While the effects are open the viewfinder is painted already: the first one that is touched shows at once. */
+    private var trying = false
+    fun trying(on: Boolean) {
+        if (trying == on) return; trying = on
+        // Afterwards a film goes straight from the camera to the file again. For photos nothing depends on it: no need to start the camera once more.
+        scope.launch { if (!on) engine.state.first { !it.filming }; val m = _mode.value; if (trying == on && awake && m != Mode.DUO && (on || m.films) && paints(m, brush(m)) != painted) apply() }
+    }
     /** What is asked for, unless another choice cannot go with it. */
     private fun quality(m: Mode): Quality { val q = settings.engine.value; return when { m == Mode.HIRES -> if (whole) Quality.FAST else if (q == Quality.FUSION) q else Quality.RAW; m == Mode.PRO && q == Quality.MAKER -> Quality.RAW; settings.freeze.value && m == Mode.AUTO && (q == Quality.MAKER || q == Quality.FAST) -> Quality.RAW; q == Quality.MAKER && settings.flash.value == Flash.ON && m != Mode.NIGHT -> Quality.FAST; else -> q } }
     private val whole by lazy { rig.main?.whole(android.graphics.ImageFormat.JPEG) != null }
