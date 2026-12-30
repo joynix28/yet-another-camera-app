@@ -99,7 +99,7 @@ class Trial(private val deck: Deck) {
         } finally {
             withContext(NonCancellable) {
                 ear.cancel(); if (deck.engine.state.value.filming) deck.engine.filmStop(); if (deck.duo.state.value.filming) deck.duo.filmStop(); back.forEach { it() }; deck.engine.trouble.value = null; deck.duo.trouble.value = null; deck.engine.forget(); deck.duo.forget()
-                if (lines.isNotEmpty()) runCatching { file.writeText("${java.util.Date()}, ${BuildConfig.VERSION_NAME}, ${lines.count { it.good }} of ${lines.size} good, ${(SystemClock.uptimeMillis() - from) / 1000} s\n" + lines.joinToString("\n") { "${if (it.good) "ok " else "BAD"} ${it.what}: ${it.more}" }) }
+                if (lines.isNotEmpty()) runCatching { file.writeText("${java.util.Date()}, ${BuildConfig.VERSION_NAME} build ${BuildConfig.MADE}, ${lines.count { it.good }} of ${lines.size} good, ${(SystemClock.uptimeMillis() - from) / 1000} s\n" + lines.joinToString("\n") { "${if (it.good) "ok " else "BAD"} ${it.what}: ${it.more}" }) }
                 Journal.note("trial: done, ${lines.count { !it.good }} bad of ${lines.size}"); if (_s.value.running) _s.value = Trying(); deck.go(if (deck.can(was)) was else Mode.AUTO, most = 10)
             }
         }

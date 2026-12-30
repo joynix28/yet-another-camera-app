@@ -392,4 +392,9 @@
     <string name="fr_date">Date</string>
     <string name="fr_name">Signature</string>
     <string name="fr_text">Ajouté à la photo à l’enregistrement, pas aux vidéos.</string>
+    <string name="up_title">Mise à jour</string>
+    <string name="up_text">Version n° %1$d. Touche pour demander à GitHub s’il y en a une plus récente.</string>
+    <string name="up_going">Question à GitHub…</string>
+    <string name="up_new">La version n° %1$d est là. Touche pour la télécharger.</string>
+    <string name="up_same">La version n° %1$d est la dernière.</string>
 </resources>

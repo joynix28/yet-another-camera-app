@@ -82,6 +82,8 @@ class CoreTest {
     }
     @Test fun adviceWaitsToBeSureAndDoesNotNag() { val a = Advice(); val d = scene(ev = .5f); assertNull(a.hear(d, Mode.AUTO, 0)); assertNull(a.hear(d, Mode.AUTO, 500)); assertEquals(Tip.DARK, a.hear(d, Mode.AUTO, 1300)); assertEquals(Tip.DARK, a.hear(d, Mode.AUTO, 4000)); assertNull(a.hear(d, Mode.AUTO, 7000)) }
 
+    @Test fun lastBuildIsRead() { assertEquals(31, io.github.joynix28.camera.save.Update.number("{\"body\":\"Version 0.1.0, build 31, commit abc\"}")); assertNull(io.github.joynix28.camera.save.Update.number("{}")) }
+    @Test fun speedsAreReadable() { assertEquals("1/100 s", io.github.joynix28.camera.save.Borders.speed(10_000_000)); assertEquals("2.0 s", io.github.joynix28.camera.save.Borders.speed(2_000_000_000)) }
     @Test fun wheelsAreObeyed() {
         val t = 50_000L..10_000_000_000L; val i = 50..12800; val a = Recipes.hand(8_000_000, 100, t, i, true, .1f, .1f, 0f, true, true); assertEquals(8_000_000L, a.shot.time); assertEquals(100, a.shot.iso); assertTrue(a.shot.frames > 3); assertEquals(1f, a.shot.gain)
         assertEquals(1, Recipes.hand(2_000_000_000, 100, t, i, true, .1f, .1f, 0f, true, true).shot.frames)

@@ -17,7 +17,10 @@ android {
         applicationId = "io.github.joynix28.camera"
         minSdk = 29
         targetSdk = 36
-        versionCode = 100
+        // Every build made by GitHub has a number: the app shows it, and knows by it when a newer one is there.
+        val made = (findProperty("made") as String?)?.toIntOrNull() ?: 0
+        versionCode = 100 + made
+        buildConfigField("int", "MADE", "$made")
         versionName = "0.1.0"
         ndk { abiFilters += listOf("arm64-v8a", "x86_64") } // x86_64 is the emulator that tests every change
         externalNativeBuild { cmake { arguments += listOf("-DANDROID_STL=c++_static", "-DANDROID_SUPPORT_FLEXIBLE_PAGE_SIZES=ON", "-DCMAKE_BUILD_TYPE=Release") } }

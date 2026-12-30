@@ -59,7 +59,7 @@ jobs:
       - name: Test and build
         run: |
           (yes || true) | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "ndk;27.0.12077973" "cmake;3.22.1" > /dev/null
-          ./gradlew :app:testDebugUnitTest :app:assembleRelease --stacktrace
+          ./gradlew :app:testDebugUnitTest :app:assembleRelease -Pmade=${{ github.run_number }} --stacktrace
       - name: Keep the signing key
         if: github.event_name != 'pull_request' && steps.signing.outputs.cache-hit != 'true'
         continue-on-error: true

@@ -140,10 +140,12 @@ private fun Main(deck: Deck, back: () -> Unit, open: (Sub) -> Unit) {
             for (t in tags) Switchable(t.name.removePrefix("com.").removePrefix("xiaomi.").removePrefix("org.codeaurora.qcamera3."), if (t.name in st.dropped) stringResource(R.string.s_xiaomi_refused) else null, t.name in now) { s.tags.value = if (it) now + t.name else now - t.name }
         }
         Part(R.string.s_about) {
+            val scope = rememberCoroutineScope(); var said by remember { mutableStateOf<Int?>(null) }; var last by remember { mutableStateOf(0) }
+            Go(stringResource(R.string.up_title), said?.let { stringResource(it, if (it == R.string.up_new) last else BuildConfig.MADE) } ?: stringResource(R.string.up_text, BuildConfig.MADE), R.drawable.ic_down) { if (said == R.string.up_new) uri.openUri(io.github.joynix28.camera.save.Update.APK) else scope.launch { said = R.string.up_going; said = withContext(Dispatchers.IO) { runCatching { io.github.joynix28.camera.save.Update.last() } }.fold({ last = it; if (io.github.joynix28.camera.save.Update.newer(it)) R.string.up_new else R.string.up_same }, { R.string.a_no_net }) } }
             Go(stringResource(R.string.trial_title), stringResource(R.string.trial_text), R.drawable.ic_check) { back(); deck.trial.start() }
             Go(stringResource(R.string.s_report), stringResource(R.string.s_report_text), R.drawable.ic_scope) { open(Sub.REPORT) }
             Go(stringResource(R.string.s_code), HOME.removePrefix("https://"), R.drawable.ic_open) { uri.openUri(HOME) }
-            Say("Yet Another Camera ${BuildConfig.VERSION_NAME}\n" + stringResource(R.string.s_license), size = 13, color = Ink.faint)
+            Say("Yet Another Camera ${BuildConfig.VERSION_NAME}, build ${BuildConfig.MADE}\n" + stringResource(R.string.s_license), size = 13, color = Ink.faint)
         }
     }
 }

@@ -393,4 +393,9 @@
     <string name="fr_date">Date</string>
     <string name="fr_name">Signature</string>
     <string name="fr_text">Added to the photo when it is saved, not to films.</string>
+    <string name="up_title">Update</string>
+    <string name="up_text">Build %1$d. Touch to ask GitHub if there is a newer one.</string>
+    <string name="up_going">Asking GitHub…</string>
+    <string name="up_new">Build %1$d is there. Touch to download it.</string>
+    <string name="up_same">Build %1$d is the last one.</string>
 </resources>
