@@ -110,7 +110,7 @@ class Engine(private val ctx: Context, private val settings: Settings, private v
     /** Where the phone is, when the user wants it in the photo. */
     @Volatile var place: () -> Location? = { null }
 
-    private val painter by lazy { painting = true; Painter(person::live) }; @Volatile private var painting = false; /** 1: not for this session; 2: this phone's graphics chip will not. */ private var noPaint = 0; private var unpaints = 0
+    private val painter by lazy { painting = true; Painter(person) }; @Volatile private var painting = false; /** 1: not for this session; 2: this phone's graphics chip will not. */ private var noPaint = 0; private var unpaints = 0
     private var front: Surface? = null // where the camera writes what is seen: the screen, or the painter
     private var maker: Maker? = null; private var ext: Int? = null; private var rewind: Rewind? = null
     /** Style, face, blur: the same on the screen and in the photo. */
@@ -179,7 +179,7 @@ class Engine(private val ctx: Context, private val settings: Settings, private v
     /** The same camera, another way. */
     private fun anew() { val p = plan ?: return; val apart = ext != null || lent(p, cam) != null; dropSession(); if (apart) { closeDevice(); open(p.camera) } else size() }
     /** A small picture of the scene without any style, to show what each would do. */
-    suspend fun sample(): Bitmap? { val d = CompletableDeferred<Bitmap?>(); if (_state.value.painted && painting) painter.snap(96, 128, 0) { d.complete(it) } else return glance()?.let { android.graphics.BitmapFactory.decodeByteArray(it, 0, it.size) }?.let { Bitmap.createScaledBitmap(it, 96, 128, true) }; return withTimeoutOrNull(900) { d.await() } }
+    suspend fun sample(w: Int = 96, h: Int = 128): Bitmap? { val d = CompletableDeferred<Bitmap?>(); if (_state.value.painted && painting) painter.snap(w, h, 0) { d.complete(it) } else return glance()?.let { android.graphics.BitmapFactory.decodeByteArray(it, 0, it.size) }?.let { Bitmap.createScaledBitmap(it, w, h, true) }; return withTimeoutOrNull(900) { d.await() } }
     fun stop() = handler.post { want = null; eager = 0; stopping = true; if (_state.value.filming) endFilm(); freely { if (stopping) { stopping = false; plan = null; asked = null; dropSession(); closeDevice(); _state.update { it.copy(ready = false, seen = false, camera = null) } } } }
     /** Same, and only comes back once the camera is free for somebody else. */
     suspend fun stopped() { val d = CompletableDeferred<Unit>(); stop(); fun gone(n: Int) { if (leaving == null && coming == 0 && !stopping || n > 60) d.complete(Unit) else handler.postDelayed({ gone(n + 1) }, 40) }; handler.post { gone(0) }; withTimeoutOrNull(4500) { d.await() } }
@@ -305,7 +305,7 @@ class Engine(private val ctx: Context, private val settings: Settings, private v
         val p = plan ?: return; val c = cam ?: return; val d = device ?: return; val s = screen ?: return
         val painted = _state.value.painted; if (building || session != null || maker != null || !s.isValid || screenSize != _state.value.view.let { if (painted) Size(it.height, it.width) else it }) return
         building = true; begun = SystemClock.uptimeMillis(); guard(); Journal.note("build ${p.mode} ${p.quality} painted $painted ext $ext"); val mine = ++age; val outs = ArrayList<Out>(); val r = ratio(p); front = s
-        if (painted) try { val v = _state.value.view; val z = if (p.mode.films && p.film != null) c.painted(p.film.w, p.film.h) else v; painter.brush = shown(); painter.beyond = cut; painter.screen(s, v.height, v.width).getOrThrow(); front = painter.open(z.width, z.height, c.turn, c.front); painter.frozen = fault == "painter"; painter.began = { handler.post { if (mine == age) first() } }; painter.refused = { why -> handler.post { if (mine == age) unpainted(why) } }; painter.peek = if (ext != null || p.hidden != null) { y, w, h -> eye.post { study(y, w, h, w) } } else null }
+        if (painted) try { val v = _state.value.view; val z = if (p.mode.films && p.film != null) c.painted(p.film.w, p.film.h) else v; painter.brush = shown(); painter.beyond = cut; painter.screen(s, v.height, v.width).getOrThrow(); painter.flip = c.front && (p.mode.films || !settings.mirror.value); front = painter.open(z.width, z.height, c.turn, c.front); painter.frozen = fault == "painter"; painter.began = { handler.post { if (mine == age) first() } }; painter.refused = { why -> handler.post { if (mine == age) unpainted(why) } }; painter.peek = if (ext != null || p.hidden != null) { y, w, h -> eye.post { study(y, w, h, w) } } else null }
         catch (e: Exception) { Journal.note("! painter", e); building = false; painter.screen(null, 0, 0); if (++unpaints < 4) handler.postDelayed({ if (mine == age) build() }, 150L * unpaints) else { noPaint = 1; size() }; return } // the screen may still be in somebody's hands
         ext?.let { x -> if (Build.VERSION.SDK_INT >= 31) try { lend(p, c, d, x, mine); return } catch (e: Exception) { Journal.note("! maker", e); building = false; dropSession(); if (!easier()) trouble.value = Trouble.SESSION; return } }
         try {
@@ -586,7 +586,7 @@ class Engine(private val ctx: Context, private val settings: Settings, private v
         val i = runCatching { r.acquireNextImage() }.getOrNull() ?: return; val bytes = i.use { val b = it.planes[0].buffer; ByteArray(b.remaining()).also(b::get) }
         val p = pendings.poll() ?: return; val x = p.dish; if (maker != null) { Journal.note("maker photo here, ${bytes.size / 1024} KB"); settings.makerLost.value = 0 }
         if (maker != null) _state.update { it.copy(hold = false, work = .95f) }
-        save(at = p.at) { if (if (x.plan.mode.films) x.brush.colours || x.brush.face || p.portrait else (needsWork(p.k, x) || p.portrait || x.brush.face || x.shines && p.at == 0L && !p.name.contains("_BURST"))) worked(bytes, p) else if (fmt == ImageFormat.HEIC) store.file(bytes, p.name, "heic", "image/heic", p.facts, false) else store.file(bytes, p.name, "jpg", "image/jpeg", p.facts, false) }
+        save(at = p.at) { if (if (x.plan.mode.films) x.brush.colours || x.brush.faces || p.portrait else (needsWork(p.k, x) || p.portrait || x.brush.faces || x.shines && p.at == 0L && !p.name.contains("_BURST"))) worked(bytes, p) else if (fmt == ImageFormat.HEIC) store.file(bytes, p.name, "heic", "image/heic", p.facts, false) else store.file(bytes, p.name, "jpg", "image/jpeg", p.facts, false) }
         if (job == null) _state.update { it.copy(work = null) }
     }
     private fun shape(d: Dish): Float { val r = d.ratio; val p = d.plan; return if (p.mode.films || r == Ratio.R43 || r == Ratio.R169 && !p.bayer) 0f else r.long }
@@ -597,10 +597,10 @@ class Engine(private val ctx: Context, private val settings: Settings, private v
     /** Shape, size and style: the last things done to any photo. The frame given is closed. */
     private fun last(f: Frame, k: Float, turn: Int, d: Dish, full: Int = 0): Frame { val b = d.brush; val r = shape(d); val n = side(f.w, f.h, k, d, full); val o = if (k > 1.01f || r > 0 || n > 0) f.use { it.crop(k, r, n) } else f; o.dress(b, turn); return o }
     /** The people: what is behind them out of focus, their skin smoothed. */
-    private fun people(f: Frame, turn: Int, blur: Boolean, b: Brush, say: Boolean = true) { if (!person.dress(f, turn, b, blur) && blur && say) trouble.value = Trouble.NOBODY }
+    private fun people(f: Frame, turn: Int, blur: Boolean, b: Brush, flip: Boolean, say: Boolean = true) { if (!person.dress(f, turn, b, blur, flip) && blur && say) trouble.value = Trouble.NOBODY }
     private fun worked(bytes: ByteArray, p: Pending): Uri {
         val was = androidx.exifinterface.media.ExifInterface(bytes.inputStream()); val b = android.graphics.BitmapFactory.decodeByteArray(bytes, 0, bytes.size); val f = Frame.of(b); b.recycle()
-        people(f, was.rotationDegrees, p.portrait, p.dish.brush, !p.dish.plan.mode.films); return last(f, p.k, was.rotationDegrees, p.dish).use { store.frame(it, p.name, settings.quality.value, p.facts.copy(turn = was.rotationDegrees, iso = was.getAttributeInt(androidx.exifinterface.media.ExifInterface.TAG_PHOTOGRAPHIC_SENSITIVITY, 0), exposure = (was.getAttributeDouble(androidx.exifinterface.media.ExifInterface.TAG_EXPOSURE_TIME, 0.0) * 1e9).toLong()), p.dish.shines, p.dish.border, settings.signature.value) }
+        people(f, was.rotationDegrees, p.portrait, p.dish.brush, p.facts.flip, !p.dish.plan.mode.films); return last(f, p.k, was.rotationDegrees, p.dish).use { store.frame(it, p.name, settings.quality.value, p.facts.copy(turn = was.rotationDegrees, iso = was.getAttributeInt(androidx.exifinterface.media.ExifInterface.TAG_PHOTOGRAPHIC_SENSITIVITY, 0), exposure = (was.getAttributeDouble(androidx.exifinterface.media.ExifInterface.TAG_EXPOSURE_TIME, 0.0) * 1e9).toLong()), p.dish.shines, p.dish.border, settings.signature.value) }
     }
 
     /** What the sensor gave, untouched, for those who finish their photos on a computer. */
@@ -709,7 +709,7 @@ class Engine(private val ctx: Context, private val settings: Settings, private v
                 j.seen?.let { like -> // the viewfinder shows what the lens zoomed; what was cut beyond is cut there too
                     if (j.cut > 1.02f) like.crop(j.cut, 0f, 0).use { first.follow(it, if (j.recipe.night) .45f else .75f, .9f) } else first.follow(like, if (j.recipe.night) .45f else .75f, .9f) }
                 if (j.mode != Mode.SCAN && j.mode != Mode.TRAILS) first.quiet(when (settings.clean.value) { io.github.joynix28.camera.core.Level.LOW -> .4f; io.github.joynix28.camera.core.Level.MID -> 1f; io.github.joynix28.camera.core.Level.HIGH -> 1.7f }, if (j.recipe.night) .1f else .25f)
-                if (j.mode != Mode.SCAN && j.mode != Mode.TRAILS) people(first, j.facts.turn, j.mode == Mode.PORTRAIT, d.brush)
+                if (j.mode != Mode.SCAN && j.mode != Mode.TRAILS) people(first, j.facts.turn, j.mode == Mode.PORTRAIT, d.brush, j.facts.flip)
                 if (j.mode == Mode.SCAN) first.scan()
                 last(first, k, j.facts.turn, d, full).use { Journal.note("photo of ${j.got} frames, zoom ${j.k}, ${it.w}x${it.h}, ${SystemClock.uptimeMillis() - from} ms"); store.frame(it, j.name, settings.quality.value, j.facts, d.shines && j.mode != Mode.SCAN, d.border, settings.signature.value) }
             } finally { j.free() }
@@ -736,6 +736,8 @@ class Engine(private val ctx: Context, private val settings: Settings, private v
     /** A film is in the gallery. */
     var filmed: ((Uri, Mode) -> Unit)? = null
     internal val people: io.github.joynix28.camera.lab.Person get() = person
+    /** Faces in the viewfinder now, when an effect looks for them. */
+    val faces: Int get() = if (painting) painter.met else 0
     /** The paint in use. */
     internal val taste: Brush get() = brush
 

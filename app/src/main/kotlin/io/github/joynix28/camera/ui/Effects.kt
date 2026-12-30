@@ -56,6 +56,7 @@ import io.github.joynix28.camera.core.Bokeh
 import io.github.joynix28.camera.core.Border
 import io.github.joynix28.camera.core.Cube
 import io.github.joynix28.camera.core.Dress
+import io.github.joynix28.camera.core.Glam
 import io.github.joynix28.camera.core.Kind
 import io.github.joynix28.camera.core.Looks
 import io.github.joynix28.camera.core.Mode
@@ -64,6 +65,7 @@ import io.github.joynix28.camera.core.Shelf
 import io.github.joynix28.camera.core.Skin
 import io.github.joynix28.camera.core.Style
 import io.github.joynix28.camera.core.Trick
+import io.github.joynix28.camera.core.Worn
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -78,9 +80,9 @@ private fun blurs(m: Mode) = m == Mode.PORTRAIT || m == Mode.CINEMA
 /** Always in sight, on the picture: it says which style is on. */
 @Composable
 internal fun EffectsButton(deck: Deck, mode: Mode, open: Boolean, modifier: Modifier, onClick: () -> Unit) {
-    val st by deck.style(mode).flow.collectAsStateWithLifecycle(); val f by deck.stop(mode).flow.collectAsStateWithLifecycle(); val name = stringResource(R.string.effects)
+    val st by deck.style(mode).flow.collectAsStateWithLifecycle(); val f by deck.stop(mode).flow.collectAsStateWithLifecycle(); val name = stringResource(R.string.effects); val g by deck.settings.visage.glam.flow.collectAsStateWithLifecycle(); val w by deck.settings.visage.worn.flow.collectAsStateWithLifecycle()
     Row(modifier.padding(10.dp).height(32.dp).springy(.05f).clip(CircleShape).background(if (open) Ink.sun else Color(0x80000000)).tap(name, onClick = onClick).semantics { contentDescription = name }.padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-        val c = if (open) Ink.black else if (st != Style.NATURAL) Ink.sun else Ink.white; Glyph(R.drawable.ic_palette, 16.dp, c); Spacer(Modifier.width(7.dp)); Say(stringResource(st.title) + if (blurs(mode) && f < 16f) "  ${Aperture.words(f)}" else "", size = 12, color = c, weight = FontWeight.SemiBold, lines = 1)
+        val c = if (open) Ink.black else if (st != Style.NATURAL || !coloursOnly(mode) && (g != Glam.NONE || w != Worn.NONE)) Ink.sun else Ink.white; Glyph(R.drawable.ic_palette, 16.dp, c); Spacer(Modifier.width(7.dp)); Say(stringResource(st.title) + if (blurs(mode) && f < 16f) "  ${Aperture.words(f)}" else "", size = 12, color = c, weight = FontWeight.SemiBold, lines = 1)
     }
 }
 
@@ -111,7 +113,7 @@ internal fun Tabs(tabs: List<Tab>, tab: Tab, modifier: Modifier, pick: (Tab) -> 
 
 /** One drawer of choices. @param mode null for a picture that was already taken */
 @Composable
-internal fun Wardrobe(deck: Deck, d: Dress, tab: Tab, base: Bitmap?, mode: Mode?) = when (tab) { Tab.STYLE -> Styles(deck, d, base); Tab.FACE -> Face(d); Tab.FUN -> Fun(d); Tab.BLUR -> Blur(deck, d, mode); Tab.LIGHT -> Light(deck, d, mode); Tab.FRAME -> Frames(deck, d); Tab.MINE -> Mine(deck, d, mode) }
+internal fun Wardrobe(deck: Deck, d: Dress, tab: Tab, base: Bitmap?, mode: Mode?, /** The same, large enough to find a face in. */ whole: Bitmap? = null) = when (tab) { Tab.STYLE -> Styles(deck, d, base); Tab.FACE -> Visages(deck, d, mode, whole); Tab.FUN -> Fun(d); Tab.BLUR -> Blur(deck, d, mode); Tab.LIGHT -> Light(deck, d, mode); Tab.FRAME -> Frames(deck, d); Tab.MINE -> Mine(deck, d, mode) }
 
 @Composable
 private fun Styles(deck: Deck, d: Dress, base: Bitmap?) {
@@ -122,7 +124,7 @@ private fun Styles(deck: Deck, d: Dress, base: Bitmap?) {
     val all by produceState<Map<Style, ImageBitmap>>(emptyMap(), base, mine) { val b = base; if (b != null) value = withContext(Dispatchers.Default) { val w = b.width; val h = b.height; val px = IntArray(w * h).also { b.getPixels(it, 0, w, 0, 0, w, h) }; val c = FloatArray(3)
         Style.entries.associateWith { s -> val o = IntArray(px.size) { i -> val p = px[i]; c[0] = (p shr 16 and 255) / 255f; c[1] = (p shr 8 and 255) / 255f; c[2] = (p and 255) / 255f; val t = mine; if (s == Style.OWN && t != null) Cube.at(t, c[0], c[1], c[2]).copyInto(c) else if (s != Style.NATURAL) Looks.paint(c, s.grade, 1f, Adjust()); (0xFF shl 24) or ((c[0] * 255).toInt() shl 16) or ((c[1] * 255).toInt() shl 8) or (c[2] * 255).toInt() }; Bitmap.createBitmap(o, w, h, Bitmap.Config.ARGB_8888).asImageBitmap() } } }
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 18.dp), Arrangement.spacedBy(18.dp)) { for ((s, t) in listOf(Shelf.COLOUR to R.string.fx_colour, Shelf.FILM to R.string.fx_films, Shelf.CINEMA to R.string.fx_cinema, Shelf.MOOD to R.string.fx_mood, Shelf.MONO to R.string.fx_mono)) Say(stringResource(t), Modifier.follow(s == shelf).tap(stringResource(t)) { shelf = s }.padding(vertical = 4.dp), 14, if (s == shelf) Ink.sun else Ink.soft, FontWeight.SemiBold) }
+        Shelves(listOf(Shelf.COLOUR to R.string.fx_colour, Shelf.FILM to R.string.fx_films, Shelf.CINEMA to R.string.fx_cinema, Shelf.MOOD to R.string.fx_mood, Shelf.MONO to R.string.fx_mono), shelf) { shelf = it }
         Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp), Arrangement.spacedBy(10.dp)) { for (s in Style.entries.filter { (it == Style.NATURAL || it.shelf == shelf) && (it != Style.OWN || mine != null) }) { val on = s == now; val n = stringResource(s.title)
             Column(Modifier.follow(on).width(72.dp).springy(.05f).tap(n) { set.value = s; view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK) }, horizontalAlignment = Alignment.CenterHorizontally) {
                 Box(Modifier.size(72.dp, 86.dp).clip(RoundedCornerShape(16.dp)).background(Ink.raised).then(if (on) Modifier.border(2.5.dp, Ink.sun, RoundedCornerShape(16.dp)) else Modifier)) { all[s]?.let { androidx.compose.foundation.Image(it, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop) } }
@@ -132,8 +134,55 @@ private fun Styles(deck: Deck, d: Dress, base: Bitmap?) {
     }
 }
 
+/** A drawer has shelves: their names, one after the other. */
 @Composable
-private fun Face(s: Dress) = Column(verticalArrangement = Arrangement.spacedBy(4.dp)) { val a by s.smooth.flow.collectAsStateWithLifecycle(); val b by s.glow.flow.collectAsStateWithLifecycle(); val c by s.even.flow.collectAsStateWithLifecycle()
+private fun <T> Shelves(all: List<Pair<T, Int>>, now: T, pick: (T) -> Unit) = Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 18.dp), Arrangement.spacedBy(18.dp)) { for ((s, t) in all) { val n = stringResource(t); Say(n, Modifier.follow(s == now).tap(n) { pick(s) }.padding(vertical = 4.dp), 14, if (s == now) Ink.sun else Ink.soft, FontWeight.SemiBold) } }
+
+private enum class Part(val title: Int) { SKIN(R.string.fc_skin), MAKEUP(R.string.fc_makeup), WORN(R.string.fc_worn), LOOK(R.string.fc_look), SHAPE(R.string.fc_shape) }
+@Composable
+private fun Visages(deck: Deck, d: Dress, mode: Mode?, whole: Bitmap?) { var part by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(Part.SKIN) }; val v = d.visage
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) { Shelves(Part.entries.map { it to it.title }, part) { part = it }
+        Column(Modifier.verticalScrollable(), Arrangement.spacedBy(4.dp)) { when (part) {
+            Part.SKIN -> Skins(d)
+            Part.MAKEUP -> Makeup(deck, v, mode, whole)
+            Part.WORN -> Wearing(deck, v, mode)
+            Part.LOOK -> { val i by v.iris.flow.collectAsStateWithLifecycle(); Discs(Glam.irises, i) { v.iris.value = it }; Dial(R.string.fc_bright, v.bright, 0f..1f); Dial(R.string.fc_teeth, v.teeth, 0f..1f); Dial(R.string.fc_smile, v.smile, 0f..1f) }
+            Part.SHAPE -> { Dial(R.string.fc_slim, v.slim, -1f..1f); Dial(R.string.fc_chin, v.chin, -1f..1f); Dial(R.string.fc_eyes, v.eyes, -1f..1f); Dial(R.string.fc_nose, v.nose, -1f..1f); Dial(R.string.fc_lips, v.lips, -1f..1f); Row(Modifier.fillMaxWidth().padding(top = 4.dp), Arrangement.Center) { Chip(stringResource(R.string.reset), false) { for (x in listOf(v.slim, v.chin, v.eyes, v.nose, v.lips)) x.value = 0f } } } } } } }
+
+/** Colours to choose from. The first one is none of them. */
+@Composable
+private fun Discs(all: List<Int>, now: Int, pick: (Int) -> Unit) { val view = LocalView.current; val none = stringResource(R.string.fc_as_is)
+    Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 2.dp), Arrangement.spacedBy(9.dp)) { for (i in 0..all.size) { val on = i == now; val c = if (i == 0) Ink.raised else Color(0xFF000000.toInt() or all[i - 1])
+        Box(Modifier.follow(on).size(32.dp).springy(.08f).then(if (on) Modifier.border(2.5.dp, Ink.sun, CircleShape) else Modifier).padding(if (on) 4.dp else 1.dp).clip(CircleShape).background(c).tap(if (i == 0) none else "$i") { pick(i); view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK) }, Alignment.Center) { if (i == 0) Glyph(R.drawable.ic_close, 14.dp, Ink.soft) } } } }
+
+/** A picture to choose by, and its name. */
+@Composable
+private fun Card(name: String, on: Boolean, pick: () -> Unit, inside: @Composable () -> Unit) { val view = LocalView.current
+    Column(Modifier.follow(on).width(64.dp).springy(.05f).tap(name) { pick(); view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK) }, horizontalAlignment = Alignment.CenterHorizontally) {
+        Box(Modifier.size(64.dp).clip(RoundedCornerShape(16.dp)).background(Ink.raised).then(if (on) Modifier.border(2.5.dp, Ink.sun, RoundedCornerShape(16.dp)) else Modifier), Alignment.Center) { inside() }
+        Spacer(Modifier.height(4.dp)); Say(name, size = 11, color = if (on) Ink.sun else Ink.soft, weight = FontWeight.SemiBold, lines = 1, style = TextStyle(textAlign = TextAlign.Center)) } }
+
+/** Each look on the very face that is in front of the lens, as soon as there is one. */
+@Composable
+private fun Makeup(deck: Deck, v: io.github.joynix28.camera.core.Visage, mode: Mode?, whole: Bitmap?) {
+    val now by v.glam.flow.collectAsStateWithLifecycle(); val stick by v.stick.flow.collectAsStateWithLifecycle()
+    val tried by produceState<List<ImageBitmap>?>(null, whole) { while (value == null) { val b = whole ?: if (mode == null) null else deck.engine.sample(540, 720); value = if (b == null) null else withContext(Dispatchers.Default) { runCatching { deck.engine.people.tries(b, Glam.entries.map { it.kit }) }.getOrNull()?.map { it.asImageBitmap() } }; if (value == null) { if (mode == null && whole != null) break; kotlinx.coroutines.delay(1200) } } }
+    Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp), Arrangement.spacedBy(9.dp)) { for (g in Glam.entries) Card(stringResource(g.title), g == now, { v.glam.value = g }) { val p = tried?.getOrNull(g.ordinal)
+        if (p != null) androidx.compose.foundation.Image(p, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop) else if (g == Glam.NONE) Glyph(R.drawable.ic_face, 26.dp, Ink.soft)
+        else Column(Modifier.size(40.dp), Arrangement.spacedBy(3.dp)) { for (c in listOf(g.kit.lid.takeIf { g.kit.lidK > 0 } ?: g.kit.blush, g.kit.lips)) Box(Modifier.fillMaxWidth().weight(1f).clip(RoundedCornerShape(8.dp)).background(Color(c.r, c.g, c.b))) } } }
+    Discs(Glam.sticks, stick) { v.stick.value = it }; Dial(R.string.fx_strength, v.glamK, 0f..1f)
+}
+
+@Composable
+private fun Wearing(deck: Deck, v: io.github.joynix28.camera.core.Visage, mode: Mode?) { val now by v.worn.flow.collectAsStateWithLifecycle(); val here by produceState(true, now) { while (mode != null) { kotlinx.coroutines.delay(700); value = now == Worn.NONE || deck.engine.faces > 0 } }
+    val small by produceState<Map<Worn, ImageBitmap>>(emptyMap()) { value = withContext(Dispatchers.Default) { Worn.entries.mapNotNull { w -> (w.paint ?: w.parts.firstOrNull()?.sheet)?.let(deck.engine.people::sheet)?.let { b -> val k = 168f / maxOf(b.width, b.height); w to Bitmap.createScaledBitmap(b, (b.width * k).toInt().coerceAtLeast(1), (b.height * k).toInt().coerceAtLeast(1), true).asImageBitmap() } }.toMap() } }
+    Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp), Arrangement.spacedBy(9.dp)) { for (w in Worn.entries) if (w != Worn.YEAR || Worn.year()) Card(stringResource(w.title), w == now, { v.worn.value = w }) { val p = small[w]; if (p != null) androidx.compose.foundation.Image(p, null, Modifier.fillMaxSize().padding(if (w.paint == null) 9.dp else 3.dp), contentScale = ContentScale.Fit) else if (w == Worn.NONE) Glyph(R.drawable.ic_face, 26.dp, Ink.soft) } }
+    Say(stringResource(if (here) R.string.fc_worn_text else R.string.fc_nobody), Modifier.padding(start = 20.dp, end = 20.dp, top = 8.dp), 12, if (here) Ink.faint else Ink.sun) }
+internal val Glam.title: Int get() = when (this) { Glam.NONE -> R.string.fc_as_is; Glam.BARE -> R.string.gl_bare; Glam.SOFT -> R.string.gl_soft; Glam.FRESH -> R.string.gl_fresh; Glam.NUDE -> R.string.gl_nude; Glam.RED -> R.string.gl_red; Glam.GLAM -> R.string.gl_glam; Glam.SMOKY -> R.string.gl_smoky; Glam.GOLD -> R.string.gl_gold; Glam.PLUM -> R.string.gl_plum; Glam.POP -> R.string.gl_pop; Glam.DOLL -> R.string.gl_doll; Glam.NIGHT -> R.string.gl_night }
+internal val Worn.title: Int get() = when (this) { Worn.NONE -> R.string.fc_as_is; Worn.YEAR -> R.string.wn_year; Worn.SUN -> R.string.wn_sun; Worn.ROUND -> R.string.wn_round; Worn.HEARTS -> R.string.wn_hearts; Worn.CAT -> R.string.wn_cat; Worn.BUNNY -> R.string.wn_bunny; Worn.CROWN -> R.string.wn_crown; Worn.FLOWERS -> R.string.wn_flowers; Worn.PARTY -> R.string.wn_party; Worn.BONNET -> R.string.wn_bonnet; Worn.HORNS -> R.string.wn_horns; Worn.HALO -> R.string.wn_halo; Worn.MOUSTACHE -> R.string.wn_moustache; Worn.BUTTERFLY -> R.string.wn_butterfly; Worn.TIGER -> R.string.wn_tiger; Worn.GEMS -> R.string.wn_gems }
+
+@Composable
+private fun Skins(s: Dress) = Column(verticalArrangement = Arrangement.spacedBy(4.dp)) { val a by s.smooth.flow.collectAsStateWithLifecycle(); val b by s.glow.flow.collectAsStateWithLifecycle(); val c by s.even.flow.collectAsStateWithLifecycle()
     Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp), Arrangement.spacedBy(8.dp)) { for ((x, t) in listOf(Skin.NONE to R.string.off, Skin.NATURAL to R.string.sk_natural, Skin.LUMINOUS to R.string.sk_luminous, Skin.DEWY to R.string.sk_dewy, Skin.MATTE to R.string.sk_matte)) Chip(stringResource(t), a == x.smooth && b == x.glow && c == x.even) { s.smooth.value = x.smooth; s.glow.value = x.glow; s.even.value = x.even } }
     Dial(R.string.fx_smooth, s.smooth, 0f..1f); Dial(R.string.fx_glow, s.glow, 0f..1f); Dial(R.string.fx_even, s.even, 0f..1f); Say(stringResource(R.string.fx_face_text), Modifier.padding(horizontal = 20.dp), 11, Ink.faint, lines = 1) }
 
@@ -165,6 +214,7 @@ private fun Frames(deck: Deck, d: Dress) = Column(verticalArrangement = Arrangem
 @Composable
 private fun Mine(deck: Deck, d: Dress, mode: Mode?) { val s = deck.settings; val all by s.saved.flow.collectAsStateWithLifecycle(); val looks = remember(all) { s.looks() }; var name by remember { mutableStateOf("") }; var drop by remember { mutableStateOf(false) }; val style = stringResource(d.style.value.title); val view = LocalView.current
     Column(Modifier.verticalScrollable().padding(horizontal = 16.dp), Arrangement.spacedBy(12.dp)) {
+        Chip(stringResource(R.string.fx_none), false, icon = R.drawable.ic_close) { d.clear(); view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK) }
         if (mode != null) Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             androidx.compose.material3.OutlinedTextField(name, { name = it.take(24) }, Modifier.weight(1f), placeholder = { Say(style, color = Ink.faint) }, singleLine = true, shape = RoundedCornerShape(18.dp))
             Chip(stringResource(R.string.fx_keep), true, icon = R.drawable.ic_plus) { val base = name.trim().ifEmpty { style }; var n = base; var i = 2; if (name.isBlank()) while (looks.any { it.first == n }) n = "$base ${i++}"; s.keep(n); name = ""; view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK) } }

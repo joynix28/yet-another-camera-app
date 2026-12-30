@@ -72,7 +72,7 @@ internal fun RetouchScreen(deck: Deck, u: Uri, film: Boolean, close: () -> Unit,
             if (busy) Box(Modifier.clip(RoundedCornerShape(20.dp)).background(Ink.panel).padding(22.dp)) { CircularProgressIndicator(color = Ink.sun) }
         }
         if (film) Say(stringResource(R.string.rt_film), Modifier.padding(start = 20.dp, end = 20.dp, top = 8.dp), 12, Ink.soft)
-        Column(Modifier.fillMaxWidth().padding(vertical = 12.dp), Arrangement.spacedBy(12.dp)) { Tabs(Tab.entries.filter { !film || it != Tab.FRAME }, tab, Modifier.fillMaxWidth().padding(horizontal = 14.dp)) { tab = it }; Box(Modifier.fillMaxWidth().height(208.dp)) { Wardrobe(deck, d, tab, small, null) } }
+        Column(Modifier.fillMaxWidth().padding(vertical = 12.dp), Arrangement.spacedBy(12.dp)) { Tabs(Tab.entries.filter { !film || it != Tab.FRAME }, tab, Modifier.fillMaxWidth().padding(horizontal = 14.dp)) { tab = it }; Box(Modifier.fillMaxWidth().height(208.dp)) { Wardrobe(deck, d, tab, small, null, if (film) null else base) } }
     }
 }
 

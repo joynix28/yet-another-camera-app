@@ -17,18 +17,22 @@ import android.os.SystemClock
 import android.util.Log
 import android.view.Surface
 import io.github.joynix28.camera.core.Bokeh
+import io.github.joynix28.camera.core.Face
 import io.github.joynix28.camera.core.Looks
+import io.github.joynix28.camera.core.Mask
+import io.github.joynix28.camera.lab.Native
+import io.github.joynix28.camera.lab.Person
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 
 /** What is painted over the picture of the camera. The table comes from [Looks]; null leaves the colours alone. */
-internal class Brush(val table: ByteArray? = null, val vignette: Float = 0f, val grain: Float = 0f, val blur: Float = 0f, val bokeh: Bokeh = Bokeh.ROUND, val smooth: Float = 0f, val glow: Float = 0f, val even: Float = 0f, val bars: Boolean = false, val bloom: Float = 0f, val trick: Int = 0, /** On the screen only. */ val falseColour: Boolean = false) {
-    fun sharp() = Brush(table, vignette, grain, 0f, bokeh, smooth, glow, even, bars, bloom, trick, falseColour)
-    val people get() = blur > 0 || face; val face get() = smooth > 0 || glow > 0 || even > 0
+internal class Brush(val table: ByteArray? = null, val vignette: Float = 0f, val grain: Float = 0f, val blur: Float = 0f, val bokeh: Bokeh = Bokeh.ROUND, val smooth: Float = 0f, val glow: Float = 0f, val even: Float = 0f, val bars: Boolean = false, val bloom: Float = 0f, val trick: Int = 0, /** On the screen only. */ val falseColour: Boolean = false, /** What is done to a face, apart from its skin. */ val mask: Mask = Mask()) {
+    fun sharp() = Brush(table, vignette, grain, 0f, bokeh, smooth, glow, even, bars, bloom, trick, falseColour, mask)
+    val people get() = blur > 0 || face; val face get() = smooth > 0 || glow > 0 || even > 0; val masked = !mask.none; /** Faces are looked for. */ val faces get() = face || masked
     val colours get() = table != null || vignette > 0 || grain > 0 || bloom > 0 || trick > 0
-    val none get() = !people && !colours && !bars && !falseColour
+    val none get() = !people && !masked && !colours && !bars && !falseColour
 }
 
 /**
@@ -36,13 +40,17 @@ internal class Brush(val table: ByteArray? = null, val vignette: Float = 0f, val
  * and hands the same picture to the screen, to the film and to the moving photo.
  * Coordinates are those of the phone held upright, from the bottom left.
  */
-internal class Painter(private val people: (ByteBuffer) -> FloatArray) {
+internal class Painter(private val person: Person) {
     private val h = Handler(HandlerThread("paint", android.os.Process.THREAD_PRIORITY_DISPLAY).apply { start() }.looper); private val mind = Handler(HandlerThread("people").apply { start() }.looper)
     @Volatile var brush = Brush()
     /** The picture enlarged beyond what the lens can do. */
     @Volatile var beyond = 1f
     /** How the phone is held: people are looked for with their head up. */
     @Volatile var held = 0
+    /** What is shown will be turned over in the file: a film of the front camera, or a photo as others see it. */
+    @Volatile var flip = false
+    /** Faces in the last picture. */
+    @Volatile var met = 0; private set
     /** Luma alone, lying like the sensor, ten times a second. */
     @Volatile var peek: ((ByteBuffer, Int, Int) -> Unit)? = null
     /** Time of the last picture, on the clock of the microphone. */
@@ -61,7 +69,9 @@ internal class Painter(private val people: (ByteBuffer) -> FloatArray) {
     private val proved = HashSet<Int>(); private var doubts = 0; private var proveAt = 0; private var misses = 0; private var tiny: Pad? = null
 
     private var dpy: EGLDisplay = EGL14.EGL_NO_DISPLAY; private var glc: EGLContext = EGL14.EGL_NO_CONTEXT; private var conf: EGLConfig? = null; private var idle: EGLSurface = EGL14.EGL_NO_SURFACE
-    private var all = 0; private var small = 0; private var spread = 0; private var luma = 0
+    private var all = 0; private var small = 0; private var spread = 0; private var luma = 0; /** The same two, reading [stage] instead of the camera. */ private var whole = 0; private var low = 0
+    // Faces: the picture where they are made up, 0 for none; where their skin is; and how long they take to be found, since they must be there before the picture is shown.
+    private var mirror: Mirror? = null; private var mirrorless = false; private var stage = 0; private var area = 0; private var seen: List<Face> = emptyList(); private var warm = 0; private var late = false; private var busy = false; private var cost = 0f; private var beat = 33f; private var was = 0L; private var beats = 0; private var album: Pad? = null; private var albumPx: ByteBuffer? = null
     private class Sheet(val s: Surface, val egl: EGLSurface, val w: Int, val h: Int)
     private class Pad(val fbo: Int, val tex: Int, val w: Int, val h: Int)
     private var screen: Sheet? = null; private var film: Sheet? = null; private var tape: Sheet? = null
@@ -79,7 +89,7 @@ internal class Painter(private val people: (ByteBuffer) -> FloatArray) {
     /** Where the camera must write. [w] by [hh] lying, like every camera. */
     fun open(w: Int, hh: Int, turn: Int, front: Boolean, /** The pictures come from a film and not from a camera: Android has not stood them up. */ still: Boolean = false): Surface = wait {
         this.still = still;
-        gl(); shutHere(); count = 0; proved.clear(); doubts = 0; proveAt = 0; misses = 0; shown = -1; given = -1; this.turn = turn; this.front = front; iw = w; ih = hh; val flat = still && turn % 180 == 0; across = if (flat) w else hh; down = if (flat) hh else w; hasMask = false; maskNew = null; lost = 0
+        gl(); shutHere(); count = 0; proved.clear(); doubts = 0; proveAt = 0; misses = 0; shown = -1; given = -1; this.turn = turn; this.front = front; iw = w; ih = hh; val flat = still && turn % 180 == 0; across = if (flat) w else hh; down = if (flat) hh else w; hasMask = false; maskNew = null; lost = 0; seen = emptyList(); met = 0; stage = 0; area = 0; was = 0
         val t = IntArray(1); GLES20.glGenTextures(1, t, 0); tex = t[0]; GLES20.glBindTexture(GLES11Ext.GL_TEXTURE_EXTERNAL_OES, tex); soft(GLES11Ext.GL_TEXTURE_EXTERNAL_OES)
         val x = SurfaceTexture(tex).apply { setDefaultBufferSize(w, hh) }; st = x; x.setOnFrameAvailableListener({ if (it === st) frame() }, h); Surface(x).also { input = it }
     }.getOrThrow()
@@ -123,10 +133,11 @@ internal class Painter(private val people: (ByteBuffer) -> FloatArray) {
             EGL14.eglMakeCurrent(dpy, idle, idle, glc); x.updateTexImage(); x.getTransformMatrix(m); if (still && turn != 0) stand()
             // Some sensors count the time the phone slept, the microphone never does.
             val raw = x.timestamp; val slept = SystemClock.elapsedRealtimeNanos() - System.nanoTime(); now = if (slept > 50_000_000 && kotlin.math.abs(SystemClock.elapsedRealtimeNanos() - raw) < kotlin.math.abs(System.nanoTime() - raw)) raw - slept else raw
-            val br = brush; table(br.table); if (br.people) look() else hasMask = false
+            if (was != 0L) beat += (((now - was) / 1e6f).coerceIn(4f, 100f) - beat) * .1f; was = now
+            val br = brush; table(br.table); stage = 0; area = 0; if (br.faces && !mirrorless) meet(br) else { seen = emptyList(); met = 0 }; if (br.people) look() else hasMask = false
             val blurred = br.blur > 0 && hasMask && !nobody; if (blurred) blur(br); if (br.bloom > 0) halo()
             // Each kind of paint is looked at once, before it is shown.
-            val kind = (if (br.table != null) 1 else 0) or (if (blurred) 2 else 0) or (if (hasMask && br.face) 4 else 0) or (if (br.bloom > 0) 8 else 0) or (br.trick shl 4) or (if (br.falseColour) 256 else 0)
+            val kind = (if (br.table != null) 1 else 0) or (if (blurred) 2 else 0) or (if (hasMask && br.face) 4 else 0) or (if (br.bloom > 0) 8 else 0) or (br.trick shl 4) or (if (br.falseColour) 256 else 0) or (if (stage != 0) MIRROR else 0) or (if (area != 0) MIRROR * 2 else 0)
             screen?.let { sheet(it, br, UP, blurred, beyond, 0, br.falseColour, if (kind !in proved && count >= proveAt) kind else -1) }; film?.let { sheet(it, br, lying(false), blurred, 1f, now) }; tape?.let { sheet(it, br, UP, blurred, 1f, now) }
             EGL14.eglMakeCurrent(dpy, idle, idle, glc); val t = SystemClock.uptimeMillis(); val p = peek; if (p != null && t - peeked > 95) { peeked = t; peekNow(p) }; snap?.let { snap = null; it.done(snapNow(it)) }; lost = 0; if (count++ == 0) { Journal.note("first picture painted"); began?.invoke() }
         } catch (e: RuntimeException) { if (lost++ < 3) Journal.note("! picture", e) }
@@ -138,14 +149,34 @@ internal class Painter(private val people: (ByteBuffer) -> FloatArray) {
     /** Red fastest, then green, then blue: laid flat, one square after the other for each blue. */
     private fun table(t: ByteArray?) { if (t === lutOf) return; lutOf = t; if (t != null) lut = flat(lut, t) }
 
+    /** The faces of this picture, made up on a sheet of their own; everything else is then painted from that sheet. */
+    private fun meet(br: Brush) {
+        try {
+            val x = mirror ?: Mirror(person.flat, person::sheet).also { mirror = it }; find(x); met = seen.size; if (seen.isEmpty()) return
+            if (br.masked) { if (whole == 0) { low = make(LOW); whole = make(WHOLE) }; stage = x.show(tex, m, across, down, seen, br.mask, flip) }
+            if (br.face) area = x.area(across, down, if (br.masked) x.seen else seen)
+        } catch (e: RuntimeException) { mirrorless = true; stage = 0; area = 0; Journal.note("! mirror", e); for (i in 0 until 8) if (GLES20.glGetError() == GLES20.GL_NO_ERROR) break }
+    }
+    /** In time for this very picture when the phone can: make-up that comes late slides on the face. Else a little behind, on another thread. */
+    private fun find(x: Mirror) {
+        val eye = io.github.joynix28.camera.lab.Faces.Eye { cx, cy, side, angle, n -> x.cut(tex, m, across, down, cx, cy, side, angle, n) }
+        if (still) { seen = person.follow(eye, across, down, 0, seen, MOST, true); return }
+        if (warm < 2) { if (warm == 0) { warm = 1; mind.post { person.warm(); h.post { warm = 2 } } }; return }; if (busy) return; beats++; val look = beats % (if (seen.isEmpty()) 3 else 8) == 0; val from = System.nanoTime()
+        if (!late) { seen = person.follow(eye, across, down, held, seen, MOST, look); tired((System.nanoTime() - from) / 1e6f); return }
+        busy = true; val long = 640; val w = long * across / down; val e = pad(album, w, long).also { album = it }; plain(e, UP); val px = albumPx?.takeIf { it.capacity() == w * long * 4 } ?: ByteBuffer.allocateDirect(w * long * 4).order(ByteOrder.nativeOrder()).also { albumPx = it }; px.rewind()
+        GLES20.glBindFramebuffer(GLES20.GL_FRAMEBUFFER, e.fbo); GLES20.glReadPixels(0, 0, w, long, GLES20.GL_RGBA, GLES20.GL_UNSIGNED_BYTE, px); GLES20.glBindFramebuffer(GLES20.GL_FRAMEBUFFER, 0); val k = w / across.toFloat(); val a = across; val d = down; val t = held; val before = seen
+        mind.post { val go = System.nanoTime(); val r = runCatching { person.follow({ cx, cy, side, angle, n -> ByteBuffer.allocateDirect(n * n * 4).also { Native.pixelsCut(px, w, long, cx * k, cy * k, side * k, angle, n, it) } }, a, d, t, before, MOST, look) }.onFailure { Log.w(TAG, "faces", it) }.getOrNull(); val ms = (System.nanoTime() - go) / 1e6f; h.post { busy = false; if (r != null && across == a && down == d) seen = r; tired(ms) } }
+    }
+    private fun tired(ms: Float) { cost += (ms - cost) * .07f; val most = minOf(15f, beat * .5f); late = cost > if (late) most * .6f else most }
+
     /** Looks for people on another thread, a little behind, and moves gently from one answer to the next. */
     private fun look() {
         if (!still) maskNew?.let { new -> maskNew = null; wear(new) }
         if (thinking) return; if (held != maskTurn) { maskTurn = held; hasMask = false }
         val e = pad(eye, N, N).also { eye = it }; plain(e, turned(maskTurn)); val px = ByteBuffer.allocateDirect(N * N * 4).order(ByteOrder.nativeOrder()); GLES20.glBindFramebuffer(GLES20.GL_FRAMEBUFFER, e.fbo); GLES20.glReadPixels(0, 0, N, N, GLES20.GL_RGBA, GLES20.GL_UNSIGNED_BYTE, px); GLES20.glBindFramebuffer(GLES20.GL_FRAMEBUFFER, 0); val t = maskTurn
         // A film being painted again has all the time it wants: the people are those of this very picture.
-        if (still) { runCatching { people(px) }.onFailure { Log.w(TAG, "people", it) }.getOrNull()?.let(::wear); return }
-        thinking = true; mind.post { val r = runCatching { people(px) }.onFailure { Log.w(TAG, "people", it) }.getOrNull(); h.post { thinking = r == null; if (r != null && t == maskTurn) maskNew = r } }
+        if (still) { runCatching { person.live(px) }.onFailure { Log.w(TAG, "people", it) }.getOrNull()?.let(::wear); return }
+        thinking = true; mind.post { val r = runCatching { person.live(px) }.onFailure { Log.w(TAG, "people", it) }.getOrNull(); h.post { thinking = r == null; if (r != null && t == maskTurn) maskNew = r } }
     }
     private fun wear(new: FloatArray) {
         if (!hasMask || maskNow.size != new.size) maskNow = new else for (i in new.indices) maskNow[i] = maskNow[i] * .35f + new[i] * .65f; hasMask = true; var sum = 0f; for (v in maskNow) sum += v; nobody = sum / maskNow.size < .02f // as in the photo: nobody, no blur
@@ -153,11 +184,12 @@ internal class Painter(private val people: (ByteBuffer) -> FloatArray) {
         GLES20.glTexImage2D(GLES20.GL_TEXTURE_2D, 0, GLES20.GL_LUMINANCE, N, N, 0, GLES20.GL_LUMINANCE, GLES20.GL_UNSIGNED_BYTE, p)
     }
 
-    private fun plain(o: Pad, corners: FloatArray) { GLES20.glUseProgram(small); camera(small); uni(small, "k", 1f); uni(small, "px", 1f / o.w, 1f / o.h); uni(small, "on", 0f); draw(small, corners, o) }
+    /** @param raw as the camera sees it, whatever was made of the faces */
+    private fun plain(o: Pad, corners: FloatArray, raw: Boolean = false) { val pr = if (stage != 0 && !raw) low else small; GLES20.glUseProgram(pr); camera(pr); uni(pr, "k", 1f); uni(pr, "px", 1f / o.w, 1f / o.h); uni(pr, "on", 0f); draw(pr, corners, o) }
 
     private fun blur(br: Brush) {
         val long = 480; val w = long * across / down; val x = pad(a, w, long).also { a = it }; val y = pad(b, w, long).also { b = it }
-        GLES20.glUseProgram(small); camera(small); uni(small, "k", 1f); uni(small, "px", 1f / w, 1f / long); uni(small, "on", 1f); masked(small); draw(small, UP, x)
+        val pr = if (stage != 0) low else small; GLES20.glUseProgram(pr); camera(pr); uni(pr, "k", 1f); uni(pr, "px", 1f / w, 1f / long); uni(pr, "on", 1f); masked(pr); draw(pr, UP, x)
         GLES20.glUseProgram(spread); bind("s", GLES20.GL_TEXTURE_2D, x.tex); val r = br.blur * .032f; uni(spread, "r", r * long / w * (if (br.bokeh == Bokeh.CINEMA && maskTurn % 180 == 0) .52f else 1f), r * (if (br.bokeh == Bokeh.CINEMA && maskTurn % 180 != 0) .52f else 1f)); uni(spread, "six", if (br.bokeh == Bokeh.HEXAGON) 1f else 0f); uni(spread, "swirl", if (br.bokeh == Bokeh.SWIRL) 1f else 0f, w.toFloat() / long); draw(spread, UP, y)
     }
     /** The whole picture out of focus, for the lights to come from. */
@@ -168,7 +200,7 @@ internal class Painter(private val people: (ByteBuffer) -> FloatArray) {
     private var d: Pad? = null
 
     private fun sheet(o: Sheet, br: Brush, corners: FloatArray, blurred: Boolean, k: Float, time: Long, alarm: Boolean = false, proof: Int = -1) {
-        if (!EGL14.eglMakeCurrent(dpy, o.egl, o.egl, glc)) return; GLES20.glUseProgram(all); camera(all); val people = hasMask && br.people
+        if (!EGL14.eglMakeCurrent(dpy, o.egl, o.egl, glc)) return; val all = if (stage != 0) whole else all; GLES20.glUseProgram(all); camera(all); val people = br.face && (hasMask || area != 0); if (area != 0) bind("area", GLES20.GL_TEXTURE_2D, area); uni(all, "known", if (area != 0) 1f else 0f)
         if (lut != 0) bind("lut", GLES20.GL_TEXTURE_2D, lut); if (blurred) bind("far", GLES20.GL_TEXTURE_2D, b!!.tex); masked(all); if (br.bloom > 0) bind("halo", GLES20.GL_TEXTURE_2D, c!!.tex); uni(all, "more", br.bloom, br.trick.toFloat(), if (alarm) 1f else 0f)
         uni(all, "k", k); uni(all, "tone", if (br.table != null) 1f else 0f); uni(all, "blur", if (blurred) 1f else 0f); uni(all, "face", if (people) br.smooth else 0f, if (people) br.glow else 0f, if (people) br.even else 0f); uni(all, "last", br.vignette, br.grain, if (br.bars) 1f else 0f); uni(all, "size", across.toFloat(), down.toFloat()); uni(all, "time", (now / 1_000_000 % 9973) / 9973f)
         GLES20.glViewport(0, 0, o.w, o.h); if (proof >= 0) for (i in 0 until 8) if (GLES20.glGetError() == GLES20.GL_NO_ERROR) break; quad(all, corners); if (proof >= 0) prove(o, proof)
@@ -179,9 +211,9 @@ internal class Painter(private val people: (ByteBuffer) -> FloatArray) {
     private fun prove(o: Sheet, kind: Int) {
         val e = GLES20.glGetError(); val p = ByteBuffer.allocateDirect(4); var most = 0; var sum = 0; fun top(b: ByteBuffer, i: Int) = maxOf(b.get(i).toInt() and 255, b.get(i + 1).toInt() and 255, b.get(i + 2).toInt() and 255)
         for (y in 0 until 4) for (x in 0 until 4) { GLES20.glReadPixels((o.w * (.2f + x * .2f)).toInt(), (o.h * (.14f + y * .24f)).toInt(), 1, 1, GLES20.GL_RGBA, GLES20.GL_UNSIGNED_BYTE, p); val l = top(p, 0); most = maxOf(most, l); sum += l }
-        val t = pad(tiny, 8, 8).also { tiny = it }; plain(t, UP); val q = ByteBuffer.allocateDirect(256); GLES20.glBindFramebuffer(GLES20.GL_FRAMEBUFFER, t.fbo); GLES20.glReadPixels(0, 0, 8, 8, GLES20.GL_RGBA, GLES20.GL_UNSIGNED_BYTE, q); GLES20.glBindFramebuffer(GLES20.GL_FRAMEBUFFER, 0); val e2 = GLES20.glGetError(); var real = 0; for (i in 0 until 64) real += top(q, i * 4); real /= 64
+        val t = pad(tiny, 8, 8).also { tiny = it }; plain(t, UP, true); val q = ByteBuffer.allocateDirect(256); GLES20.glBindFramebuffer(GLES20.GL_FRAMEBUFFER, t.fbo); GLES20.glReadPixels(0, 0, 8, 8, GLES20.GL_RGBA, GLES20.GL_UNSIGNED_BYTE, q); GLES20.glBindFramebuffer(GLES20.GL_FRAMEBUFFER, 0); val e2 = GLES20.glGetError(); var real = 0; for (i in 0 until 64) real += top(q, i * 4); real /= 64
         shown = sum / 16; given = real
-        if (e != 0 || e2 != 0 || most < 3 && real > 24) { proveAt = count + 3; if (++doubts >= 3) { doubts = 0; proved += kind; refused?.invoke("error ${e.toString(16)} ${e2.toString(16)}, shown $shown, camera $real, paint $kind") } }
+        if (e != 0 || e2 != 0 || most < 3 && real > 24) { proveAt = count + 3; if (++doubts >= 3) { doubts = 0; proved += kind; val why = "error ${e.toString(16)} ${e2.toString(16)}, shown $shown, camera $real, paint $kind"; if (kind >= MIRROR) { mirrorless = true; Journal.note("! mirror refused: $why") } else refused?.invoke(why) } }
         else { doubts = 0; if (real > 10) proved += kind else proveAt = count + 30 } // in the dark nothing is proved
     }
 
@@ -190,7 +222,7 @@ internal class Painter(private val people: (ByteBuffer) -> FloatArray) {
         val px = ByteBuffer.allocateDirect(w * hh).order(ByteOrder.nativeOrder()); GLES20.glBindFramebuffer(GLES20.GL_FRAMEBUFFER, n.fbo); GLES20.glReadPixels(0, 0, w / 4, hh, GLES20.GL_RGBA, GLES20.GL_UNSIGNED_BYTE, px); GLES20.glBindFramebuffer(GLES20.GL_FRAMEBUFFER, 0); px.rewind(); f(px, w, hh)
     }
     private fun snapNow(s: Snap): Bitmap? = runCatching {
-        val p = pad(null, s.w, s.h); plain(p, turned(s.turn, true)); val px = ByteBuffer.allocateDirect(s.w * s.h * 4).order(ByteOrder.nativeOrder()); GLES20.glBindFramebuffer(GLES20.GL_FRAMEBUFFER, p.fbo); GLES20.glReadPixels(0, 0, s.w, s.h, GLES20.GL_RGBA, GLES20.GL_UNSIGNED_BYTE, px); GLES20.glBindFramebuffer(GLES20.GL_FRAMEBUFFER, 0)
+        val p = pad(null, s.w, s.h); plain(p, turned(s.turn, true), true); val px = ByteBuffer.allocateDirect(s.w * s.h * 4).order(ByteOrder.nativeOrder()); GLES20.glBindFramebuffer(GLES20.GL_FRAMEBUFFER, p.fbo); GLES20.glReadPixels(0, 0, s.w, s.h, GLES20.GL_RGBA, GLES20.GL_UNSIGNED_BYTE, px); GLES20.glBindFramebuffer(GLES20.GL_FRAMEBUFFER, 0)
         GLES20.glDeleteFramebuffers(1, intArrayOf(p.fbo), 0); GLES20.glDeleteTextures(1, intArrayOf(p.tex), 0); px.rewind(); Bitmap.createBitmap(s.w, s.h, Bitmap.Config.ARGB_8888).also { it.copyPixelsFromBuffer(px) }
     }.getOrNull()
 
@@ -212,11 +244,11 @@ internal class Painter(private val people: (ByteBuffer) -> FloatArray) {
     private fun uni(pr: Int, n: String, a: Float, b: Float) = GLES20.glUniform2f(at(pr, n), a, b)
     private fun uni(pr: Int, n: String, a: Float, b: Float, c: Float) = GLES20.glUniform3f(at(pr, n), a, b, c)
     private fun bind(n: String, kind: Int, t: Int) { GLES20.glActiveTexture(GLES20.GL_TEXTURE0 + PLUGS.indexOf(n)); GLES20.glBindTexture(kind, t); GLES20.glActiveTexture(GLES20.GL_TEXTURE0) }
-    private fun camera(pr: Int) { bind("cam", GLES11Ext.GL_TEXTURE_EXTERNAL_OES, tex); GLES20.glUniformMatrix4fv(at(pr, "m"), 1, false, m, 0) }
+    private fun camera(pr: Int) { if (stage != 0 && (pr == whole || pr == low)) { bind("stage", GLES20.GL_TEXTURE_2D, stage); return }; bind("cam", GLES11Ext.GL_TEXTURE_EXTERNAL_OES, tex); GLES20.glUniformMatrix4fv(at(pr, "m"), 1, false, m, 0) }
     private fun masked(pr: Int) { if (mask != 0) bind("who", GLES20.GL_TEXTURE_2D, mask); val (a, b) = when (maskTurn) { 90 -> 0f to 1f; 180 -> -1f to 0f; 270 -> 0f to -1f; else -> 1f to 0f }; uni(pr, "head", a, b) }
 
     companion object {
-        private const val TAG = "Painter"; const val N = 256
+        private const val TAG = "Painter"; const val N = 256; /** Faces at once in the viewfinder. */ private const val MOST = 4; /** Kinds of paint from here on go through the [Mirror]. */ private const val MIRROR = 512
         /** A table of colours as a picture, which is all the chip can read. @param old the one to replace, 0 for none */
         fun flat(old: Int, t: ByteArray): Int {
             val n = Looks.N; val f = ByteBuffer.allocateDirect(t.size); for (g in 0 until n) for (b in 0 until n) f.put(t, (b * n * n + g * n) * 3, n * 3); f.rewind(); var lut = old
@@ -226,16 +258,20 @@ internal class Painter(private val people: (ByteBuffer) -> FloatArray) {
         /** Reads that table: between two blues by hand, the rest by the chip. Wants "lut". */
         const val TABLE = "vec3 table(vec3 c){ c = clamp(c, 0., 1.) * 32.; float b = min(floor(c.b), 31.); float y = (c.g + .5) / 33.; float x = (c.r + .5) / 1089.; vec3 a = texture2D(lut, vec2(x + b / 33., y)).rgb; vec3 z = texture2D(lut, vec2(x + (b + 1.) / 33., y)).rgb; return mix(a, z, c.b - b); } "
         /** Where each texture is plugged, the same in every program. */
-        private val PLUGS = listOf("cam", "lut", "far", "who", "halo", "s")
+        private val PLUGS = listOf("cam", "lut", "far", "who", "halo", "s", "stage", "area")
         private val PLACES = listOf(0f to 0f, 1f to 0f, 0f to 1f, 1f to 1f); private val UP = floatArrayOf(0f, 0f, 1f, 0f, 0f, 1f, 1f, 1f)
         private const val HEAD = "#extension GL_OES_EGL_image_external : require\nprecision highp float; varying vec2 q; uniform mat4 m; uniform samplerExternalOES cam; uniform float k; vec3 see(vec2 p){ return texture2D(cam, (m * vec4((p - .5) / k + .5, 0., 1.)).xy).rgb; } "
+        /** From the sheet of the [Mirror] instead of the camera. */
+        private const val LAID = "precision highp float; varying vec2 q; uniform sampler2D stage; uniform float k; vec3 see(vec2 p){ return texture2D(stage, (p - .5) / k + .5).rgb; } "
         /** From the picture to the mask, which was made head up. */
         private const val WHO = "uniform sampler2D who; uniform vec2 head; float person(vec2 p){ vec2 d = (p - .5) / k; return texture2D(who, vec2(d.x * head.x + d.y * head.y, d.y * head.x - d.x * head.y) + .5).r; } "
-        private const val DOWN = HEAD + WHO + "uniform vec2 px; uniform float on; void main(){ vec3 c = (see(q + px * vec2(-.25, -.25)) + see(q + px * vec2(.25, -.25)) + see(q + px * vec2(-.25, .25)) + see(q + px * vec2(.25, .25))) * .25; float a = 1.; if (on > .5) a = 1. - smoothstep(.2, .6, person(q)); gl_FragColor = vec4(c, a); }"
+        private const val LESS = WHO + "uniform vec2 px; uniform float on; void main(){ vec3 c = (see(q + px * vec2(-.25, -.25)) + see(q + px * vec2(.25, -.25)) + see(q + px * vec2(-.25, .25)) + see(q + px * vec2(.25, .25))) * .25; float a = 1.; if (on > .5) a = 1. - smoothstep(.2, .6, person(q)); gl_FragColor = vec4(c, a); }"
+        private const val DOWN = HEAD + LESS
+        private const val LOW = LAID + LESS
         /** Discs of light: bright points weigh more, people weigh nothing. */
         private const val SPREAD = "precision highp float; varying vec2 q; uniform sampler2D s; uniform vec2 r; uniform float six; uniform vec2 swirl; void main(){ vec2 e = (q - .5) * vec2(swirl.y, 1.); float far = length(e); e = far > .001 ? e / far : vec2(1., 0.); float z0 = min(1.2, far * 2.);  vec3 c = vec3(0.); float w = 1e-4; for (int i = 0; i < 56; i++) { float f = float(i) + .5; float d = sqrt(f / 56.); float a = f * 2.39996; float z = 1.; if (six > .5) { float e = mod(a, 1.0472) - .5236; z = .866 / cos(e); } vec2 o = vec2(cos(a), sin(a)) * d * z; if (swirl.x > .5) { float n = o.x / (1. + 1.6 * z0); float g = o.y * (1. + 1.3 * z0); o = vec2(e.x * n - e.y * g, e.y * n + e.x * g); } vec4 t = texture2D(s, q + o * r); float l = dot(t.rgb, vec3(.299, .587, .114)); l *= l; l *= l; l *= l; float g = (t.a * t.a + 1e-4) * (1. + 7. * l); c += t.rgb * g; w += g; } gl_FragColor = vec4(c / w, 1.); }"
         private const val LUMA = HEAD + "uniform vec2 d; float y(float i){ return dot(see(q + d * i), vec3(.299, .587, .114)); } void main(){ gl_FragColor = vec4(y(-1.5), y(-.5), y(.5), y(1.5)); }"
-        private const val ALL = HEAD + WHO + "uniform sampler2D lut; uniform sampler2D far; uniform sampler2D halo; uniform vec3 more; uniform float tone; uniform float blur; uniform vec3 face; uniform vec3 last; uniform vec2 size; uniform float time; " +
+        private const val REST = WHO + "uniform sampler2D area; uniform float known; uniform sampler2D lut; uniform sampler2D far; uniform sampler2D halo; uniform vec3 more; uniform float tone; uniform float blur; uniform vec3 face; uniform vec3 last; uniform vec2 size; uniform float time; " +
             "const vec3 L = vec3(.299, .587, .114); float in2(float x, float a, float b, float s){ return clamp((x - a) / s, 0., 1.) * clamp((b - x) / s, 0., 1.); } " +
             // The same rule as in effects.hpp.
             "float skin(vec3 c){ float y = dot(c, L); float v = (c.r - y) * 181.8; float u = (c.b - y) * 143.8; return in2(v * .82 - u * .57, 5., 62., 7.) * in2(v * .57 + u * .82, -22., 24., 8.) * in2(y * 255., 18., 252., 22.); } " +
@@ -250,9 +286,11 @@ internal class Painter(private val people: (ByteBuffer) -> FloatArray) {
             "if (t < 6.5) { float w = floor((1. - q.y) * 46.); return vec2(noise(w) > .72 ? clamp(q.x + (noise(w + 7.) - .5) * .09, 0., 1.) : q.x, q.y); } return q; } " +
             "void main(){ vec2 real = q; vec2 up = rise(real - .5) + .5; vec2 q = more.y > .5 ? lie(warp(up) - .5) + .5 : real; vec3 c = see(q); " +
             "if (more.y > 5.5 && more.y < 6.5) { vec2 d = lie(vec2(.012, 0.)); c.r = see(q + d).r; c.b = see(q - d).b; c *= fract((1. - up.y) * 260.) < .5 ? .9 : 1.03; } if (more.y > 6.5) { vec2 d = vec2(1. / 1100. * size.y / size.x, 1. / 1100.) / k; float g = length(vec2(dot(see(q + vec2(d.x, 0.)) - see(q - vec2(d.x, 0.)), L), dot(see(q + vec2(0., d.y)) - see(q - vec2(0., d.y)), L))); c = vec3(.98 - min(.9, g * 3.4) - max(0., .275 - dot(c, L)) * .9); } " +
-            "if (face.x + face.y + face.z > 0.) { float f = skin(c) * smoothstep(.3, .7, person(q)); if (f > .02) { vec3 o = c; if (face.x > 0.) { float l = dot(c, L); vec3 s = c; float w = 1.; vec2 r = vec2(size.y / size.x, 1.) * .0085 / k; for (int i = 0; i < 14; i++) { float a = float(i) * 2.39996; vec3 t = see(q + vec2(cos(a), sin(a)) * r * sqrt((float(i) + 1.) / 14.)); float d = (dot(t, L) - l) * 16.; float g = exp(-d * d); s += t * g; w += g; } o = mix(c, s / w, face.x * .85); } float y = dot(o, L); o += face.y * .18 * y * (1. - y) * (1.25 - .5 * y); o = mix(o, vec3(y) + vec3(.083, -.022, -.105) * (.4 + y), face.z * .3); c = mix(c, o, f); } } " +
+            "if (face.x + face.y + face.z > 0.) { vec2 a = known > .5 ? texture2D(area, (q - .5) / k + .5).rg : vec2(0.); float f = skin(c) * mix(smoothstep(.3, .7, person(q)), a.r, a.g); if (f > .02) { vec3 o = c; if (face.x > 0.) { float l = dot(c, L); vec3 s = c; float w = 1.; vec2 r = vec2(size.y / size.x, 1.) * .0085 / k; for (int i = 0; i < 14; i++) { float a = float(i) * 2.39996; vec3 t = see(q + vec2(cos(a), sin(a)) * r * sqrt((float(i) + 1.) / 14.)); float d = (dot(t, L) - l) * 16.; float g = exp(-d * d); s += t * g; w += g; } o = mix(c, s / w, face.x * .85); } float y = dot(o, L); o += face.y * .18 * y * (1. - y) * (1.25 - .5 * y); o = mix(o, vec3(y) + vec3(.083, -.022, -.105) * (.4 + y), face.z * .3); c = mix(c, o, f); } } " +
             "if (blur > .5) c = mix(texture2D(far, (q - .5) / k + .5).rgb, c, smoothstep(.35, .65, person(q))); if (more.x > 0.) { vec3 h = texture2D(halo, (q - .5) / k + .5).rgb; c = 1. - (1. - c) * (1. - h * h * more.x * .6); } if (tone > .5) c = table(c); " +
             "vec2 p = (real - .5) * size; float z = dot(p, p) / (dot(size, size) * .25); c *= 1. - last.x * z * z * .85; if (last.y > 0.) { vec2 g = floor(real * size / 1.6); float n = fract(sin(dot(g + time * 61., vec2(12.9898, 78.233))) * 43758.5453) + fract(sin(dot(g + time * 37., vec2(39.346, 11.135))) * 24634.6345) - 1.; float l = dot(c, L); c += n * last.y * .13 * (.25 + 3. * l * (1. - l)); } " +
             "if (more.z > .5) { float l = dot(c, L); c = l < .03 ? vec3(.45, .1, .6) : l < .1 ? vec3(.1, .35, .9) : l > .97 ? vec3(1., .1, .1) : l > .9 ? vec3(1., .85, .1) : (l > .38 && l < .47) ? vec3(.2, .75, .3) : (l > .52 && l < .62) ? vec3(1., .55, .7) : vec3(l); } if (last.z > .5 && abs(real.x - .5) > .372) c = vec3(0.); gl_FragColor = vec4(c, 1.); }"
+        private const val ALL = HEAD + REST
+        private const val WHOLE = LAID + REST
     }
 }

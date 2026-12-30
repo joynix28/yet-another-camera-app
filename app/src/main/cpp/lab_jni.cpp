@@ -3,6 +3,7 @@
 #include <jni.h>
 #include <memory>
 #include "effects.hpp"
+#include "face.hpp"
 #include "portrait.hpp"
 #include "raw.hpp"
 #include "scan.hpp"
@@ -41,7 +42,21 @@ FN(void, frameFinishing)(JNIEnv*, jclass, jlong f, jfloat vignette, jfloat grain
 FN(void, frameQuiet)(JNIEnv*, jclass, jlong f, jfloat k, jfloat black) { quiet(*at<Nv21>(f), k, black); }
 FN(void, frameBloom)(JNIEnv*, jclass, jlong f, jfloat k) { bloom(*at<Nv21>(f), k); }
 FN(void, frameTrick)(JNIEnv*, jclass, jlong f, jint kind, jint turn) { trick(*at<Nv21>(f), kind, turn); }
-FN(void, frameBeauty)(JNIEnv* e, jclass, jlong f, jfloatArray mask, jint mw, jint mh, jfloat smooth, jfloat glow, jfloat even) { jfloat* m = e->GetFloatArrayElements(mask, nullptr); beauty(*at<Nv21>(f), m, mw, mh, smooth, glow, even); e->ReleaseFloatArrayElements(mask, m, JNI_ABORT); }
+// A face: see face.hpp. flat is the file of Flat.kt, as it is.
+struct Points { JNIEnv* e; jfloatArray a; jfloat* p; Points(JNIEnv* e_, jfloatArray a_) : e(e_), a(a_), p(a_ ? e_->GetFloatArrayElements(a_, nullptr) : nullptr) {} ~Points() { if (p) e->ReleaseFloatArrayElements(a, p, JNI_ABORT); } int size() const { return p ? e->GetArrayLength(a) : 0; } };
+static bool flatOf(JNIEnv* e, jobject b, Flat& f) { return b && f.read(mem(e, b), (size_t)e->GetDirectBufferCapacity(b)); }
+struct Sheet { // a picture of Android, held while it is read
+    JNIEnv* e; jobject b; AndroidBitmapInfo i{}; void* p = nullptr;
+    Sheet(JNIEnv* e_, jobject b_) : e(e_), b(b_) { if (b && AndroidBitmap_getInfo(e, b, &i) == 0 && i.format == ANDROID_BITMAP_FORMAT_RGBA_8888 && i.stride == i.width * 4) AndroidBitmap_lockPixels(e, b, &p); }
+    ~Sheet() { if (p) AndroidBitmap_unlockPixels(e, b); }
+    const uint8_t* px() const { return static_cast<const uint8_t*>(p); }
+};
+FN(void, frameBeauty)(JNIEnv* e, jclass, jlong f, jfloatArray mask, jint mw, jint mh, jfloat smooth, jfloat glow, jfloat even, jobject flat, jfloatArray faces) { Points m(e, mask), p(e, faces); Flat l; bool known = p.p && flatOf(e, flat, l); beauty(*at<Nv21>(f), m.p, mw, mh, smooth, glow, even, known ? &l : nullptr, p.p, known ? p.size() / (478 * 3) : 0); }
+FN(void, frameCut)(JNIEnv* e, jclass, jlong f, jfloat cx, jfloat cy, jfloat side, jfloat angle, jint n, jobject o) { if (e->GetDirectBufferCapacity(o) >= (jlong)n * n * 3) cut(*at<Nv21>(f), cx, cy, side, angle, n, const_cast<uint8_t*>(mem(e, o))); }
+FN(void, pixelsCut)(JNIEnv* e, jclass, jobject px, jint w, jint h, jfloat cx, jfloat cy, jfloat side, jfloat angle, jint n, jobject o) { if (e->GetDirectBufferCapacity(px) >= (jlong)w * h * 4 && e->GetDirectBufferCapacity(o) >= (jlong)n * n * 4) cut(mem(e, px), w, h, cx, cy, side, angle, n, const_cast<uint8_t*>(mem(e, o))); }
+FN(void, frameBend)(JNIEnv* e, jclass, jlong f, jfloat x, jfloat y, jfloat w, jfloat h, jint n, jfloatArray d) { Points p(e, d); if (p.size() >= n * n * 2) bend(*at<Nv21>(f), Bend{x, y, w, h, n, n, p.p}); }
+FN(void, frameMakeup)(JNIEnv* e, jclass, jlong f, jfloatArray points, jobject flat, jfloatArray kit, jfloat light, jobject paint) { Points p(e, points), k(e, kit); Flat l; Sheet s(e, paint); if (p.size() < 478 * 3 || k.size() * sizeof(float) != sizeof(Kit) || !flatOf(e, flat, l)) return; Kit q; std::memcpy(&q, k.p, sizeof q); makeup(*at<Nv21>(f), p.p, l, q, light, s.p && s.i.width == s.i.height ? s.px() : nullptr, (int)s.i.width); }
+FN(void, frameWear)(JNIEnv* e, jclass, jlong f, jobject sheet, jfloatArray corners, jfloat bright) { Points c(e, corners); Sheet s(e, sheet); if (s.p && c.size() >= 8) wear(*at<Nv21>(f), s.px(), (int)s.i.width, (int)s.i.height, c.p, bright); }
 FN(jbyteArray, frameShine)(JNIEnv* e, jclass, jlong f) { auto o = shine(*at<Nv21>(f)); jbyteArray a = e->NewByteArray((jsize)o.size()); if (a) e->SetByteArrayRegion(a, 0, (jsize)o.size(), reinterpret_cast<const jbyte*>(o.data())); return a; }
 struct RawJob { RawStack s; Sensor k; std::vector<float> shade; };
 FN(jlong, raw)(JNIEnv* e, jclass, jint w, jint h, jint cfa, jfloatArray black, jfloat white) { Sensor k; k.cfa = cfa; k.white = white; e->GetFloatArrayRegion(black, 0, 4, k.black); return reinterpret_cast<jlong>(new RawJob{RawStack(w, h, k), k, {}}); }

@@ -2,6 +2,7 @@
 // What is chosen by taste: the colours of a style, its grain and dark corners, and the skin.
 #pragma once
 #include "base.hpp"
+#include "face.hpp"
 
 namespace lab {
 
@@ -43,12 +44,14 @@ inline void finishing(Nv21& s, float vignette, float grain) {
 inline float skin(float y, float v, float u) { float h = v * .82f - u * .57f, across = v * .57f + u * .82f; auto in = [](float x, float a, float b, float s) { return std::clamp((x - a) / s, 0.f, 1.f) * std::clamp((b - x) / s, 0.f, 1.f); }; return in(h, 5, 62, 7) * in(across, -22, 24, 8) * in(y, 18, 252, 22); }
 
 // Smooths the skin of the people in the mask, and nothing else: eyes, hair and lips are edges, or are not skin. smooth, glow, even: 0..1.
-inline void beauty(Nv21& s, const float* mask, int mw, int mh, float smooth, float glow, float even) {
+// Where a face is known point by point, those points say what is skin: brows, eyes and lips are left alone. p: 478 points for each face.
+inline void beauty(Nv21& s, const float* mask, int mw, int mh, float smooth, float glow, float even, const Flat* flat = nullptr, const float* p = nullptr, int faces = 0) {
     const int K = std::max(1, (int)std::lround(std::max(s.w, s.h) / 2000.)) * 2; const int lw = s.w / K, lh = s.h / K; const size_t n = (size_t)lw * lh; std::vector<float> mk(mask, mask + (size_t)mw * mh), Y(n), V(n), U(n), m(n);
     parallel(lh, [&](int a, int b) { for (int y = a; y < b; y++) for (int x = 0; x < lw; x++) {
         float t = 0, v = 0, u = 0; for (int j = 0; j < K; j++) for (int i = 0; i < K; i++) t += s.y(y * K + j)[x * K + i]; for (int j = 0; j < K / 2; j++) for (int i = 0; i < K / 2; i++) { const uint8_t* c = s.vu(y * K / 2 + j) + (x * K / 2 + i) * 2; v += c[0]; u += c[1]; }
         size_t i = (size_t)y * lw + x; Y[i] = t / (K * K * 255.f); V[i] = v / (K * K / 4) - 128; U[i] = u / (K * K / 4) - 128; m[i] = skin(Y[i] * 255, V[i], U[i]) * std::clamp((sample(mk, mw, mh, (x + .5f) * mw / lw - .5f, (y + .5f) * mh / lh - .5f) - .3f) * 2.5f, 0.f, 1.f);
     } });
+    if (flat && faces > 0) { std::vector<float> z(n, -1.f); for (int k = 0; k < faces; k++) bare(*flat, p + (size_t)k * 478 * 3, s.w, s.h, z.data(), lw, lh); for (size_t i = 0; i < n; i++) if (z[i] >= 0) m[i] = skin(Y[i] * 255, V[i], U[i]) * z[i]; }
     double W = 0, mv = 0, mu = 0; for (size_t i = 0; i < n; i++) { W += m[i]; mv += m[i] * V[i]; mu += m[i] * U[i]; } if (W < n * 2e-4) return; mv /= W; mu /= W;
     std::vector<float> base = Y; guided(Y, base, lw, lh, std::max(3, lw / 110), .0016f); guided(Y, m, lw, lh, std::max(2, lw / 160), .0009f);
     parallel(s.h / 2, [&](int a, int b) { for (int r = a; r < b; r++) {

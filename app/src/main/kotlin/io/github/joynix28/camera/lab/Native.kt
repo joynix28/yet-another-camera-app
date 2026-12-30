@@ -30,7 +30,12 @@ internal object Native {
     @JvmStatic external fun frameQuiet(f: Long, k: Float, black: Float)
     @JvmStatic external fun frameBloom(f: Long, k: Float)
     @JvmStatic external fun frameTrick(f: Long, kind: Int, turn: Int)
-    @JvmStatic external fun frameBeauty(f: Long, mask: FloatArray, mw: Int, mh: Int, smooth: Float, glow: Float, even: Float)
+    @JvmStatic external fun frameBeauty(f: Long, mask: FloatArray, mw: Int, mh: Int, smooth: Float, glow: Float, even: Float, flat: ByteBuffer?, faces: FloatArray?)
+    @JvmStatic external fun frameCut(f: Long, cx: Float, cy: Float, side: Float, angle: Float, n: Int, into: ByteBuffer)
+    @JvmStatic external fun pixelsCut(px: ByteBuffer, w: Int, h: Int, cx: Float, cy: Float, side: Float, angle: Float, n: Int, into: ByteBuffer)
+    @JvmStatic external fun frameBend(f: Long, x: Float, y: Float, w: Float, h: Float, n: Int, d: FloatArray)
+    @JvmStatic external fun frameMakeup(f: Long, points: FloatArray, flat: ByteBuffer, kit: FloatArray, light: Float, paint: Bitmap?)
+    @JvmStatic external fun frameWear(f: Long, sheet: Bitmap, corners: FloatArray, bright: Float)
     @JvmStatic external fun frameShine(f: Long): ByteArray?
     @JvmStatic external fun frameInto(f: Long, b: Bitmap): Boolean
     @JvmStatic external fun raw(w: Int, h: Int, cfa: Int, black: FloatArray, white: Float): Long
@@ -74,7 +79,13 @@ internal class Frame private constructor(internal var p: Long) : AutoCloseable {
     /** Lights that spread, 0..1. */
     fun bloom(k: Float) = Native.frameBloom(p, k)
     fun trick(kind: Int, turn: Int) = Native.frameTrick(p, kind, turn)
-    fun beauty(mask: FloatArray, n: Int, smooth: Float, glow: Float, even: Float) = Native.frameBeauty(p, mask, n, n, smooth, glow, even)
+    /** @param faces those that are known point by point */
+    fun beauty(mask: FloatArray, n: Int, smooth: Float, glow: Float, even: Float, flat: Flat? = null, faces: List<io.github.joynix28.camera.core.Face> = emptyList()) = Native.frameBeauty(p, mask, n, n, smooth, glow, even, flat?.raw, if (faces.isEmpty()) null else FloatArray(faces.size * 478 * 3).also { o -> faces.forEachIndexed { i, f -> f.p.copyInto(o, i * 478 * 3) } })
+    /** A square of the picture, n by n, three bytes a point. See [Faces.Eye]. */
+    fun cut(cx: Float, cy: Float, side: Float, angle: Float, n: Int): ByteBuffer = ByteBuffer.allocateDirect(n * n * 3).also { Native.frameCut(p, cx, cy, side, angle, n, it) }
+    fun bend(b: io.github.joynix28.camera.core.Shape.Bend) = Native.frameBend(p, b.x, b.y, b.w, b.h, b.n, b.d)
+    fun makeup(f: io.github.joynix28.camera.core.Face, flat: Flat, kit: io.github.joynix28.camera.core.Kit, paint: Bitmap?) = Native.frameMakeup(p, f.p, flat.raw, kit.numbers(), f.light, paint)
+    fun wear(sheet: Bitmap, corners: FloatArray, bright: Float) = Native.frameWear(p, sheet, corners, bright)
     /** How much each part may shine above paper white, four times smaller. */
     fun shine(): ByteArray = Native.frameShine(p) ?: throw OutOfMemoryError("shine")
     /** As it is stored, not turned. */

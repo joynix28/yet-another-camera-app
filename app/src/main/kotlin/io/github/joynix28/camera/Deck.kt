@@ -211,13 +211,13 @@ class Deck(val ctx: Context) {
         val s = settings; val st = style(m).value; val k = s.strength.value; val a = Adjust(s.shadows.value, s.lights.value, s.punch.value, s.colour.value, s.warm.value); val key = Triple(st, k, a)
         val mine = if (st == Style.OWN) own else null; if (key != tableOf) { table = if (mine != null) kotlinx.coroutines.withContext(Dispatchers.Default) { Looks.table(mine, k, a) } else if (Looks.changes(st, k, a)) kotlinx.coroutines.withContext(Dispatchers.Default) { Looks.table(st, k, a) } else null; tableOf = key }
         if (m == Mode.DUO || m.kind == Kind.SPHERE) return Brush(table) // two pictures at once, or many joined: the colours only
-        return Brush(table, st.grade.vignette * k, st.grade.grain * k, if (m == Mode.PORTRAIT || m == Mode.CINEMA) Aperture.blur(stop(m).value) else 0f, s.bokeh.value, s.smooth2.value, s.glow.value, s.even.value, m == Mode.CINEMA && s.cineBars.value, st.grade.bloom * k, s.trick.value.ordinal, m == Mode.CINEMA && s.falseColour.value)
+        return Brush(table, st.grade.vignette * k, st.grade.grain * k, if (m == Mode.PORTRAIT || m == Mode.CINEMA) Aperture.blur(stop(m).value) else 0f, s.bokeh.value, s.smooth2.value, s.glow.value, s.even.value, m == Mode.CINEMA && s.cineBars.value, st.grade.bloom * k, s.trick.value.ordinal, m == Mode.CINEMA && s.falseColour.value, s.visage.mask)
     }
     /** What these choices paint with. */
     internal suspend fun paint(d: io.github.joynix28.camera.core.Dress, blur: Boolean): Brush {
         val st = d.style.value; val k = d.strength.value; val a = d.light; val mine = if (st == Style.OWN) own else null
         val t = if (mine != null || Looks.changes(st, k, a)) kotlinx.coroutines.withContext(Dispatchers.Default) { if (mine != null) Looks.table(mine, k, a) else Looks.table(st, k, a) } else null
-        return Brush(t, st.grade.vignette * k, st.grade.grain * k, if (blur) Aperture.blur(d.stop.value) else 0f, d.bokeh.value, d.smooth.value, d.glow.value, d.even.value, false, st.grade.bloom * k, d.trick.value.ordinal)
+        return Brush(t, st.grade.vignette * k, st.grade.grain * k, if (blur) Aperture.blur(d.stop.value) else 0f, d.bokeh.value, d.smooth.value, d.glow.value, d.even.value, false, st.grade.bloom * k, d.trick.value.ordinal, mask = d.visage.mask)
     }
     /** Paints a film already in the gallery. The first one stays, unless it is only waiting for its style. */
     internal fun again(u: android.net.Uri, b: Brush, instead: Boolean, then: (android.net.Uri?) -> Unit = {}) {

@@ -30,7 +30,10 @@ internal class Redo(private val ctx: Context, private val store: Store, private 
     private fun read(u: Uri, most: Int): Bitmap = ImageDecoder.decodeBitmap(ImageDecoder.createSource(ctx.contentResolver, u)) { d, i, _ -> d.allocator = ImageDecoder.ALLOCATOR_SOFTWARE; val m = maxOf(i.size.width, i.size.height); if (m > most) { val k = most / m.toFloat(); d.setTargetSize((i.size.width * k).toInt(), (i.size.height * k).toInt()) } }
 
     /** What the photo would become, small. */
-    fun taste(b: Bitmap, brush: Brush, border: Border, facts: Facts, name: String): Bitmap = Frame.of(b).use { f -> person.dress(f, 0, brush, true); f.dress(brush, 0); Borders.draw(f.bitmap(), border, facts, name.ifBlank { Borders.phone }) }
+    fun taste(b: Bitmap, brush: Brush, border: Border, facts: Facts, name: String): Bitmap = Frame.of(b).use { f -> person.dress(f, 0, brush, true, known = if (brush.faces) faces(b, f) else null); f.dress(brush, 0); Borders.draw(f.bitmap(), border, facts, name.ifBlank { Borders.phone }) }
+    /** The faces of the photo that is being tried: they do not move from one try to the next. */
+    private var looked: Pair<java.lang.ref.WeakReference<Bitmap>, List<io.github.joynix28.camera.core.Face>>? = null
+    private fun faces(b: Bitmap, f: Frame) = looked?.takeIf { it.first.get() === b }?.second ?: person.faces(f, 0).also { looked = java.lang.ref.WeakReference(b) to it }
     /** What was written beside a photo when it was taken. */
     fun facts(u: Uri, time: Long): Facts { val was = runCatching { ctx.contentResolver.openInputStream(u)!!.use { ExifInterface(it) } }.getOrNull(); fun n(t: String) = was?.getAttributeDouble(t, 0.0) ?: 0.0
         return Facts(time, 0, false, n(ExifInterface.TAG_PHOTOGRAPHIC_SENSITIVITY).toInt(), (n(ExifInterface.TAG_EXPOSURE_TIME) * 1e9).toLong(), n(ExifInterface.TAG_F_NUMBER).toFloat(), n(ExifInterface.TAG_FOCAL_LENGTH).toFloat(), n(ExifInterface.TAG_FOCAL_LENGTH_IN_35MM_FILM).toInt()) }
@@ -49,7 +52,7 @@ internal class Redo(private val ctx: Context, private val store: Store, private 
      * @return null when it was stopped
      */
     fun film(u: Uri, brush: Brush, progress: (Float) -> Unit, stopped: () -> Boolean): Uri? {
-        val eyes = MediaExtractor(); val ears = MediaExtractor(); var dec: MediaCodec? = null; var enc: MediaCodec? = null; var mux: MediaMuxer? = null; var into: android.view.Surface? = null; val painter = Painter(person::live); val reel = store.reel("_EDIT"); var good = false; val from = SystemClock.uptimeMillis(); var n = 0
+        val eyes = MediaExtractor(); val ears = MediaExtractor(); var dec: MediaCodec? = null; var enc: MediaCodec? = null; var mux: MediaMuxer? = null; var into: android.view.Surface? = null; val painter = Painter(person); val reel = store.reel("_EDIT"); var good = false; val from = SystemClock.uptimeMillis(); var n = 0
         try {
             for (x in listOf(eyes, ears)) x.setDataSource(ctx, u, null)
             fun find(x: MediaExtractor, kind: String) = (0 until x.trackCount).firstOrNull { x.getTrackFormat(it).getString(MediaFormat.KEY_MIME)?.startsWith(kind) == true }
