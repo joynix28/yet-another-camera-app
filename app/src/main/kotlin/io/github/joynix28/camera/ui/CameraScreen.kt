@@ -36,11 +36,12 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.awaitHorizontalTouchSlopOrCancellation
 import androidx.compose.foundation.gestures.calculateZoom
 import androidx.compose.foundation.gestures.detectDragGestures
-import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
+import androidx.compose.foundation.gestures.horizontalDrag
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -96,6 +97,7 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.changedToUp
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChange
 import androidx.compose.ui.layout.ContentScale
@@ -416,8 +418,16 @@ fun Slide(v: Float, modifier: Modifier = Modifier, from: Float = 0f, set: (Float
     val say by rememberUpdatedState(set); val now by rememberUpdatedState(v.coerceIn(0f, 1f)); val view = LocalView.current; var held by remember { mutableStateOf(false) }; val big by animateFloatAsState(if (held) 1f else 0f, spring(.6f, 700f), label = "thumb"); val middle = from > 0f && from < 1f
     fun go(x: Float) { val was = now; val to = x.coerceIn(0f, 1f); say(to); if (middle && was != from && (was - from) * (to - from) <= 0) view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK) }
     Canvas(modifier.padding(horizontal = 14.dp).fillMaxWidth().height(44.dp).semantics { progressBarRangeInfo = androidx.compose.ui.semantics.ProgressBarRangeInfo(now, 0f..1f); setProgress { say(it.coerceIn(0f, 1f)); true } }
-        .pointerInput(from) { val e = 11.dp.toPx(); detectTapGestures { go((it.x - e) / (size.width - 2 * e)) } }
-        .pointerInput(from) { val e = 11.dp.toPx(); detectHorizontalDragGestures({ held = true }, { held = false }, { held = false }) { c, _ -> c.consume(); go((c.position.x - e) / (size.width - 2 * e)) } }) {
+        .pointerInput(from) {
+            val e = 11.dp.toPx(); var last = 0L
+            fun at(x: Float) = go((x - e) / (size.width - 2 * e))
+            awaitEachGesture {
+                val down = awaitFirstDown(); val drag = awaitHorizontalTouchSlopOrCancellation(down.id) { c, _ -> c.consume() }
+                if (drag != null) try { held = true; at(drag.position.x); horizontalDrag(drag.id) { it.consume(); at(it.position.x) }; currentEvent.changes.firstOrNull { it.id == drag.id }?.let { at(it.position.x) } } finally { held = false }
+                // One tap goes there, two find zero again.
+                else currentEvent.changes.firstOrNull { it.id == down.id }?.let { if (it.changedToUp()) { val t = SystemClock.uptimeMillis(); if (middle && t - last < 320) go(from) else at(it.position.x); last = t } }
+            }
+        }) {
         val e = 11.dp.toPx(); val y = size.height / 2; val t = 4.dp.toPx(); fun x(k: Float) = e + k * (size.width - 2 * e)
         drawLine(Color(0x2EFFFFFF), Offset(x(0f), y), Offset(x(1f), y), t, StrokeCap.Round)
         if (middle) drawLine(Color(0x66FFFFFF), Offset(x(from), y - 7.dp.toPx()), Offset(x(from), y + 7.dp.toPx()), 2.dp.toPx(), StrokeCap.Round)

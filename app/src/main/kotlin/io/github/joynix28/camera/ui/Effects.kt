@@ -183,7 +183,7 @@ private fun Light(deck: Deck, s: Dress, mode: Mode?) { val ev by deck.ev.collect
 
 /** A name, a slider, a number. The middle, or zero, is easy to find again. */
 @Composable
-private fun Dial(title: Int, s: Setting<Float>, r: ClosedFloatingPointRange<Float>) { val v by s.flow.collectAsStateWithLifecycle(); val span = r.endInclusive - r.start; Dial(stringResource(title), (if (r.start < 0 && v > 0) "+" else "") + "${(v * 100).roundToInt()}", (v - r.start) / span, (-r.start / span).coerceIn(0f, 1f)) { x -> val n = r.start + x * span; s.value = if (kotlin.math.abs(n) < .04f) 0f else (n * 100).roundToInt() / 100f } }
+private fun Dial(title: Int, s: Setting<Float>, r: ClosedFloatingPointRange<Float>) { val v by s.flow.collectAsStateWithLifecycle(); val span = r.endInclusive - r.start; Dial(stringResource(title), (if (r.start < 0 && v > 0) "+" else "") + "${(v * 100).roundToInt()}", (v - r.start) / span, (-r.start / span).coerceIn(0f, 1f)) { x -> val n = r.start + x * span; s.value = if (kotlin.math.abs(n) < .06f) 0f else (n * 100).roundToInt() / 100f } }
 @Composable
 private fun Dial(title: String, number: String, v: Float, from: Float, set: (Float) -> Unit) = Row(Modifier.fillMaxWidth().height(44.dp).padding(start = 20.dp, end = 16.dp), verticalAlignment = Alignment.CenterVertically) { Say(title, Modifier.width(96.dp), 13, Ink.soft, FontWeight.Medium, 1); Slide(v, Modifier.weight(1f), from, set); Say(number, Modifier.width(40.dp), 13, Ink.white, FontWeight.SemiBold, 1, TextStyle(textAlign = TextAlign.End)) }
 
