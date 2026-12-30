@@ -30,7 +30,7 @@ internal class Redo(private val ctx: Context, private val store: Store, private 
     private fun read(u: Uri, most: Int): Bitmap = ImageDecoder.decodeBitmap(ImageDecoder.createSource(ctx.contentResolver, u)) { d, i, _ -> d.allocator = ImageDecoder.ALLOCATOR_SOFTWARE; val m = maxOf(i.size.width, i.size.height); if (m > most) { val k = most / m.toFloat(); d.setTargetSize((i.size.width * k).toInt(), (i.size.height * k).toInt()) } }
 
     /** What the photo would become, small. */
-    fun taste(b: Bitmap, brush: Brush, border: Border, facts: Facts, name: String): Bitmap = Frame.of(b).use { f -> person.dress(f, 0, brush, true, known = if (brush.faces) faces(b, f) else null); f.dress(brush, 0); Borders.draw(f.bitmap(), border, facts, name.ifBlank { Borders.phone }) }
+    fun taste(b: Bitmap, brush: Brush, border: Border, facts: Facts, name: String): Bitmap = Frame.of(b).use { f -> person.dress(f, 0, brush, true, known = if (brush.faces) faces(b, f) else null); person.scene(f, brush, 0); f.dress(brush, 0); Borders.draw(f.bitmap(), border, facts, name.ifBlank { Borders.phone }) }
     /** The faces of the photo that is being tried: they do not move from one try to the next. */
     private var looked: Pair<java.lang.ref.WeakReference<Bitmap>, List<io.github.joynix28.camera.core.Face>>? = null
     private fun faces(b: Bitmap, f: Frame) = looked?.takeIf { it.first.get() === b }?.second ?: person.faces(f, 0).also { looked = java.lang.ref.WeakReference(b) to it }
@@ -39,9 +39,9 @@ internal class Redo(private val ctx: Context, private val store: Store, private 
         return Facts(time, 0, false, n(ExifInterface.TAG_PHOTOGRAPHIC_SENSITIVITY).toInt(), (n(ExifInterface.TAG_EXPOSURE_TIME) * 1e9).toLong(), n(ExifInterface.TAG_F_NUMBER).toFloat(), n(ExifInterface.TAG_FOCAL_LENGTH).toFloat(), n(ExifInterface.TAG_FOCAL_LENGTH_IN_35MM_FILM).toInt()) }
 
     fun photo(u: Uri, brush: Brush, quality: Int, shines: Boolean, border: Border = Border.NONE, name: String = ""): Uri {
-        val f = read(u, 9000).let { b -> Frame.of(b).also { b.recycle() } }; val now = System.currentTimeMillis()
+        val f = read(u, if (brush.scenes.isEmpty()) 9000 else 6000).let { b -> Frame.of(b).also { b.recycle() } }; val now = System.currentTimeMillis()
         val facts = facts(u, now)
-        return f.use { person.dress(it, 0, brush, true); it.dress(brush, 0); store.frame(it, store.name("IMG_", now, "_EDIT"), quality, facts, shines, border, name) }
+        return f.use { person.dress(it, 0, brush, true); check(person.scene(it, brush, 0)) { "the scene could not be painted" }; it.dress(brush, 0); store.frame(it, store.name("IMG_", now, "_EDIT"), quality, facts, shines, border, name) }
     }
 
     /** One picture of a film, to choose by. */

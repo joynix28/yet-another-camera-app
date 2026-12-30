@@ -1,0 +1,3 @@
+// Only what is much brighter than all that is around it: lamps, reflections, not a white wall.
+vec3 bright(vec2 P) { vec3 c = look(P); float l = dot(c, L), r = (dot(look(P + vec2(.045, .02)), L) + dot(look(P + vec2(-.045, -.02)), L) + dot(look(P + vec2(-.02, .045)), L) + dot(look(P + vec2(.02, -.045)), L)) * .25; return c * smoothstep(.78, .97, l) * smoothstep(.06, .30, l - r); }
+vec3 paint(vec2 P) { vec3 s = vec3(0.); for (int k = 0; k < 3; k++) { vec2 d = turn(vec2(1., 0.), .5236 + float(k) * 1.0472); for (int i = 1; i < 11; i++) { float f = float(i), r = f * f * .0014, w = exp(-f * .24); s += (bright(P + d * r) + bright(P - d * r)) * w; } } vec3 c = look(P); return 1. - (1. - c * .97) * (1. - min(s * vec3(1.05, 1., .95) * .62, 1.)); }

@@ -1,0 +1,1 @@
+vec3 paint(vec2 P) { vec2 w = vec2(noise(P * 60.), noise(P * 60. + 9.)) - .5; vec3 o = calm(P + w * .006, .0042); float a = noise(vec2(dot(P, vec2(.8, .6)) * 60., dot(P, vec2(-.6, .8)) * 330.)), b = noise(vec2(dot(P + .0016, vec2(.8, .6)) * 60., dot(P + .0016, vec2(-.6, .8)) * 330.)); o = mix(vec3(dot(o, L)), o, 1.35); return o * (1. + (a - b) * .75) + (a - .5) * .035; }

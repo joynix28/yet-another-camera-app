@@ -5,6 +5,13 @@
 
 namespace lab {
 
+// The mask, four times smaller than the picture, its edges brought to those of the picture.
+inline std::vector<uint8_t> refined(const Nv21& s, const float* mask, int mw, int mh) {
+    const int K = 4, lw = s.w / K, lh = s.h / K; std::vector<float> guide((size_t)lw * lh), m(guide.size()), mk(mask, mask + (size_t)mw * mh);
+    parallel(lh, [&](int a, int b) { for (int y = a; y < b; y++) for (int x = 0; x < lw; x++) { float t = 0; for (int j = 0; j < K; j++) for (int k = 0; k < K; k++) t += s.y(y * K + j)[x * K + k]; size_t i = (size_t)y * lw + x; guide[i] = t / (K * K * 255.f); m[i] = sample(mk, mw, mh, (x + .5f) * mw / lw - .5f, (y + .5f) * mh / lh - .5f); } });
+    guided(guide, m, lw, lh, std::max(2, (int)std::lround(1.6f * lw / mw)), 0.0002f); std::vector<uint8_t> o(m.size()); for (size_t i = 0; i < m.size(); i++) o[i] = u8(std::clamp((m[i] - .04f) / .92f, 0.f, 1.f) * 255); return o;
+}
+
 // mask: mw by mh, 1 on the person and less where hair lets the light through, laid out like the picture (not turned). strength 0..1. shape of the lights: 0 round, 1 hexagon, 2 oval standing in the picture as it is stored, 3 oval lying, 4 swirl.
 inline void portrait(Nv21& s, const float* mask, int mw, int mh, float strength, int shape = 0) {
     const int K = 4; int lw = s.w / K, lh = s.h / K; size_t n = (size_t)lw * lh;

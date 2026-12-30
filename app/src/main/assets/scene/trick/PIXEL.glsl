@@ -1,0 +1,2 @@
+float step2(vec2 p) { p = floor(mod(p, 2.)); return p.x * .5 + p.y * .75 - p.x * p.y; }
+vec3 paint(vec2 P) { const float N = 92.; vec2 g = floor(P * N), m = (g + .5) / N; vec3 c = (look(m + .22 / N) + look(m - .22 / N) + look(m + vec2(.22, -.22) / N) + look(m + vec2(-.22, .22) / N)) * .25; c = mix(vec3(dot(c, L)), c, 1.4); c = clamp((c - .5) * 1.08 + .5, 0., 1.); float d = step2(g) + step2(floor(g / 2.)) * .25; vec3 o = floor(c * 5. + (d - .47) * .55 + .5) / 5.; vec2 f = fract(P * N); return o * (1. - .10 * step(.92, max(f.x, f.y))); }

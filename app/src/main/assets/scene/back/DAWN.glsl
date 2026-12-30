@@ -1,0 +1,1 @@
+vec3 back(vec2 P) { float y = P.y / tall().y + .5 + (cloud(P * 1.6 + time * .02) - .5) * .28; vec3 a = vec3(.99, .74, .43), b = vec3(.96, .40, .46), c = vec3(.46, .25, .62), d = vec3(.13, .15, .42); return mix(mix(a, b, smoothstep(.0, .38, y)), mix(c, d, smoothstep(.62, 1., y)), smoothstep(.30, .70, y)); }

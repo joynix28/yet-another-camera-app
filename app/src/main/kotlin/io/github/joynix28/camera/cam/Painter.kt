@@ -16,10 +16,12 @@ import android.os.HandlerThread
 import android.os.SystemClock
 import android.util.Log
 import android.view.Surface
+import io.github.joynix28.camera.core.Back
 import io.github.joynix28.camera.core.Bokeh
 import io.github.joynix28.camera.core.Face
 import io.github.joynix28.camera.core.Looks
 import io.github.joynix28.camera.core.Mask
+import io.github.joynix28.camera.core.Trick
 import io.github.joynix28.camera.lab.Native
 import io.github.joynix28.camera.lab.Person
 import io.github.joynix28.camera.lab.Thing
@@ -29,11 +31,15 @@ import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 
 /** What is painted over the picture of the camera. The table comes from [Looks]; null leaves the colours alone. */
-internal class Brush(val table: ByteArray? = null, val vignette: Float = 0f, val grain: Float = 0f, val blur: Float = 0f, val bokeh: Bokeh = Bokeh.ROUND, val smooth: Float = 0f, val glow: Float = 0f, val even: Float = 0f, val bars: Boolean = false, val bloom: Float = 0f, val trick: Int = 0, /** On the screen only. */ val falseColour: Boolean = false, /** What is done to a face, apart from its skin. */ val mask: Mask = Mask()) {
-    fun sharp() = Brush(table, vignette, grain, 0f, bokeh, smooth, glow, even, bars, bloom, trick, falseColour, mask)
-    val people get() = blur > 0 || face; val face get() = smooth > 0 || glow > 0 || even > 0; val masked = !mask.none; /** Faces are looked for. */ val faces get() = face || masked
+internal class Brush(val table: ByteArray? = null, val vignette: Float = 0f, val grain: Float = 0f, val blur: Float = 0f, val bokeh: Bokeh = Bokeh.ROUND, val smooth: Float = 0f, val glow: Float = 0f, val even: Float = 0f, val bars: Boolean = false, val bloom: Float = 0f, val trick: Int = 0, /** On the screen only. */ val falseColour: Boolean = false, /** What is done to a face, apart from its skin. */ val mask: Mask = Mask(), /** What is behind somebody, then what is made of the whole picture: see [Scene]. */ val back: Back = Back.NONE, val scene: Trick = Trick.NONE, val tint: Int = 0) {
+    fun sharp() = Brush(table, vignette, grain, 0f, bokeh, smooth, glow, even, bars, bloom, trick, falseColour, mask, back, scene, tint)
+    /** The programs of the scenes, in order. */
+    val scenes: List<String> = listOfNotNull(back.scene, scene.scene)
+    /** Things will do when there is nobody. */
+    val things get() = blur > 0 || back != Back.NONE
+    val people get() = blur > 0 || face || back != Back.NONE || scene.who; val face get() = smooth > 0 || glow > 0 || even > 0; val masked = !mask.none; /** Faces are looked for. */ val faces get() = face || masked
     val colours get() = table != null || vignette > 0 || grain > 0 || bloom > 0 || trick > 0
-    val none get() = !people && !masked && !colours && !bars && !falseColour
+    val none get() = !people && !masked && scenes.isEmpty() && !colours && !bars && !falseColour
 }
 
 /**
@@ -75,6 +81,8 @@ internal class Painter(private val person: Person) {
     private var all = 0; private var small = 0; private var spread = 0; private var luma = 0; /** The same two, reading [stage] instead of the camera. */ private var whole = 0; private var low = 0
     // Faces: the picture where they are made up, 0 for none; where their skin is; and how long they take to be found, since they must be there before the picture is shown.
     private var mirror: Mirror? = null; private var said = 0; private var mirrorless = false; private var stage = 0; private var area = 0; private var seen: List<Face> = emptyList(); private var warm = 0; private var late = false; private var busy = false; private var cost = 0f; private var beat = 33f; private var was = 0L; private var beats = 0; private var album: Pad? = null; private var albumPx: ByteBuffer? = null
+    // Scenes: the camera laid on a sheet when the mirror did not do it, then one sheet after the other.
+    private var scene: Scene? = null; private val dead = HashSet<String>(); private var floor: Pad? = null; private var set = arrayOfNulls<Scene.Pad>(2); private val kinds = ArrayList<List<String>>(); private var playing: List<String> = emptyList()
     private class Sheet(val s: Surface, val egl: EGLSurface, val w: Int, val h: Int)
     private class Pad(val fbo: Int, val tex: Int, val w: Int, val h: Int)
     private var screen: Sheet? = null; private var film: Sheet? = null; private var tape: Sheet? = null
@@ -137,10 +145,10 @@ internal class Painter(private val person: Person) {
             // Some sensors count the time the phone slept, the microphone never does.
             val raw = x.timestamp; val slept = SystemClock.elapsedRealtimeNanos() - System.nanoTime(); now = if (slept > 50_000_000 && kotlin.math.abs(SystemClock.elapsedRealtimeNanos() - raw) < kotlin.math.abs(System.nanoTime() - raw)) raw - slept else raw
             if (was != 0L) beat += (((now - was) / 1e6f).coerceIn(4f, 100f) - beat) * .1f; was = now
-            val br = brush; table(br.table); stage = 0; area = 0; if (br.faces && !mirrorless) meet(br) else { seen = emptyList(); met = 0 }; if (br.people) look(br) else hasMask = false
+            val br = brush; table(br.table); stage = 0; area = 0; if (br.faces && !mirrorless) meet(br) else { seen = emptyList(); met = 0 }; if (br.people) look(br) else hasMask = false; playing = emptyList(); if (br.scenes.isNotEmpty()) scenes(br)
             val blurred = br.blur > 0 && hasMask && !nobody; if (blurred) blur(br); if (br.bloom > 0) halo()
             // Each kind of paint is looked at once, before it is shown.
-            val kind = (if (br.table != null) 1 else 0) or (if (blurred) 2 else 0) or (if (hasMask && br.face) 4 else 0) or (if (br.bloom > 0) 8 else 0) or (br.trick shl 4) or (if (br.falseColour) 256 else 0) or (if (stage != 0) MIRROR else 0) or (if (area != 0) MIRROR * 2 else 0)
+            val kind = (if (br.table != null) 1 else 0) or (if (blurred) 2 else 0) or (if (hasMask && br.face) 4 else 0) or (if (br.bloom > 0) 8 else 0) or (br.trick shl 4) or (if (br.falseColour) 256 else 0) or (if (stage != 0) MIRROR else 0) or (if (area != 0) MIRROR * 2 else 0) or (if (playing.isEmpty()) 0 else { if (playing !in kinds) kinds += playing; (kinds.indexOf(playing) + 1) * SCENE })
             screen?.let { sheet(it, br, UP, blurred, beyond, 0, br.falseColour, if (kind !in proved && count >= proveAt) kind else -1) }; film?.let { sheet(it, br, lying(false), blurred, 1f, now) }; tape?.let { sheet(it, br, UP, blurred, 1f, now) }
             EGL14.eglMakeCurrent(dpy, idle, idle, glc); val t = SystemClock.uptimeMillis(); val p = peek; if (p != null && t - peeked > 95) { peeked = t; peekNow(p) }; snap?.let { snap = null; it.done(snapNow(it)) }; lost = 0; if (count++ == 0) { Journal.note("first picture painted"); began?.invoke() }
         } catch (e: RuntimeException) { if (lost++ < 3) Journal.note("! picture", e) }
@@ -160,6 +168,19 @@ internal class Painter(private val person: Person) {
             if (br.face) area = x.area(across, down, if (br.masked) x.seen else seen)
         } catch (e: RuntimeException) { mirrorless = true; stage = 0; area = 0; Journal.note("! mirror", e); for (i in 0 until 8) if (GLES20.glGetError() == GLES20.GL_NO_ERROR) break }
     }
+    /** What is behind somebody is replaced, then the whole is painted again; everything else is then painted from that. */
+    private fun scenes(br: Brush) {
+        val there = hasMask && !nobody; val names = br.scenes.filter { it !in dead && (there || !it.startsWith("back/")) }; if (names.isEmpty()) return
+        try {
+            val s = scene ?: Scene(person.assets).also { scene = it }; if (whole == 0) { low = make(LOW); whole = make(WHOLE) }
+            var from = stage; if (from == 0) { val f = pad(floor, across, down).also { floor = it }; GLES20.glUseProgram(small); camera(small); uni(small, "k", 1f); uni(small, "px", 0f, 0f); uni(small, "on", 0f); draw(small, UP, f); from = f.tex }
+            val lie = lie(maskTurn); val say = Scene.Say(if (there) mask else 0, floatArrayOf(lie.first, lie.second, 0f), lie(if (still) 0 else held).toList().toFloatArray(), if (still) now / 1_000_000 % 1_000_000 / 1000f else SystemClock.uptimeMillis() % 1_000_000 / 1000f, Back.pick(br.tint), if (br.back == Back.OWN) person.backdrop() else null)
+            for ((i, n) in names.withIndex()) { val o = s.pad(set[i], across, down).also { set[i] = it }; playing = names.subList(0, i + 1); s.paint(n, Scene.Sight(from, across, down), say) { s.onto(o) }; from = o.tex }
+            GLES20.glBindFramebuffer(GLES20.GL_FRAMEBUFFER, 0); stage = from
+        } catch (e: RuntimeException) { dead += playing.lastOrNull() ?: names.last(); playing = emptyList(); GLES20.glBindFramebuffer(GLES20.GL_FRAMEBUFFER, 0); Journal.note("! scene", e); for (i in 0 until 8) if (GLES20.glGetError() == GLES20.GL_NO_ERROR) break }
+    }
+    /** How a picture held this way lies on the screen: cosine and sine. */
+    private fun lie(t: Int) = when (t) { 90 -> 0f to 1f; 180 -> -1f to 0f; 270 -> 0f to -1f; else -> 1f to 0f }
     /** In time for this very picture when the phone can: make-up that comes late slides on the face. Else a little behind, on another thread. */
     private fun find(x: Mirror) {
         val eye = io.github.joynix28.camera.lab.Faces.Eye { cx, cy, side, angle, n -> x.cut(tex, m, across, down, cx, cy, side, angle, n) }
@@ -177,7 +198,7 @@ internal class Painter(private val person: Person) {
         maskNew?.let { new -> maskNew = null; wear(new) }
         if (thinking) return; if (held != maskTurn) { maskTurn = held; hasMask = false }
         if (awake < 2 && !still) { if (awake == 0) { awake = 1; mind.post { person.wake(); h.post { awake = 2 } } }; return }
-        val px = view(N); val other = if (br.blur > 0 && alone > 8) view(Thing.N) else null; val t = maskTurn; val from = System.nanoTime()
+        val px = view(N); val other = if (br.things && alone > 8) view(Thing.N) else null; val t = maskTurn; val from = System.nanoTime()
         fun seen() = runCatching { person.live(px, t, other) }.onFailure { Log.w(TAG, "people", it) }.getOrNull()
         // A film being painted again has all the time it wants: the people are those of this very picture.
         if (still || other == null && load + (if (br.faces) cost else 0f) < minOf(20f, beat * .6f)) { seen()?.let(::wear); load += ((System.nanoTime() - from) / 1e6f - load) * .07f; return }
@@ -221,7 +242,7 @@ internal class Painter(private val person: Person) {
         for (y in 0 until 4) for (x in 0 until 4) { GLES20.glReadPixels((o.w * (.2f + x * .2f)).toInt(), (o.h * (.14f + y * .24f)).toInt(), 1, 1, GLES20.GL_RGBA, GLES20.GL_UNSIGNED_BYTE, p); val l = top(p, 0); most = maxOf(most, l); sum += l }
         val t = pad(tiny, 8, 8).also { tiny = it }; plain(t, UP, true); val q = ByteBuffer.allocateDirect(256); GLES20.glBindFramebuffer(GLES20.GL_FRAMEBUFFER, t.fbo); GLES20.glReadPixels(0, 0, 8, 8, GLES20.GL_RGBA, GLES20.GL_UNSIGNED_BYTE, q); GLES20.glBindFramebuffer(GLES20.GL_FRAMEBUFFER, 0); val e2 = GLES20.glGetError(); var real = 0; for (i in 0 until 64) real += top(q, i * 4); real /= 64
         shown = sum / 16; given = real
-        if (e != 0 || e2 != 0 || most < 3 && real > 24) { proveAt = count + 3; if (++doubts >= 3) { doubts = 0; proved += kind; val why = "error ${e.toString(16)} ${e2.toString(16)}, shown $shown, camera $real, paint $kind"; if (kind >= MIRROR) { mirrorless = true; Journal.note("! mirror refused: $why") } else refused?.invoke(why) } }
+        if (e != 0 || e2 != 0 || most < 3 && real > 24) { proveAt = count + 3; if (++doubts >= 3) { doubts = 0; proved += kind; val why = "error ${e.toString(16)} ${e2.toString(16)}, shown $shown, camera $real, paint $kind"; if (kind >= SCENE) { dead += playing; Journal.note("! scene $playing refused: $why") } else if (kind >= MIRROR) { mirrorless = true; Journal.note("! mirror refused: $why") } else refused?.invoke(why) } }
         else { doubts = 0; if (real > 10) proved += kind else proveAt = count + 30 } // in the dark nothing is proved
     }
 
@@ -253,10 +274,10 @@ internal class Painter(private val person: Person) {
     private fun uni(pr: Int, n: String, a: Float, b: Float, c: Float) = GLES20.glUniform3f(at(pr, n), a, b, c)
     private fun bind(n: String, kind: Int, t: Int) { GLES20.glActiveTexture(GLES20.GL_TEXTURE0 + PLUGS.indexOf(n)); GLES20.glBindTexture(kind, t); GLES20.glActiveTexture(GLES20.GL_TEXTURE0) }
     private fun camera(pr: Int) { if (stage != 0 && (pr == whole || pr == low)) { bind("stage", GLES20.GL_TEXTURE_2D, stage); return }; bind("cam", GLES11Ext.GL_TEXTURE_EXTERNAL_OES, tex); GLES20.glUniformMatrix4fv(at(pr, "m"), 1, false, m, 0) }
-    private fun masked(pr: Int) { if (mask != 0) bind("who", GLES20.GL_TEXTURE_2D, mask); val (a, b) = when (maskTurn) { 90 -> 0f to 1f; 180 -> -1f to 0f; 270 -> 0f to -1f; else -> 1f to 0f }; uni(pr, "head", a, b) }
+    private fun masked(pr: Int) { if (mask != 0) bind("who", GLES20.GL_TEXTURE_2D, mask); val (a, b) = lie(maskTurn); uni(pr, "head", a, b) }
 
     companion object {
-        private const val TAG = "Painter"; const val N = 256; /** Faces at once in the viewfinder. */ private const val MOST = 4; /** Kinds of paint from here on go through the [Mirror]. */ private const val MIRROR = 512
+        private const val TAG = "Painter"; const val N = 256; /** Faces at once in the viewfinder. */ private const val MOST = 4; /** Kinds of paint from here on go through the [Mirror], */ private const val MIRROR = 512; /** and from here on through a [Scene]. */ private const val SCENE = 4096
         /** A table of colours as a picture, which is all the chip can read. @param old the one to replace, 0 for none */
         fun flat(old: Int, t: ByteArray): Int {
             val n = Looks.N; val f = ByteBuffer.allocateDirect(t.size); for (g in 0 until n) for (b in 0 until n) f.put(t, (b * n * n + g * n) * 3, n * 3); f.rewind(); var lut = old

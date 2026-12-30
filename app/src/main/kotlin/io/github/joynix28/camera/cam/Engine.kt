@@ -586,16 +586,16 @@ class Engine(private val ctx: Context, private val settings: Settings, private v
         val i = runCatching { r.acquireNextImage() }.getOrNull() ?: return; val bytes = i.use { val b = it.planes[0].buffer; ByteArray(b.remaining()).also(b::get) }
         val p = pendings.poll() ?: return; val x = p.dish; if (maker != null) { Journal.note("maker photo here, ${bytes.size / 1024} KB"); settings.makerLost.value = 0 }
         if (maker != null) _state.update { it.copy(hold = false, work = .95f) }
-        save(at = p.at) { if (if (x.plan.mode.films) x.brush.colours || x.brush.faces || p.portrait else (needsWork(p.k, x) || p.portrait || x.brush.faces || x.shines && p.at == 0L && !p.name.contains("_BURST"))) worked(bytes, p) else if (fmt == ImageFormat.HEIC) store.file(bytes, p.name, "heic", "image/heic", p.facts, false) else store.file(bytes, p.name, "jpg", "image/jpeg", p.facts, false) }
+        save(at = p.at) { if (if (x.plan.mode.films) x.brush.colours || x.brush.faces || x.brush.scenes.isNotEmpty() || p.portrait else (needsWork(p.k, x) || p.portrait || x.brush.faces || x.shines && p.at == 0L && !p.name.contains("_BURST"))) worked(bytes, p) else if (fmt == ImageFormat.HEIC) store.file(bytes, p.name, "heic", "image/heic", p.facts, false) else store.file(bytes, p.name, "jpg", "image/jpeg", p.facts, false) }
         if (job == null) _state.update { it.copy(work = null) }
     }
     private fun shape(d: Dish): Float { val r = d.ratio; val p = d.plan; return if (p.mode.films || r == Ratio.R43 || r == Ratio.R169 && !p.bayer) 0f else r.long }
-    private fun needsWork(k: Float, d: Dish) = k > 1.01f || shape(d) > 0 || d.points > 0 && d.plan.mode != Mode.HIRES || d.points == 25 && d.plan.way != null || d.brush.colours || d.border != io.github.joynix28.camera.core.Border.NONE
+    private fun needsWork(k: Float, d: Dish) = k > 1.01f || shape(d) > 0 || d.points > 0 && d.plan.mode != Mode.HIRES || d.points == 25 && d.plan.way != null || d.brush.colours || d.brush.scenes.isNotEmpty() || d.border != io.github.joynix28.camera.core.Border.NONE
     /** Length of the long side for the size asked, 0: as it comes. @param full what one frame has, when the zoom has already been cut */
     private fun side(w: Int, h: Int, k: Float, d: Dish, full: Int = 0): Int { val r = shape(d).takeIf { it > 0 } ?: (maxOf(w, h).toFloat() / minOf(w, h)); val mp = if (d.plan.mode == Mode.HIRES) (if (d.points == 25) 25 else if (d.plan.way != null || wholeSensor) 0 else 50) else d.points
         return if (mp > 0) kotlin.math.sqrt(mp * 1_000_000.0 * r).toInt() else if (full > 0) full else if (k > 1.01f) maxOf(w, h) else 0 }
     /** Shape, size and style: the last things done to any photo. The frame given is closed. */
-    private fun last(f: Frame, k: Float, turn: Int, d: Dish, full: Int = 0): Frame { val b = d.brush; val r = shape(d); val n = side(f.w, f.h, k, d, full); val o = if (k > 1.01f || r > 0 || n > 0) f.use { it.crop(k, r, n) } else f; o.dress(b, turn); return o }
+    private fun last(f: Frame, k: Float, turn: Int, d: Dish, full: Int = 0): Frame { val b = d.brush; val r = shape(d); val s = side(f.w, f.h, k, d, full); val n = if (b.scenes.isNotEmpty() && (if (s > 0) s else maxOf(f.w, f.h)) > 6000) 6000 /* a drawing has no use for more, and the graphics chip no room */ else s; val o = if (k > 1.01f || r > 0 || n > 0) f.use { it.crop(k, r, n) } else f; if (!person.scene(o, b, turn)) trouble.value = Trouble.EFFECTS; o.dress(b, turn); return o }
     /** The people: what is behind them out of focus, their skin smoothed. */
     private fun people(f: Frame, turn: Int, blur: Boolean, b: Brush, flip: Boolean, say: Boolean = true) { if (!person.dress(f, turn, b, blur, flip) && blur && say) trouble.value = Trouble.NOBODY }
     private fun worked(bytes: ByteArray, p: Pending): Uri {

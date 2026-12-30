@@ -1,0 +1,2 @@
+vec3 paint(vec2 P) { vec2 w = (vec2(cloud(P * 9.), cloud(P * 9. + 7.)) - .5) * .028; vec3 c = calm(P + w, .0048); float l = dot(c, L), wash = cloud(P * 5. + 3.), grain = noise(P * 230.) * .5 + noise(P * 470.) * .5; c = mix(vec3(l), c, 1.35); c = 1. - (1. - c) * (.62 + .30 * wash); c -= smoothstep(.18, .9, ink(P + w, .0045)) * .22; c *= .965 + .05 * grain;
+    vec2 e = tall() * .5 - abs(P); float edge = min(e.x, e.y) + (cloud(P * 7.) - .5) * .11; return mix(vec3(.985, .975, .955) * (.97 + .03 * grain), c, smoothstep(.02, .055, edge)); }

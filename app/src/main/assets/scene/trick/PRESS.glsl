@@ -1,0 +1,3 @@
+// Four inks, each with its own screen, as in a magazine.
+float dots(vec2 P, float a, int n) { vec2 g = turn(P, a) * 112., i = floor(g) + .5; vec3 c = look(turn(i / 112., -a)); c = pow(c, vec3(.72)); float k = 1. - max(c.r, max(c.g, c.b)), v = n == 3 ? k * k * 1.25 : (1. - (n == 0 ? c.r : n == 1 ? c.g : c.b) - k * .6) / max(.3, 1. - k * .6); float r = sqrt(clamp(v, 0., 1.)) * .66; return 1. - smoothstep(r - .10, r + .10, length(g - i)); }
+vec3 paint(vec2 P) { vec3 o = vec3(.985, .97, .93) - .03 * noise(P * 260.); o *= mix(vec3(1.), vec3(.10, .68, .92), dots(P, .2618, 0)); o *= mix(vec3(1.), vec3(.92, .16, .52), dots(P, 1.309, 1)); o *= mix(vec3(1.), vec3(1., .90, .12), dots(P, 0., 2)); return o * mix(1., .14, dots(P, .7854, 3)); }

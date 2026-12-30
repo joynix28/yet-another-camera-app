@@ -1,0 +1,1 @@
+vec3 paint(vec2 P) { float l = dot(calm(P, .002), L), e = ink(P, .003), a = mass(P); float d = pow(1. - l, 1.7) * mix(.35, 1.05, a) + e * .30; return mix(vec3(.01, .03, .07), vec3(.62, .86, 1.), clamp(d, 0., 1.)) + pow(clamp(d - .55, 0., 1.), 2.) * .8; }

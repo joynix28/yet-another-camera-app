@@ -105,14 +105,14 @@ jobs:
             dist/ya-camera-${{ steps.apk.outputs.version }}.apk
             dist/sha256.txt
 
-  # Every mode, on an emulator with two pretend cameras; and beside it, the search for hidden things and a face in front of the lens.
-  # The pictures are on the branches "device-test" and "device-test-more", which hold the last run only.
+  # On four emulators at once, each with two pretend cameras: every mode; a face in front of the lens; what is put behind it; the search for hidden things.
+  # The pictures are on the branches "device-test", "device-test-face", "device-test-scene" and "device-test-hunt", which hold the last run only.
   device:
     needs: apk
     if: github.event_name != 'pull_request'
     strategy:
       fail-fast: false
-      matrix: { part: [modes, more] }
+      matrix: { part: [modes, face, scene, hunt] }
     runs-on: ubuntu-latest
     timeout-minutes: 60
     permissions:
@@ -142,19 +142,19 @@ jobs:
           ram-size: 4096M
           disk-size: 6G
           force-avd-creation: true
-          emulator-options: -no-window -gpu swiftshader_indirect -no-audio -no-boot-anim -no-snapshot -camera-back virtualscene -camera-front emulated ${{ matrix.part == 'more' && '-virtualscene-poster wall=$GITHUB_WORKSPACE/tools/device/doll.png' || '' }}
+          emulator-options: -no-window -gpu swiftshader_indirect -no-audio -no-boot-anim -no-snapshot -camera-back virtualscene -camera-front emulated ${{ (matrix.part == 'face' || matrix.part == 'scene') && '-virtualscene-poster wall=$GITHUB_WORKSPACE/tools/device/doll.png' || '' }}
           disable-animations: false
           # The pretend room gets a poster right in front of the lens: a face of ours, to see what is made of it.
           pre-emulator-launch-script: |
             cat $ANDROID_HOME/emulator/resources/*.posters || true
-            [ ${{ matrix.part }} = modes ] || printf 'poster wall\nsize 1.5 2\nposition 0 0 -1.7\nrotation 0 0 0\ndefault poster.png\n' > $ANDROID_HOME/emulator/resources/Toren1BD.posters
-          # With [quick] in the message, the long round of the modes is left out: ten minutes instead of forty.
-          script: ${{ matrix.part == 'more' && 'python3 tools/device/face.py dist/ya-camera.apk device-test; a=$?; python3 tools/device/hunt.py dist/ya-camera.apk device-test shizuku.apk && exit $a' || contains(github.event.head_commit.message, '[quick]') && 'true' || 'python3 tools/device/run.py dist/ya-camera.apk device-test' }}
+            [ ${{ matrix.part }} = modes ] || [ ${{ matrix.part }} = hunt ] || printf 'poster wall\nsize 1.5 2\nposition 0 0 -1.7\nrotation 0 0 0\ndefault poster.png\n' > $ANDROID_HOME/emulator/resources/Toren1BD.posters
+          # With [quick] in the message, the long round of the modes is left out: fifteen minutes instead of forty.
+          script: ${{ matrix.part == 'modes' && (contains(github.event.head_commit.message, '[quick]') && 'true' || 'python3 tools/device/run.py dist/ya-camera.apk device-test') || matrix.part == 'hunt' && 'python3 tools/device/hunt.py dist/ya-camera.apk device-test shizuku.apk' || format('python3 tools/device/{0}.py dist/ya-camera.apk device-test', matrix.part) }}
       - name: Keep the pictures and the log
         if: always() && github.ref_name == 'main'
         run: |
           [ -d device-test ] || exit 0
           cd device-test; for f in *.png; do convert "$f" -resize 60% -quality 82 "${f%.png}.jpg" && rm "$f"; done
-          B=device-test${{ matrix.part == 'more' && '-more' || '' }}; git init -q -b $B; git config user.name ci; git config user.email ci@users.noreply.github.com
+          B=device-test${{ matrix.part != 'modes' && format('-{0}', matrix.part) || '' }}; git init -q -b $B; git config user.name ci; git config user.email ci@users.noreply.github.com
           git add -A; git commit -qm "Test of ${{ github.sha }}"
           git push -qf "https://x-access-token:${{ github.token }}@github.com/$GITHUB_REPOSITORY" $B

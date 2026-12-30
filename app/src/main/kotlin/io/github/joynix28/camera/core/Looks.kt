@@ -73,8 +73,24 @@ data class Adjust(val shadows: Float = 0f, val lights: Float = 0f, val contrast:
 /** The shape of the lights in the blur. */
 enum class Bokeh { ROUND, HEXAGON, CINEMA, SWIRL }
 
-/** Pictures bent or redrawn, for fun. The order is that of the shader and of tricks.hpp. */
-enum class Trick { NONE, MIRROR, FOUR, KALEIDO, FISHEYE, MOSAIC, GLITCH, SKETCH }
+/** Pictures bent, redrawn, or in other weather. The order of the first eight is that of the painter's shader and of tricks.hpp. The names are saved on phones and must not change. */
+enum class Trick(val shelf: Toy = Toy.BEND, /** Needs to know who is there. */ val who: Boolean = false) {
+    NONE, MIRROR, FOUR, KALEIDO, FISHEYE, MOSAIC, GLITCH(Toy.SIGHT), SKETCH(Toy.ART),
+    // From here on, a program of assets/scene/trick with the same name, for the graphics chip alone.
+    PRISM, RUSH, TINY, COMIC(Toy.ART), PRESS(Toy.ART), OIL(Toy.ART), WATER(Toy.ART), PIXEL(Toy.ART), NEON(Toy.ART), CODE(Toy.ART), XRAY(Toy.SIGHT, true), THERMAL(Toy.SIGHT, true), NIGHT(Toy.SIGHT), OLD(Toy.SIGHT), TAPE(Toy.SIGHT),
+    FIREWORKS(Toy.AIR, true), CONFETTI(Toy.AIR, true), SNOW(Toy.AIR, true), RAIN(Toy.AIR, true), HEARTS(Toy.AIR, true), SPARKS(Toy.AIR, true), STARS(Toy.AIR), LEAK(Toy.AIR), AQUA(Toy.AIR, true), GOLD(Toy.BODY, true), STONE(Toy.BODY, true), HOLO(Toy.BODY, true), GHOST(Toy.BODY, true), CLOAK(Toy.BODY, true);
+    val scene: String? get() = if (ordinal > SKETCH.ordinal) "trick/$name" else null
+}
+enum class Toy { BEND, ART, SIGHT, AIR, BODY }
+
+/** What is put behind somebody, or behind a thing: a program of assets/scene/back with the same name. The names are saved on phones and must not change. [tinted]: in a colour to choose. */
+enum class Back(val tinted: Boolean = false) {
+    NONE, SOFT, MONO, BLACK, WHITE, COLOUR(true), GLOW, STICKER(true), RAYS(true), DAWN, SKY, SPACE, NORTH, PARTY, MATRIX, SPEED, BURST, PIXELS, CLONES, /** A picture of the user's. */ OWN;
+    val scene: String? get() = if (this == NONE) null else "back/$name"
+    companion object { /** Colours of paper to choose from. */ val tints = listOf(0xF2F0EB, 0xF7C6D0, 0xF23D8E, 0xE5383B, 0xF5A623, 0xF7DC5C, 0x7BC47F, 0x2FA8A0, 0x4AA3E0, 0x3454D1, 0x7C4DD6, 0x8A8F98)
+        /** Hue, how strong, how light. */
+        fun pick(i: Int): FloatArray { val c = tints[i.coerceIn(tints.indices)]; val r = (c shr 16 and 255) / 255f; val g = (c shr 8 and 255) / 255f; val b = (c and 255) / 255f; val hi = maxOf(r, g, b); val d = hi - minOf(r, g, b); val h = if (d == 0f) 0f else if (hi == r) ((g - b) / d + 6) % 6 else if (hi == g) (b - r) / d + 2 else (r - g) / d + 4; return floatArrayOf(h / 6, if (hi == 0f) 0f else d / hi, hi) } }
+}
 
 /** What goes around the photo, or on its corner, once it is finished. */
 enum class Border { NONE, CAPTION, INSTANT, WHITE, DATE }

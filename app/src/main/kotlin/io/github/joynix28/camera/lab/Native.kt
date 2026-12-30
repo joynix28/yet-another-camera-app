@@ -31,6 +31,9 @@ internal object Native {
     @JvmStatic external fun frameBloom(f: Long, k: Float)
     @JvmStatic external fun frameTrick(f: Long, kind: Int, turn: Int)
     @JvmStatic external fun frameBeauty(f: Long, mask: FloatArray, mw: Int, mh: Int, smooth: Float, glow: Float, even: Float, flat: ByteBuffer?, faces: FloatArray?)
+    @JvmStatic external fun frameMemory(f: Long): ByteBuffer
+    @JvmStatic external fun frameTake(f: Long, px: ByteBuffer, y: Int, lines: Int)
+    @JvmStatic external fun frameRefine(f: Long, mask: FloatArray, n: Int): ByteArray?
     @JvmStatic external fun frameCut(f: Long, cx: Float, cy: Float, side: Float, angle: Float, n: Int, into: ByteBuffer)
     @JvmStatic external fun pixelsCut(px: ByteBuffer, w: Int, h: Int, cx: Float, cy: Float, side: Float, angle: Float, n: Int, into: ByteBuffer)
     @JvmStatic external fun frameBend(f: Long, x: Float, y: Float, w: Float, h: Float, n: Int, d: FloatArray)
@@ -81,6 +84,13 @@ internal class Frame private constructor(internal var p: Long) : AutoCloseable {
     fun trick(kind: Int, turn: Int) = Native.frameTrick(p, kind, turn)
     /** @param faces those that are known point by point */
     fun beauty(mask: FloatArray, n: Int, smooth: Float, glow: Float, even: Float, flat: Flat? = null, faces: List<io.github.joynix28.camera.core.Face> = emptyList()) = Native.frameBeauty(p, mask, n, n, smooth, glow, even, flat?.raw, if (faces.isEmpty()) null else FloatArray(faces.size * 478 * 3).also { o -> faces.forEachIndexed { i, f -> f.p.copyInto(o, i * 478 * 3) } })
+    /** The photo itself, as long as it is open: its light, then its colours. */
+    fun memory(): ByteBuffer = Native.frameMemory(p)
+    /** Some of its lines, painted anew: four bytes a point, the top one first. */
+    fun take(px: ByteBuffer, y: Int, lines: Int) = Native.frameTake(p, px, y, lines)
+    class Fine(val a: ByteArray, val w: Int, val h: Int)
+    /** Who is in it, with the very edges of the photo. */
+    fun refine(c: Person.Cut) = Fine(Native.frameRefine(p, c.a, c.n) ?: throw OutOfMemoryError("mask"), w / 4, h / 4)
     /** A square of the picture, n by n, three bytes a point. See [Faces.Eye]. */
     fun cut(cx: Float, cy: Float, side: Float, angle: Float, n: Int): ByteBuffer = ByteBuffer.allocateDirect(n * n * 3).also { Native.frameCut(p, cx, cy, side, angle, n, it) }
     fun bend(b: io.github.joynix28.camera.core.Shape.Bend) = Native.frameBend(p, b.x, b.y, b.w, b.h, b.n, b.d)

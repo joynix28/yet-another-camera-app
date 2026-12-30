@@ -1,0 +1,2 @@
+// A tube of light around somebody, in a dark room.
+vec3 back(vec2 P) { float a = 0., b = 0., c = 0.; for (int i = 0; i < 16; i++) { vec2 d = turn(vec2(1., 0.), float(i) * .3927 + .1); a = max(a, mass(P + d * .010)); b += mass(P + d * .030); c += mass(P + d * .080) + mass(P + d * .055); } vec3 h = hue(.80 + .30 * sin(P.y * 2.6 + time * .7) + P.x * .25); vec3 o = texture2D(soft, at(P)).rgb * vec3(.16, .14, .24); return o + h * (b / 16. * .75 + c / 32. * .55) + mix(h, vec3(1.), .72) * smoothstep(.25, .75, a); }

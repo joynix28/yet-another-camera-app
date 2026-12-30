@@ -1,0 +1,1 @@
+vec3 back(vec2 P) { vec3 s = texture2D(soft, at(P)).rgb * .05; float w = .05, j = hash(P * 611.) - .5; for (int i = 0; i < 28; i++) { float t = (float(i) + j) / 27. - .5; vec2 p = P + vec2(t * .34, t * .012); float g = 1. - smoothstep(0., .35, mass(p)); s += look(p) * g; w += g; } return s / w; }

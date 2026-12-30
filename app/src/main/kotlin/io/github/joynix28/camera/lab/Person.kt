@@ -5,6 +5,7 @@ import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import io.github.joynix28.camera.cam.Brush
+import io.github.joynix28.camera.core.Back
 import io.github.joynix28.camera.core.Face
 import io.github.joynix28.camera.core.Kit
 import io.github.joynix28.camera.core.Mask
@@ -86,6 +87,23 @@ internal class Person(private val ctx: Context) {
         if (far) f.portrait(c.a, c.n, b.blur, when (b.bokeh) { io.github.joynix28.camera.core.Bokeh.ROUND -> 0; io.github.joynix28.camera.core.Bokeh.HEXAGON -> 1; io.github.joynix28.camera.core.Bokeh.CINEMA -> if (turn % 180 == 0) 2 else 3; io.github.joynix28.camera.core.Bokeh.SWIRL -> 4 })
         return true
     }
+
+    // ---- scenes
+    private val dark by lazy { Dark(ctx) }
+    val assets: android.content.res.AssetManager get() = ctx.assets
+    private val ownFile = java.io.File(ctx.filesDir, "back.jpg"); private var own: Bitmap? = null
+    /** The picture the user puts behind people. */
+    fun backdrop(): Bitmap? = synchronized(ownFile) { own ?: (if (ownFile.exists()) runCatching { BitmapFactory.decodeFile(ownFile.path) }.getOrNull() else null)?.also { own = it } }
+    fun backdrop(b: Bitmap) { synchronized(ownFile) { ownFile.outputStream().use { b.compress(Bitmap.CompressFormat.JPEG, 92, it) }; own = b } }
+    /** What is behind somebody is replaced, then the whole is painted again, by the graphics chip. @return false when it could not */
+    fun scene(f: Frame, b: Brush, turn: Int, time: Float = android.os.SystemClock.uptimeMillis() % 1_000_000 / 1000f): Boolean {
+        if (b.scenes.isEmpty()) return true; val c = if (b.back != Back.NONE || b.scene.who) runCatching { cut(f, turn, b.back != Back.NONE) }.onFailure { io.github.joynix28.camera.cam.Journal.note("! people", it) }.getOrNull() else null
+        val names = if (c == null) b.scenes.filter { !it.startsWith("back/") } else b.scenes; return names.isEmpty() || dark.paint(f, names, c, turn, time, Back.pick(b.tint), if (b.back == Back.OWN) backdrop() else null)
+    }
+    /** The same for the tricks that the photo lab knows by itself. */
+    fun tryTrick(b: Bitmap, kind: Int): Bitmap = Frame.of(b).use { f -> f.trick(kind, 0); f.bitmap() }
+    /** A small picture with each of these scenes, told one by one. */
+    fun tryScenes(b: Bitmap, names: List<String>, tint: Int, stopped: () -> Boolean, each: (String, Bitmap) -> Unit) { val c = Frame.of(b).use { f -> cut(f, 0, true) }; dark.tries(b, if (c == null) names.filter { !it.startsWith("back/") } else names, c, 3.7f, Back.pick(tint), backdrop(), stopped, each) }
 
     /** How many faces were made up in the last photo. */
     @Volatile var met = 0; private set

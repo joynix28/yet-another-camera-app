@@ -52,6 +52,7 @@ import io.github.joynix28.camera.Deck
 import io.github.joynix28.camera.R
 import io.github.joynix28.camera.core.Adjust
 import io.github.joynix28.camera.core.Aperture
+import io.github.joynix28.camera.core.Back
 import io.github.joynix28.camera.core.Bokeh
 import io.github.joynix28.camera.core.Border
 import io.github.joynix28.camera.core.Cube
@@ -64,9 +65,11 @@ import io.github.joynix28.camera.core.Setting
 import io.github.joynix28.camera.core.Shelf
 import io.github.joynix28.camera.core.Skin
 import io.github.joynix28.camera.core.Style
+import io.github.joynix28.camera.core.Toy
 import io.github.joynix28.camera.core.Trick
 import io.github.joynix28.camera.core.Worn
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlin.math.roundToInt
@@ -80,13 +83,13 @@ private fun blurs(m: Mode) = m == Mode.PORTRAIT || m == Mode.CINEMA
 /** Always in sight, on the picture: it says which style is on. */
 @Composable
 internal fun EffectsButton(deck: Deck, mode: Mode, open: Boolean, modifier: Modifier, onClick: () -> Unit) {
-    val st by deck.style(mode).flow.collectAsStateWithLifecycle(); val f by deck.stop(mode).flow.collectAsStateWithLifecycle(); val name = stringResource(R.string.effects); val g by deck.settings.visage.glam.flow.collectAsStateWithLifecycle(); val w by deck.settings.visage.worn.flow.collectAsStateWithLifecycle()
+    val st by deck.style(mode).flow.collectAsStateWithLifecycle(); val f by deck.stop(mode).flow.collectAsStateWithLifecycle(); val name = stringResource(R.string.effects); val g by deck.settings.visage.glam.flow.collectAsStateWithLifecycle(); val w by deck.settings.visage.worn.flow.collectAsStateWithLifecycle(); val bk by deck.settings.back.flow.collectAsStateWithLifecycle(); val tr by deck.settings.trick.flow.collectAsStateWithLifecycle()
     Row(modifier.padding(10.dp).height(32.dp).springy(.05f).clip(CircleShape).background(if (open) Ink.sun else Color(0x80000000)).tap(name, onClick = onClick).semantics { contentDescription = name }.padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-        val c = if (open) Ink.black else if (st != Style.NATURAL || !coloursOnly(mode) && (g != Glam.NONE || w != Worn.NONE)) Ink.sun else Ink.white; Glyph(R.drawable.ic_palette, 16.dp, c); Spacer(Modifier.width(7.dp)); Say(stringResource(st.title) + if (blurs(mode) && f < 16f) "  ${Aperture.words(f)}" else "", size = 12, color = c, weight = FontWeight.SemiBold, lines = 1)
+        val c = if (open) Ink.black else if (st != Style.NATURAL || !coloursOnly(mode) && (g != Glam.NONE || w != Worn.NONE || bk != Back.NONE || tr != Trick.NONE)) Ink.sun else Ink.white; Glyph(R.drawable.ic_palette, 16.dp, c); Spacer(Modifier.width(7.dp)); Say(stringResource(st.title) + if (blurs(mode) && f < 16f) "  ${Aperture.words(f)}" else "", size = 12, color = c, weight = FontWeight.SemiBold, lines = 1)
     }
 }
 
-internal enum class Tab(val title: Int, val icon: Int) { STYLE(R.string.s_style, R.drawable.ic_palette), FACE(R.string.fx_face, R.drawable.ic_face), FUN(R.string.fx_fun, R.drawable.ic_wand), BLUR(R.string.fx_aperture, R.drawable.ic_aperture), LIGHT(R.string.fx_light, R.drawable.ic_sun), FRAME(R.string.fx_frame, R.drawable.ic_photo), MINE(R.string.fx_mine, R.drawable.ic_star) }
+internal enum class Tab(val title: Int, val icon: Int) { STYLE(R.string.s_style, R.drawable.ic_palette), FACE(R.string.fx_face, R.drawable.ic_face), BEHIND(R.string.fx_back, R.drawable.ic_behind), FUN(R.string.fx_fun, R.drawable.ic_wand), BLUR(R.string.fx_aperture, R.drawable.ic_aperture), LIGHT(R.string.fx_light, R.drawable.ic_sun), FRAME(R.string.fx_frame, R.drawable.ic_photo), MINE(R.string.fx_mine, R.drawable.ic_star) }
 
 /** Styles, face, aperture, light. What is moved shows at once in the viewfinder above. */
 @Composable
@@ -113,7 +116,7 @@ internal fun Tabs(tabs: List<Tab>, tab: Tab, modifier: Modifier, pick: (Tab) -> 
 
 /** One drawer of choices. @param mode null for a picture that was already taken */
 @Composable
-internal fun Wardrobe(deck: Deck, d: Dress, tab: Tab, base: Bitmap?, mode: Mode?, /** The same, large enough to find a face in. */ whole: Bitmap? = null) = when (tab) { Tab.STYLE -> Styles(deck, d, base); Tab.FACE -> Visages(deck, d, mode, whole); Tab.FUN -> Fun(d); Tab.BLUR -> Blur(deck, d, mode); Tab.LIGHT -> Light(deck, d, mode); Tab.FRAME -> Frames(deck, d); Tab.MINE -> Mine(deck, d, mode) }
+internal fun Wardrobe(deck: Deck, d: Dress, tab: Tab, base: Bitmap?, mode: Mode?, /** The same, large enough to find a face in. */ whole: Bitmap? = null) = when (tab) { Tab.STYLE -> Styles(deck, d, base); Tab.FACE -> Visages(deck, d, mode, whole); Tab.BEHIND -> Behind(deck, d, mode, whole); Tab.FUN -> Fun(deck, d, mode, whole); Tab.BLUR -> Blur(deck, d, mode); Tab.LIGHT -> Light(deck, d, mode); Tab.FRAME -> Frames(deck, d); Tab.MINE -> Mine(deck, d, mode) }
 
 @Composable
 private fun Styles(deck: Deck, d: Dress, base: Bitmap?) {
@@ -157,9 +160,9 @@ private fun Discs(all: List<Int>, now: Int, pick: (Int) -> Unit) { val view = Lo
 
 /** A picture to choose by, and its name. */
 @Composable
-private fun Card(name: String, on: Boolean, pick: () -> Unit, inside: @Composable () -> Unit) { val view = LocalView.current
-    Column(Modifier.follow(on).width(64.dp).springy(.05f).tap(name) { pick(); view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK) }, horizontalAlignment = Alignment.CenterHorizontally) {
-        Box(Modifier.size(64.dp).clip(RoundedCornerShape(16.dp)).background(Ink.raised).then(if (on) Modifier.border(2.5.dp, Ink.sun, RoundedCornerShape(16.dp)) else Modifier), Alignment.Center) { inside() }
+private fun Card(name: String, on: Boolean, pick: () -> Unit, wide: Int = 64, tall: Int = 64, inside: @Composable () -> Unit) { val view = LocalView.current
+    Column(Modifier.follow(on).width(wide.dp).springy(.05f).tap(name) { pick(); view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK) }, horizontalAlignment = Alignment.CenterHorizontally) {
+        Box(Modifier.size(wide.dp, tall.dp).clip(RoundedCornerShape(16.dp)).background(Ink.raised).then(if (on) Modifier.border(2.5.dp, Ink.sun, RoundedCornerShape(16.dp)) else Modifier), Alignment.Center) { inside() }
         Spacer(Modifier.height(4.dp)); Say(name, size = 11, color = if (on) Ink.sun else Ink.soft, weight = FontWeight.SemiBold, lines = 1, style = TextStyle(textAlign = TextAlign.Center)) } }
 
 /** Each look on the very face that is in front of the lens, as soon as there is one. */
@@ -186,11 +189,33 @@ private fun Skins(s: Dress) = Column(verticalArrangement = Arrangement.spacedBy(
     Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp), Arrangement.spacedBy(8.dp)) { for ((x, t) in listOf(Skin.NONE to R.string.off, Skin.NATURAL to R.string.sk_natural, Skin.LUMINOUS to R.string.sk_luminous, Skin.DEWY to R.string.sk_dewy, Skin.MATTE to R.string.sk_matte)) Chip(stringResource(t), a == x.smooth && b == x.glow && c == x.even) { s.smooth.value = x.smooth; s.glow.value = x.glow; s.even.value = x.even } }
     Dial(R.string.fx_smooth, s.smooth, 0f..1f); Dial(R.string.fx_glow, s.glow, 0f..1f); Dial(R.string.fx_even, s.even, 0f..1f); Say(stringResource(R.string.fx_face_text), Modifier.padding(horizontal = 20.dp), 11, Ink.faint, lines = 1) }
 
+/** Each of these on the very picture that is in front of the lens, or on the photo: one after the other, as they are drawn. */
 @Composable
-private fun Fun(d: Dress) = Column(verticalArrangement = Arrangement.spacedBy(12.dp)) { val now by d.trick.flow.collectAsStateWithLifecycle()
-    for (l in Trick.entries.chunked(4)) Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), Arrangement.spacedBy(8.dp)) { for (x in l) { val on = x == now; val n = stringResource(x.title); Box(Modifier.weight(1f).height(56.dp).springy(.05f).clip(RoundedCornerShape(16.dp)).background(if (on) Ink.sun else Ink.raised).tap(n) { d.trick.value = x }, Alignment.Center) { Say(n, size = 12, color = if (on) Ink.black else Ink.white, weight = FontWeight.SemiBold, lines = 1) } } }
-    Say(stringResource(R.string.fx_fun_text), Modifier.padding(horizontal = 20.dp), 12, Ink.faint) }
-internal val Trick.title: Int get() = when (this) { Trick.NONE -> R.string.off; Trick.MIRROR -> R.string.tr_mirror; Trick.FOUR -> R.string.tr_four; Trick.KALEIDO -> R.string.tr_kaleido; Trick.FISHEYE -> R.string.tr_fisheye; Trick.MOSAIC -> R.string.tr_mosaic; Trick.GLITCH -> R.string.tr_glitch; Trick.SKETCH -> R.string.tr_sketch }
+private fun tried(deck: Deck, mode: Mode?, whole: Bitmap?, names: List<String>, tint: Int = 0, /** These are drawn again when this changes. */ again: Any? = null, those: List<String> = emptyList()): Map<String, ImageBitmap> { val all = remember(whole) { androidx.compose.runtime.mutableStateMapOf<String, ImageBitmap>() }; var base by remember(whole) { mutableStateOf<Bitmap?>(null) }
+    androidx.compose.runtime.LaunchedEffect(names, tint, whole, again) { if (base == null) base = (whole ?: if (mode == null) null else deck.engine.sample(192, 256))?.let { b -> val k = 256f / maxOf(b.width, b.height); if (k < 1) Bitmap.createScaledBitmap(b, (b.width * k).toInt() and 1.inv(), (b.height * k).toInt() and 1.inv(), true) else b }; val b = base ?: return@LaunchedEffect
+        withContext(Dispatchers.Default) { runCatching { val p = deck.engine.people; for (t in Trick.entries) if (t.name in names && t.name !in all) all[t.name] = p.tryTrick(b, t.ordinal).asImageBitmap(); val left = names.filter { '/' in it && (it !in all || it in those) }; if (left.isNotEmpty()) p.tryScenes(b, left, tint, { !isActive }) { n, x -> all[n] = x.asImageBitmap() } }.onFailure { io.github.joynix28.camera.cam.Journal.note("! tries", it) } } }
+    return all }
+
+/** What is made of the whole picture. */
+@Composable
+private fun Fun(deck: Deck, d: Dress, mode: Mode?, whole: Bitmap?) = Column(verticalArrangement = Arrangement.spacedBy(8.dp)) { val now by d.trick.flow.collectAsStateWithLifecycle(); var shelf by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(now.shelf) }; val here = remember(shelf) { Trick.entries.filter { it != Trick.NONE && it.shelf == shelf } }
+    val shots = tried(deck, mode, whole, remember(here) { here.map { it.scene ?: it.name } }); Shelves(listOf(Toy.BEND to R.string.ty_bend, Toy.ART to R.string.ty_art, Toy.AIR to R.string.ty_air, Toy.BODY to R.string.ty_body, Toy.SIGHT to R.string.ty_sight), shelf) { shelf = it }
+    Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp), Arrangement.spacedBy(9.dp)) { for (x in listOf(Trick.NONE) + here) Card(stringResource(x.title), x == now, { d.trick.value = x }, 76, 98) { val p = shots[x.scene ?: x.name]; if (p != null) androidx.compose.foundation.Image(p, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop) else Glyph(if (x == Trick.NONE) R.drawable.ic_photo else R.drawable.ic_wand, 24.dp, if (x == Trick.NONE) Ink.soft else Ink.faint) } }
+    Say(stringResource(R.string.fx_fun_text), Modifier.padding(horizontal = 20.dp), 12, Ink.faint, lines = 2) }
+
+/** What is put behind somebody, an animal or a thing. */
+@Composable
+private fun Behind(deck: Deck, d: Dress, mode: Mode?, whole: Bitmap?) { val now by d.back.flow.collectAsStateWithLifecycle(); val tint by d.tint.flow.collectAsStateWithLifecycle(); val names = remember { Back.entries.mapNotNull { it.scene } }; var mine by remember { mutableStateOf(0) }; val shots = tried(deck, mode, whole, names, tint, mine, remember { Back.entries.filter { it.tinted || it == Back.OWN }.mapNotNull { it.scene } }); val ctx = LocalContext.current; val scope = rememberCoroutineScope()
+    val ask = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { u -> if (u != null) scope.launch { val b = withContext(Dispatchers.IO) { runCatching { io.github.joynix28.camera.ui.read(ctx, u, 2048) }.getOrNull() }; if (b != null) { withContext(Dispatchers.IO) { deck.engine.people.backdrop(b) }; mine++; d.back.value = Back.OWN } } }
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp), Arrangement.spacedBy(9.dp)) { for (x in Back.entries) Card(stringResource(x.title), x == now, { if (x == Back.OWN && (now == Back.OWN || deck.engine.people.backdrop() == null)) ask.launch(androidx.activity.result.PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) else d.back.value = x }, 76, 98) {
+            val p = x.scene?.let(shots::get); if (p != null && (x != Back.OWN || deck.engine.people.backdrop() != null)) androidx.compose.foundation.Image(p, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop) else Glyph(if (x == Back.NONE) R.drawable.ic_photo else if (x == Back.OWN) R.drawable.ic_plus else R.drawable.ic_behind, 24.dp, if (x == Back.NONE || x == Back.OWN) Ink.soft else Ink.faint) } }
+        if (now.tinted) Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp), Arrangement.spacedBy(9.dp)) { val view = LocalView.current; for ((i, c) in Back.tints.withIndex()) { val on = i == tint; Box(Modifier.follow(on).size(32.dp).springy(.08f).then(if (on) Modifier.border(2.5.dp, Ink.sun, CircleShape) else Modifier).padding(if (on) 4.dp else 1.dp).clip(CircleShape).background(Color(0xFF000000.toInt() or c)).tap("${i + 1}") { d.tint.value = i; view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK) }) } }
+        Say(stringResource(R.string.fx_back_text), Modifier.padding(horizontal = 20.dp), 12, Ink.faint, lines = 3) } }
+internal val Back.title: Int get() = when (this) { Back.NONE -> R.string.bh_none; Back.SOFT -> R.string.bh_soft; Back.MONO -> R.string.bh_mono; Back.BLACK -> R.string.bh_black; Back.WHITE -> R.string.bh_white; Back.COLOUR -> R.string.bh_colour; Back.GLOW -> R.string.bh_glow; Back.STICKER -> R.string.bh_sticker; Back.RAYS -> R.string.bh_rays; Back.DAWN -> R.string.bh_dawn; Back.SKY -> R.string.bh_sky; Back.SPACE -> R.string.bh_space; Back.NORTH -> R.string.bh_north; Back.PARTY -> R.string.bh_party; Back.MATRIX -> R.string.bh_matrix; Back.SPEED -> R.string.bh_speed; Back.BURST -> R.string.bh_burst; Back.PIXELS -> R.string.bh_pixels; Back.CLONES -> R.string.bh_clones; Back.OWN -> R.string.bh_own }
+internal val Trick.title: Int get() = when (this) { Trick.NONE -> R.string.off; Trick.MIRROR -> R.string.tr_mirror; Trick.FOUR -> R.string.tr_four; Trick.KALEIDO -> R.string.tr_kaleido; Trick.FISHEYE -> R.string.tr_fisheye; Trick.MOSAIC -> R.string.tr_mosaic; Trick.GLITCH -> R.string.tr_glitch; Trick.SKETCH -> R.string.tr_sketch
+    Trick.PRISM -> R.string.tr_prism; Trick.RUSH -> R.string.tr_rush; Trick.TINY -> R.string.tr_tiny; Trick.COMIC -> R.string.tr_comic; Trick.PRESS -> R.string.tr_press; Trick.OIL -> R.string.tr_oil; Trick.WATER -> R.string.tr_water; Trick.PIXEL -> R.string.tr_pixel; Trick.NEON -> R.string.tr_neon; Trick.CODE -> R.string.tr_code; Trick.XRAY -> R.string.tr_xray; Trick.THERMAL -> R.string.tr_thermal; Trick.NIGHT -> R.string.tr_night; Trick.OLD -> R.string.tr_old; Trick.TAPE -> R.string.tr_tape
+    Trick.FIREWORKS -> R.string.tr_fireworks; Trick.CONFETTI -> R.string.tr_confetti; Trick.SNOW -> R.string.tr_snow; Trick.RAIN -> R.string.tr_rain; Trick.HEARTS -> R.string.tr_hearts; Trick.SPARKS -> R.string.tr_sparks; Trick.STARS -> R.string.tr_stars; Trick.LEAK -> R.string.tr_leak; Trick.AQUA -> R.string.tr_aqua; Trick.GOLD -> R.string.tr_gold; Trick.STONE -> R.string.tr_stone; Trick.HOLO -> R.string.tr_holo; Trick.GHOST -> R.string.tr_ghost; Trick.CLOAK -> R.string.tr_cloak }
 
 @Composable
 private fun Blur(deck: Deck, d: Dress, mode: Mode?) {

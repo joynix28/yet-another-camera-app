@@ -1,0 +1,1 @@
+vec3 paint(vec2 P) { vec3 c = look(P); float a = mass(P), l = dot(calm(P, .0026), L), v = cloud(P * 3.2 + cloud(P * 5.) * 1.4), w = pow(1. - abs(v - .5) * 2., 16.); float s = .30 + .74 * smoothstep(.02, .92, l); vec3 m = vec3(.93, .915, .885) * s * (.94 + .12 * cloud(P * 9.)); m -= w * vec3(.20, .19, .17) * s; m -= ink(P, .0022) * .16; return mix(c, m, a); }

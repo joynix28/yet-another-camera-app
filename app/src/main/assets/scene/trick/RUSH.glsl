@@ -1,0 +1,1 @@
+vec3 paint(vec2 P) { float k = smoothstep(.10, .60, length(P)), j = hash(P * 611.); vec3 s = vec3(0.); for (int i = 0; i < 22; i++) s += look(P * (1. - (float(i) + j) / 22. * .42 * k)); s /= 22.; return s + s * s * .22 * k; }

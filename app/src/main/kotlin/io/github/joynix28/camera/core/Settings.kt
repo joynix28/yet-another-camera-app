@@ -42,16 +42,16 @@ class Visage(val glam: Setting<Glam>, val glamK: Setting<Float>, /** 0: the lips
 }
 
 /** All that is painted on a picture, whether it is being taken or was taken long ago. */
-class Dress(val style: Setting<Style>, val strength: Setting<Float>, val shadows: Setting<Float>, val lights: Setting<Float>, val punch: Setting<Float>, val colour: Setting<Float>, val warm: Setting<Float>, val smooth: Setting<Float>, val glow: Setting<Float>, val even: Setting<Float>, val stop: Setting<Float>, val bokeh: Setting<Bokeh>, val trick: Setting<Trick>, val border: Setting<Border>, val visage: Visage) {
-    val all: List<Setting<*>> get() = listOf(style, strength, shadows, lights, punch, colour, warm, smooth, glow, even, stop, bokeh, trick, border) + visage.all
+class Dress(val style: Setting<Style>, val strength: Setting<Float>, val shadows: Setting<Float>, val lights: Setting<Float>, val punch: Setting<Float>, val colour: Setting<Float>, val warm: Setting<Float>, val smooth: Setting<Float>, val glow: Setting<Float>, val even: Setting<Float>, val stop: Setting<Float>, val bokeh: Setting<Bokeh>, val trick: Setting<Trick>, val border: Setting<Border>, val visage: Visage, val back: Setting<Back>, /** The colour of what is behind, in [Back.tints]. */ val tint: Setting<Int>) {
+    val all: List<Setting<*>> get() = listOf(style, strength, shadows, lights, punch, colour, warm, smooth, glow, even, stop, bokeh, trick, border, back, tint) + visage.all
     val light get() = Adjust(shadows.value, lights.value, punch.value, colour.value, warm.value)
-    val bare get() = !Looks.changes(style.value, strength.value, light) && smooth.value == 0f && glow.value == 0f && even.value == 0f && stop.value >= 16f && trick.value == Trick.NONE && border.value == Border.NONE && visage.mask.none
+    val bare get() = !Looks.changes(style.value, strength.value, light) && smooth.value == 0f && glow.value == 0f && even.value == 0f && stop.value >= 16f && trick.value == Trick.NONE && border.value == Border.NONE && back.value == Back.NONE && visage.mask.none
     /** Nothing at all is painted any more; the aperture stays, it belongs to the mode. */
     fun clear() { val f = fresh(); for ((a, b) in all.zip(f.all)) if (a !== stop && a !== bokeh) { @Suppress("UNCHECKED_CAST") (a as Setting<Any?>).value = b.value } }
     /** One of the user's looks, as [Settings.keep] wrote it. */
     fun wear(o: org.json.JSONObject) { fun n(k: String, s: Setting<Float>) { if (o.has(k)) s.value = o.getDouble(k).toFloat() }; Style.entries.find { it.name == o.optString("style") }?.let { style.value = it }; Trick.entries.find { it.name == o.optString("trick") }?.let { trick.value = it }; Bokeh.entries.find { it.name == o.optString("bokehShape") }?.let { bokeh.value = it }; Border.entries.find { it.name == o.optString("border") }?.let { border.value = it }
-        n("strength", strength); n("shadows", shadows); n("lights", lights); n("punch", punch); n("colour", colour); n("warm", warm); n("faceSmooth", smooth); n("faceGlow", glow); n("faceEven", even); visage.wear(o) }
-    companion object { private fun <T> s(v: T) = Setting(v) { }; fun fresh() = Dress(s(Style.NATURAL), s(1f), s(0f), s(0f), s(0f), s(0f), s(0f), s(0f), s(0f), s(0f), s(16f), s(Bokeh.ROUND), s(Trick.NONE), s(Border.NONE), Visage(s(Glam.NONE), s(.8f), s(0), s(0), s(0f), s(0f), s(0f), s(0f), s(0f), s(0f), s(0f), s(0f), s(Worn.NONE))) }
+        n("strength", strength); n("shadows", shadows); n("lights", lights); n("punch", punch); n("colour", colour); n("warm", warm); n("faceSmooth", smooth); n("faceGlow", glow); n("faceEven", even); Back.entries.find { it.name == o.optString("back") }?.let { back.value = it }; if (o.has("tint")) tint.value = o.getInt("tint"); visage.wear(o) }
+    companion object { private fun <T> s(v: T) = Setting(v) { }; fun fresh() = Dress(s(Style.NATURAL), s(1f), s(0f), s(0f), s(0f), s(0f), s(0f), s(0f), s(0f), s(0f), s(16f), s(Bokeh.ROUND), s(Trick.NONE), s(Border.NONE), Visage(s(Glam.NONE), s(.8f), s(0), s(0), s(0f), s(0f), s(0f), s(0f), s(0f), s(0f), s(0f), s(0f), s(Worn.NONE)), s(Back.NONE), s(2)) }
 }
 
 class Settings(ctx: Context) {
@@ -110,6 +110,8 @@ class Settings(ctx: Context) {
     val mirror = flag("mirror", true)
     val trick = one("trick", Trick.NONE)
     val border = one("border", Border.NONE)
+    val back = one("back", Back.NONE)
+    val tint = number("tint", 2)
     /** What the caption says on the left. Empty: the name of the phone. */
     val signature = text("signature", "")
     val fstop = part("fstop", 2f)
@@ -146,18 +148,18 @@ class Settings(ctx: Context) {
     val duoPair = text("duoPair", "")
 
     /** What this mode paints with: films in cinema mode keep a style and an aperture of their own. */
-    fun dress(m: Mode) = Dress(if (m == Mode.CINEMA) cineStyle else style, strength, shadows, lights, punch, colour, warm, smooth2, glow, even, if (m == Mode.CINEMA) cineStop else fstop, bokeh, trick, border, visage)
+    fun dress(m: Mode) = Dress(if (m == Mode.CINEMA) cineStyle else style, strength, shadows, lights, punch, colour, warm, smooth2, glow, even, if (m == Mode.CINEMA) cineStop else fstop, bokeh, trick, border, visage, back, tint)
     /** All that is painted over the picture. */
-    val taste: List<Setting<*>> get() = listOf(style, strength, shadows, lights, punch, colour, warm, smooth2, glow, even, fstop, bokeh, cineStyle, cineStop, cineBars, falseColour, trick) + visage.all
+    val taste: List<Setting<*>> get() = listOf(style, strength, shadows, lights, punch, colour, warm, smooth2, glow, even, fstop, bokeh, cineStyle, cineStop, cineBars, falseColour, trick, back, tint) + visage.all
 
     // A look: the style, the light, the face, the aperture and the finish, under one name.
-    private val words get() = listOf("style" to style, "bokehShape" to bokeh, "cineStyle" to cineStyle, "trick" to trick, "border" to border, "sharp" to sharp, "clean" to clean, "contrast" to contrast, "hdrPhoto" to hdr, "engine3" to engine, "ratio" to ratio) + visage.words
+    private val words get() = listOf("style" to style, "bokehShape" to bokeh, "cineStyle" to cineStyle, "trick" to trick, "border" to border, "sharp" to sharp, "clean" to clean, "contrast" to contrast, "hdrPhoto" to hdr, "engine3" to engine, "ratio" to ratio, "back" to back) + visage.words
     private val parts get() = listOf("strength" to strength, "shadows" to shadows, "lights" to lights, "punch" to punch, "colour" to colour, "warm" to warm, "faceSmooth" to smooth2, "faceGlow" to glow, "faceEven" to even, "fstop" to fstop, "cineStop" to cineStop) + visage.parts
     fun looks(): List<Pair<String, org.json.JSONObject>> = runCatching { val a = org.json.JSONArray(saved.value); List(a.length()) { a.getJSONObject(it) }.map { it.getString("name") to it } }.getOrDefault(emptyList())
-    fun keep(name: String) { val o = org.json.JSONObject().put("name", name); for ((k, s) in words) o.put(k, (s.value as Enum<*>).name); for ((k, s) in parts) o.put(k, s.value.toDouble()); for ((k, s) in visage.counts) o.put(k, s.value); write(looks().filter { it.first != name }.map { it.second } + o) }
+    fun keep(name: String) { val o = org.json.JSONObject().put("name", name); for ((k, s) in words) o.put(k, (s.value as Enum<*>).name); for ((k, s) in parts) o.put(k, s.value.toDouble()); for ((k, s) in visage.counts + ("tint" to tint)) o.put(k, s.value); write(looks().filter { it.first != name }.map { it.second } + o) }
     fun forget(name: String) = write(looks().filter { it.first != name }.map { it.second })
     private fun write(l: List<org.json.JSONObject>) { saved.value = org.json.JSONArray(l).toString() }
-    fun wear(o: org.json.JSONObject) { for ((k, s) in words) { @Suppress("UNCHECKED_CAST") val x = s as Setting<Enum<*>>; x.value.declaringJavaClass.enumConstants?.find { (it as Enum<*>).name == o.optString(k) }?.let { x.value = it as Enum<*> } }; for ((k, s) in parts) if (o.has(k)) s.value = o.getDouble(k).toFloat(); for ((k, s) in visage.counts) if (o.has(k)) s.value = o.getInt(k) }
+    fun wear(o: org.json.JSONObject) { for ((k, s) in words) { @Suppress("UNCHECKED_CAST") val x = s as Setting<Enum<*>>; x.value.declaringJavaClass.enumConstants?.find { (it as Enum<*>).name == o.optString(k) }?.let { x.value = it as Enum<*> } }; for ((k, s) in parts) if (o.has(k)) s.value = o.getDouble(k).toFloat(); for ((k, s) in visage.counts + ("tint" to tint)) if (o.has(k)) s.value = o.getInt(k) }
 
     // Habits
     val sound = flag("sound", true)

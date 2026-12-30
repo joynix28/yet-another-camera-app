@@ -1,0 +1,1 @@
+vec3 paint(vec2 P) { float l = dot(look(P), L), g = hash(floor(P * 420.) + floor(time * 24.)) - .5, a = length(P); l = pow(l, .72) * 1.25 + g * .16 + ink(P, .003) * .10; float hole = smoothstep(.56, .50, a) + smoothstep(.56, .62, a) * 0.; return vec3(.10, 1., .30) * l * (.88 + .12 * sin(P.y * 900.)) * mix(.05, 1., hole) + vec3(.65, 1., .7) * pow(max(l - .72, 0.), 1.5) * hole; }

@@ -1,0 +1,2 @@
+// The same person again, on each side, a little further away.
+vec3 back(vec2 P) { vec3 o = texture2D(soft, at(P)).rgb; float t = mass(P); o = mix(look(P), o, smoothstep(0., .3, t)); for (int i = 2; i > 0; i--) { for (int k = 0; k < 2; k++) { float f = float(i); vec2 p = P * (1. + .13 * f) + vec2((k == 0 ? 1. : -1.) * .33 * f, .035 * f); float a = mass(p); vec3 B = texture2D(soft, at(p)).rgb; o = min(max(look(p) - (1. - a) * B, 0.), vec3(a)) * (1. - .10 * f) + (1. - a) * o; } } return o; }

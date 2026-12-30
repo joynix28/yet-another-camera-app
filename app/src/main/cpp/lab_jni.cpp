@@ -42,6 +42,11 @@ FN(void, frameFinishing)(JNIEnv*, jclass, jlong f, jfloat vignette, jfloat grain
 FN(void, frameQuiet)(JNIEnv*, jclass, jlong f, jfloat k, jfloat black) { quiet(*at<Nv21>(f), k, black); }
 FN(void, frameBloom)(JNIEnv*, jclass, jlong f, jfloat k) { bloom(*at<Nv21>(f), k); }
 FN(void, frameTrick)(JNIEnv*, jclass, jlong f, jint kind, jint turn) { trick(*at<Nv21>(f), kind, turn); }
+// The darkroom reads the photo where it is, and writes it back strip by strip: four bytes a point, the top line first.
+FN(jobject, frameMemory)(JNIEnv* e, jclass, jlong f) { auto* s = at<Nv21>(f); return e->NewDirectByteBuffer(s->d.data(), (jlong)s->d.size()); }
+FN(void, frameTake)(JNIEnv* e, jclass, jlong f, jobject px, jint y0, jint n) { auto* s = at<Nv21>(f); const uint8_t* q = mem(e, px); if (!q || y0 < 0 || y0 + n > s->h || e->GetDirectBufferCapacity(px) < (jlong)s->w * n * 4) return;
+    parallel(n / 2, [&](int a, int b) { for (int r = a; r < b; r++) { uint8_t* c = s->vu((y0 + r * 2) / 2); for (int x = 0; x < s->w; x += 2) { float v = 0, u = 0; for (int j = 0; j < 2; j++) for (int i = 0; i < 2; i++) { const uint8_t* t = q + ((size_t)(r * 2 + j) * s->w + x + i) * 4; float l = .299f * t[0] + .587f * t[1] + .114f * t[2]; s->y(y0 + r * 2 + j)[x + i] = u8(l); v += (t[0] - l) * .713f; u += (t[2] - l) * .564f; } c[x] = u8(128 + v / 4); c[x + 1] = u8(128 + u / 4); } } }); }
+FN(jbyteArray, frameRefine)(JNIEnv* e, jclass, jlong f, jfloatArray mask, jint n) { jfloat* m = e->GetFloatArrayElements(mask, nullptr); auto o = refined(*at<Nv21>(f), m, n, n); e->ReleaseFloatArrayElements(mask, m, JNI_ABORT); jbyteArray r = e->NewByteArray((jsize)o.size()); if (r) e->SetByteArrayRegion(r, 0, (jsize)o.size(), reinterpret_cast<jbyte*>(o.data())); return r; }
 // A face: see face.hpp. flat is the file of Flat.kt, as it is.
 struct Points { JNIEnv* e; jfloatArray a; jfloat* p; Points(JNIEnv* e_, jfloatArray a_) : e(e_), a(a_), p(a_ ? e_->GetFloatArrayElements(a_, nullptr) : nullptr) {} ~Points() { if (p) e->ReleaseFloatArrayElements(a, p, JNI_ABORT); } int size() const { return p ? e->GetArrayLength(a) : 0; } };
 static bool flatOf(JNIEnv* e, jobject b, Flat& f) { return b && f.read(mem(e, b), (size_t)e->GetDirectBufferCapacity(b)); }
