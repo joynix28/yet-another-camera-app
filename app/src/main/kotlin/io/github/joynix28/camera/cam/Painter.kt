@@ -22,6 +22,7 @@ import io.github.joynix28.camera.core.Looks
 import io.github.joynix28.camera.core.Mask
 import io.github.joynix28.camera.lab.Native
 import io.github.joynix28.camera.lab.Person
+import io.github.joynix28.camera.lab.Thing
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import java.util.concurrent.CountDownLatch
@@ -78,8 +79,8 @@ internal class Painter(private val person: Person) {
     private class Pad(val fbo: Int, val tex: Int, val w: Int, val h: Int)
     private var screen: Sheet? = null; private var film: Sheet? = null; private var tape: Sheet? = null
     private var tex = 0; private var st: SurfaceTexture? = null; private var input: Surface? = null; private var iw = 0; private var ih = 0; /** The same, head up on the screen. */ private var across = 0; private var down = 0; private var turn = 90; private var front = false; private var still = false; private val m = FloatArray(16)
-    private var lut = 0; private var lutOf: ByteArray? = null; private var a: Pad? = null; private var b: Pad? = null; private var c: Pad? = null; private var eye: Pad? = null; private var note: Pad? = null
-    private var mask = 0; private var maskNow = FloatArray(0); private var maskNew: FloatArray? = null; private var maskTurn = 0; @Volatile private var thinking = false; private var hasMask = false; private var nobody = false; private var peeked = 0L; private var snap: Snap? = null; private var lost = 0
+    private var lut = 0; private var lutOf: ByteArray? = null; private var a: Pad? = null; private var b: Pad? = null; private var c: Pad? = null; private val eyes = HashMap<Int, Pad>(); private var note: Pad? = null
+    private var mask = 0; private var maskNow = FloatArray(0); private var maskNew: Person.Cut? = null; private var maskTurn = 0; private var awake = 0; private var alone = 0; private var load = 0f; @Volatile private var thinking = false; private var hasMask = false; private var nobody = false; private var peeked = 0L; private var snap: Snap? = null; private var lost = 0
     private class Snap(val w: Int, val h: Int, val turn: Int, val done: (Bitmap?) -> Unit)
 
     /** On the painter's thread, and back only when it is done: the caller is about to give the surface away. */
@@ -136,7 +137,7 @@ internal class Painter(private val person: Person) {
             // Some sensors count the time the phone slept, the microphone never does.
             val raw = x.timestamp; val slept = SystemClock.elapsedRealtimeNanos() - System.nanoTime(); now = if (slept > 50_000_000 && kotlin.math.abs(SystemClock.elapsedRealtimeNanos() - raw) < kotlin.math.abs(System.nanoTime() - raw)) raw - slept else raw
             if (was != 0L) beat += (((now - was) / 1e6f).coerceIn(4f, 100f) - beat) * .1f; was = now
-            val br = brush; table(br.table); stage = 0; area = 0; if (br.faces && !mirrorless) meet(br) else { seen = emptyList(); met = 0 }; if (br.people) look() else hasMask = false
+            val br = brush; table(br.table); stage = 0; area = 0; if (br.faces && !mirrorless) meet(br) else { seen = emptyList(); met = 0 }; if (br.people) look(br) else hasMask = false
             val blurred = br.blur > 0 && hasMask && !nobody; if (blurred) blur(br); if (br.bloom > 0) halo()
             // Each kind of paint is looked at once, before it is shown.
             val kind = (if (br.table != null) 1 else 0) or (if (blurred) 2 else 0) or (if (hasMask && br.face) 4 else 0) or (if (br.bloom > 0) 8 else 0) or (br.trick shl 4) or (if (br.falseColour) 256 else 0) or (if (stage != 0) MIRROR else 0) or (if (area != 0) MIRROR * 2 else 0)
@@ -171,19 +172,24 @@ internal class Painter(private val person: Person) {
     }
     private fun tired(ms: Float) { cost += (ms - cost) * .07f; val most = minOf(15f, beat * .5f); late = cost > if (late) most * .6f else most }
 
-    /** Looks for people on another thread, a little behind, and moves gently from one answer to the next. */
-    private fun look() {
-        if (!still) maskNew?.let { new -> maskNew = null; wear(new) }
+    /** Who is in this very picture, when the phone is quick enough; else a moment ago, on another thread. With nobody around, whatever stands out will do for a blur. */
+    private fun look(br: Brush) {
+        maskNew?.let { new -> maskNew = null; wear(new) }
         if (thinking) return; if (held != maskTurn) { maskTurn = held; hasMask = false }
-        val e = pad(eye, N, N).also { eye = it }; plain(e, turned(maskTurn)); val px = ByteBuffer.allocateDirect(N * N * 4).order(ByteOrder.nativeOrder()); GLES20.glBindFramebuffer(GLES20.GL_FRAMEBUFFER, e.fbo); GLES20.glReadPixels(0, 0, N, N, GLES20.GL_RGBA, GLES20.GL_UNSIGNED_BYTE, px); GLES20.glBindFramebuffer(GLES20.GL_FRAMEBUFFER, 0); val t = maskTurn
+        if (awake < 2 && !still) { if (awake == 0) { awake = 1; mind.post { person.wake(); h.post { awake = 2 } } }; return }
+        val px = view(N); val other = if (br.blur > 0 && alone > 8) view(Thing.N) else null; val t = maskTurn; val from = System.nanoTime()
+        fun seen() = runCatching { person.live(px, t, other) }.onFailure { Log.w(TAG, "people", it) }.getOrNull()
         // A film being painted again has all the time it wants: the people are those of this very picture.
-        if (still) { runCatching { person.live(px) }.onFailure { Log.w(TAG, "people", it) }.getOrNull()?.let(::wear); return }
-        thinking = true; mind.post { val r = runCatching { person.live(px) }.onFailure { Log.w(TAG, "people", it) }.getOrNull(); h.post { thinking = r == null; if (r != null && t == maskTurn) maskNew = r } }
+        if (still || other == null && load + (if (br.faces) cost else 0f) < minOf(20f, beat * .6f)) { seen()?.let(::wear); load += ((System.nanoTime() - from) / 1e6f - load) * .07f; return }
+        thinking = true; mind.post { val r = seen(); val ms = (System.nanoTime() - from) / 1e6f; h.post { thinking = r == null; if (other == null) load += (ms * .7f - load) * .07f; if (r != null && t == maskTurn) maskNew = r } }
     }
-    private fun wear(new: FloatArray) {
-        if (!hasMask || maskNow.size != new.size) maskNow = new else for (i in new.indices) maskNow[i] = maskNow[i] * .35f + new[i] * .65f; hasMask = true; var sum = 0f; for (v in maskNow) sum += v; nobody = sum / maskNow.size < .02f // as in the photo: nobody, no blur
-        val p = ByteBuffer.allocateDirect(new.size); for (v in maskNow) p.put((v * 255).toInt().coerceIn(0, 255).toByte()); p.rewind(); if (mask == 0) { val x = IntArray(1); GLES20.glGenTextures(1, x, 0); mask = x[0]; GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, mask); soft(GLES20.GL_TEXTURE_2D) } else GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, mask)
-        GLES20.glTexImage2D(GLES20.GL_TEXTURE_2D, 0, GLES20.GL_LUMINANCE, N, N, 0, GLES20.GL_LUMINANCE, GLES20.GL_UNSIGNED_BYTE, p)
+    /** The picture head up, small and square, in memory: the bottom line first. */
+    private fun view(n: Int): ByteBuffer { val e = pad(eyes[n], n, n).also { eyes[n] = it }; plain(e, turned(maskTurn)); val px = ByteBuffer.allocateDirect(n * n * 4).order(ByteOrder.nativeOrder()); GLES20.glBindFramebuffer(GLES20.GL_FRAMEBUFFER, e.fbo); GLES20.glReadPixels(0, 0, n, n, GLES20.GL_RGBA, GLES20.GL_UNSIGNED_BYTE, px); GLES20.glBindFramebuffer(GLES20.GL_FRAMEBUFFER, 0); return px }
+    private fun wear(c: Person.Cut) {
+        // A thing trembles more from one answer to the next: it is followed gently.
+        if (c.somebody || !hasMask || maskNow.size != c.a.size) maskNow = c.a else for (i in maskNow.indices) maskNow[i] = maskNow[i] * .5f + c.a[i] * .5f; hasMask = true; nobody = c.share < Person.FEW; if (c.somebody) alone = if (nobody) alone + 1 else 0 // as in the photo: nobody, no blur
+        val n = c.n; val p = ByteBuffer.allocateDirect(n * n); for (v in maskNow) p.put((v * 255).toInt().coerceIn(0, 255).toByte()); p.rewind(); if (mask == 0) { val x = IntArray(1); GLES20.glGenTextures(1, x, 0); mask = x[0]; GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, mask); soft(GLES20.GL_TEXTURE_2D) } else GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, mask)
+        GLES20.glTexImage2D(GLES20.GL_TEXTURE_2D, 0, GLES20.GL_LUMINANCE, n, n, 0, GLES20.GL_LUMINANCE, GLES20.GL_UNSIGNED_BYTE, p)
     }
 
     /** @param raw as the camera sees it, whatever was made of the faces */
@@ -267,7 +273,7 @@ internal class Painter(private val person: Person) {
         private const val LAID = "precision highp float; varying vec2 q; uniform sampler2D stage; uniform float k; vec3 see(vec2 p){ return texture2D(stage, (p - .5) / k + .5).rgb; } "
         /** From the picture to the mask, which was made head up. */
         private const val WHO = "uniform sampler2D who; uniform vec2 head; float person(vec2 p){ vec2 d = (p - .5) / k; return texture2D(who, vec2(d.x * head.x + d.y * head.y, d.y * head.x - d.x * head.y) + .5).r; } "
-        private const val LESS = WHO + "uniform vec2 px; uniform float on; void main(){ vec3 c = (see(q + px * vec2(-.25, -.25)) + see(q + px * vec2(.25, -.25)) + see(q + px * vec2(-.25, .25)) + see(q + px * vec2(.25, .25))) * .25; float a = 1.; if (on > .5) a = 1. - smoothstep(.2, .6, person(q)); gl_FragColor = vec4(c, a); }"
+        private const val LESS = WHO + "uniform vec2 px; uniform float on; void main(){ vec3 c = (see(q + px * vec2(-.25, -.25)) + see(q + px * vec2(.25, -.25)) + see(q + px * vec2(-.25, .25)) + see(q + px * vec2(.25, .25))) * .25; float a = 1.; if (on > .5) a = 1. - smoothstep(0., .5, person(q)); gl_FragColor = vec4(c, a); }"
         private const val DOWN = HEAD + LESS
         private const val LOW = LAID + LESS
         /** Discs of light: bright points weigh more, people weigh nothing. */
@@ -288,8 +294,8 @@ internal class Painter(private val person: Person) {
             "if (t < 6.5) { float w = floor((1. - q.y) * 46.); return vec2(noise(w) > .72 ? clamp(q.x + (noise(w + 7.) - .5) * .09, 0., 1.) : q.x, q.y); } return q; } " +
             "void main(){ vec2 real = q; vec2 up = rise(real - .5) + .5; vec2 q = more.y > .5 ? lie(warp(up) - .5) + .5 : real; vec3 c = see(q); " +
             "if (more.y > 5.5 && more.y < 6.5) { vec2 d = lie(vec2(.012, 0.)); c.r = see(q + d).r; c.b = see(q - d).b; c *= fract((1. - up.y) * 260.) < .5 ? .9 : 1.03; } if (more.y > 6.5) { vec2 d = vec2(1. / 1100. * size.y / size.x, 1. / 1100.) / k; float g = length(vec2(dot(see(q + vec2(d.x, 0.)) - see(q - vec2(d.x, 0.)), L), dot(see(q + vec2(0., d.y)) - see(q - vec2(0., d.y)), L))); c = vec3(.98 - min(.9, g * 3.4) - max(0., .275 - dot(c, L)) * .9); } " +
-            "if (face.x + face.y + face.z > 0.) { vec2 a = known > .5 ? texture2D(area, (q - .5) / k + .5).rg : vec2(0.); float f = skin(c) * mix(smoothstep(.3, .7, person(q)), a.r, a.g); if (f > .02) { vec3 o = c; if (face.x > 0.) { float l = dot(c, L); vec3 s = c; float w = 1.; vec2 r = vec2(size.y / size.x, 1.) * .0085 / k; for (int i = 0; i < 14; i++) { float a = float(i) * 2.39996; vec3 t = see(q + vec2(cos(a), sin(a)) * r * sqrt((float(i) + 1.) / 14.)); float d = (dot(t, L) - l) * 16.; float g = exp(-d * d); s += t * g; w += g; } o = mix(c, s / w, face.x * .85); } float y = dot(o, L); o += face.y * .18 * y * (1. - y) * (1.25 - .5 * y); o = mix(o, vec3(y) + vec3(.083, -.022, -.105) * (.4 + y), face.z * .3); c = mix(c, o, f); } } " +
-            "if (blur > .5) c = mix(texture2D(far, (q - .5) / k + .5).rgb, c, smoothstep(.35, .65, person(q))); if (more.x > 0.) { vec3 h = texture2D(halo, (q - .5) / k + .5).rgb; c = 1. - (1. - c) * (1. - h * h * more.x * .6); } if (tone > .5) c = table(c); " +
+            "if (face.x + face.y + face.z > 0.) { vec2 a = known > .5 ? texture2D(area, (q - .5) / k + .5).rg : vec2(0.); float f = skin(c) * mix(person(q), a.r, a.g); if (f > .02) { vec3 o = c; if (face.x > 0.) { float l = dot(c, L); vec3 s = c; float w = 1.; vec2 r = vec2(size.y / size.x, 1.) * .0085 / k; for (int i = 0; i < 14; i++) { float a = float(i) * 2.39996; vec3 t = see(q + vec2(cos(a), sin(a)) * r * sqrt((float(i) + 1.) / 14.)); float d = (dot(t, L) - l) * 16.; float g = exp(-d * d); s += t * g; w += g; } o = mix(c, s / w, face.x * .85); } float y = dot(o, L); o += face.y * .18 * y * (1. - y) * (1.25 - .5 * y); o = mix(o, vec3(y) + vec3(.083, -.022, -.105) * (.4 + y), face.z * .3); c = mix(c, o, f); } } " +
+            "if (blur > .5) c = mix(texture2D(far, (q - .5) / k + .5).rgb, c, person(q)); if (more.x > 0.) { vec3 h = texture2D(halo, (q - .5) / k + .5).rgb; c = 1. - (1. - c) * (1. - h * h * more.x * .6); } if (tone > .5) c = table(c); " +
             "vec2 p = (real - .5) * size; float z = dot(p, p) / (dot(size, size) * .25); c *= 1. - last.x * z * z * .85; if (last.y > 0.) { vec2 g = floor(real * size / 1.6); float n = fract(sin(dot(g + time * 61., vec2(12.9898, 78.233))) * 43758.5453) + fract(sin(dot(g + time * 37., vec2(39.346, 11.135))) * 24634.6345) - 1.; float l = dot(c, L); c += n * last.y * .13 * (.25 + 3. * l * (1. - l)); } " +
             "if (more.z > .5) { float l = dot(c, L); c = l < .03 ? vec3(.45, .1, .6) : l < .1 ? vec3(.1, .35, .9) : l > .97 ? vec3(1., .1, .1) : l > .9 ? vec3(1., .85, .1) : (l > .38 && l < .47) ? vec3(.2, .75, .3) : (l > .52 && l < .62) ? vec3(1., .55, .7) : vec3(l); } if (last.z > .5 && abs(real.x - .5) > .372) c = vec3(0.); gl_FragColor = vec4(c, 1.); }"
         private const val ALL = HEAD + REST

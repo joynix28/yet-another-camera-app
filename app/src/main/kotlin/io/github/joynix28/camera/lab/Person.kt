@@ -17,19 +17,42 @@ import java.nio.channels.FileChannel
 
 /** Tells the people from the rest, and knows their faces. MediaPipe's models, on the phone, nothing is sent anywhere. */
 internal class Person(private val ctx: Context) {
-    private val net by lazy {
-        val map = ctx.assets.openFd("person.tflite").use { a -> FileInputStream(a.fileDescriptor).use { it.channel.map(FileChannel.MapMode.READ_ONLY, a.startOffset, a.declaredLength) } }
-        Interpreter(map, Interpreter.Options().setNumThreads(4))
-    }
+    /** What was found in a picture: [n] by [n], 1 on it, 0 behind it, and in between where hair lets the light through. */
+    class Cut(val a: FloatArray, val n: Int, /** Somebody, or else an animal or a thing. */ val somebody: Boolean) { /** How much of the picture it takes. */ val share: Float = a.average().toFloat() }
 
-    /** @return [N] by [N], 1 on a person, laid out like the picture: not turned */
-    @Synchronized fun mask(f: Frame, turn: Int): FloatArray {
-        val rgb = f.thumb(turn, N, N)
-        val i = ByteBuffer.allocateDirect(N * N * 3 * 4).order(ByteOrder.nativeOrder()); for (b in rgb) i.putFloat((b.toInt() and 255) / 255f); i.rewind()
-        val o = ByteBuffer.allocateDirect(N * N * 4).order(ByteOrder.nativeOrder()); net.run(i, o); o.rewind()
-        val up = FloatArray(N * N); o.asFloatBuffer().get(up)
-        return Turns.back(up, N, turn)
+    private var wide: Matte? = null; private var thing: Thing? = null; private val quick by lazy { Matte(ctx, N) }
+    /** The first and smallest network, for phones where the good one is too slow for the viewfinder. */
+    private val small by lazy { Interpreter(ctx.assets.openFd("person.tflite").use { a -> FileInputStream(a.fileDescriptor).use { it.channel.map(FileChannel.MapMode.READ_ONLY, a.startOffset, a.declaredLength) } }, Interpreter.Options().setNumThreads(4)) }
+    private val big = Any()
+
+    /** Who is in a photo, or what when there is nobody. Laid out like the picture, not turned. Null when nothing stands out. @param things nobody will do too */
+    fun cut(f: Frame, turn: Int, things: Boolean): Cut? = synchronized(big) {
+        val x = wide ?: Matte(ctx, 512).also { wide = it }; val n = x.n; val rgb = f.thumb(turn, n, n); x.forget(); var a = FloatArray(0)
+        // It was taught on films: the same picture seen three times is better understood.
+        for (k in 0 until 3) { val g = x.given; for (b in rgb) g.put((b.toInt() and 255) / 255f); a = x.look() }
+        val c = Cut(a, n, true); if (c.share >= FEW) return Cut(Turns.back(a, n, turn), n, true); if (!things) return null
+        val t = thing ?: Thing(ctx).also { thing = it }; val m = f.thumb(turn, Thing.N, Thing.N); t.look { m[it].toInt() and 255 }?.let { Cut(Turns.back(it, Thing.N, turn), Thing.N, false) }
     }
+    /** The large networks are given back while nobody takes photos. */
+    fun rest() = synchronized(big) { wide?.close(); wide = null }
+
+    // The viewfinder: what it saw a moment ago helps, unless the world has changed.
+    private var seenAt = 0L; private var seenTurn = 0; private var pace = 0f; private var looks = 0; private var poor = false; private val top = FloatArray(N * N)
+    /** The first look takes a while: the network is read. */
+    @Synchronized fun wake() { runCatching { quick.look(top); quick.forget() }.onFailure { poor = true; io.github.joynix28.camera.cam.Journal.note("! people", it) } }
+    /**
+     * Who is in the viewfinder. Four bytes a point, the bottom line first, head up; the answer is in the same order.
+     * @param another the same picture, [Thing.N] by [Thing.N], when an animal or a thing will do
+     */
+    @Synchronized fun live(px: ByteBuffer, turn: Int, another: ByteBuffer?): Cut {
+        val now = System.nanoTime(); if ((now - seenAt > 700_000_000L || turn != seenTurn) && !poor) quick.forget(); seenTurn = turn
+        if (poor) { val i = ByteBuffer.allocateDirect(N * N * 12).order(ByteOrder.nativeOrder()); each(px, N) { i.putFloat(it / 255f) }; i.rewind(); val o = ByteBuffer.allocateDirect(N * N * 4).order(ByteOrder.nativeOrder()); small.run(i, o); o.rewind(); o.asFloatBuffer().get(top); for (k in top.indices) { val v = ((top[k] - .3f) / .4f).coerceIn(0f, 1f); top[k] = v * v * (3 - 2 * v) } }
+        else { val g = quick.given; each(px, N) { g.put(it / 255f) }; quick.look(top); val ms = (System.nanoTime() - now) / 1e6f; pace = if (looks == 0) ms else pace + (ms - pace) * .15f; if (++looks == 12 && pace > 55f) { poor = true; io.github.joynix28.camera.cam.Journal.note("people: ${pace.toInt()} ms, the small network from now on") } else if (looks == 12) io.github.joynix28.camera.cam.Journal.note("people: ${"%.1f".format(java.util.Locale.ROOT, pace)} ms") }
+        seenAt = System.nanoTime(); val c = Cut(FloatArray(N * N) { k -> top[(N - 1 - k / N) * N + k % N] }, N, true); if (c.share >= FEW) return c
+        another?.let { q -> val t = synchronized(big) { thing ?: Thing(ctx).also { thing = it } }; val n = Thing.N; t.look { i -> val p = i / 3; q.get(((n - 1 - p / n) * n + p % n) * 4 + i % 3).toInt() and 255 }?.let { a -> return Cut(FloatArray(n * n) { k -> a[(n - 1 - k / n) * n + k % n] }, n, false) } }
+        return c
+    }
+    private inline fun each(px: ByteBuffer, n: Int, put: (Int) -> Unit) { for (y in n - 1 downTo 0) for (x in 0 until n) { val q = (y * n + x) * 4; for (k in 0..2) put(px.get(q + k).toInt() and 255) } }
 
     // ---- faces
     val flat by lazy { Flat(ctx) }
@@ -53,22 +76,15 @@ internal class Person(private val ctx: Context) {
     }
 
     /**
-     * What is behind them out of focus, their skin smoothed, their faces as they are wanted. @return false when nobody is there
+     * What is behind them out of focus, their skin smoothed, their faces as they are wanted. @return false when nothing stands out
      * @param flip the picture will be turned over before it is seen @param known the faces, when somebody has already looked for them
      */
     fun dress(f: Frame, turn: Int, b: Brush, blur: Boolean, flip: Boolean = false, known: List<Face>? = null): Boolean {
         var l = if (b.faces) known ?: runCatching { faces(f, turn) }.onFailure { io.github.joynix28.camera.cam.Journal.note("! faces", it) }.getOrDefault(emptyList()) else emptyList(); if (b.masked) l = adorn(f, l, b.mask, flip); met = l.size
-        if (!b.face && !(blur && b.blur > 0)) return true; val m = mask(f, turn); val some = m.average() >= .02
-        if (b.face && (some || l.isNotEmpty())) f.beauty(m, N, b.smooth, b.glow, b.even, flat, l); if (!some) return false
-        if (blur && b.blur > 0) f.portrait(m, N, b.blur, when (b.bokeh) { io.github.joynix28.camera.core.Bokeh.ROUND -> 0; io.github.joynix28.camera.core.Bokeh.HEXAGON -> 1; io.github.joynix28.camera.core.Bokeh.CINEMA -> if (turn % 180 == 0) 2 else 3; io.github.joynix28.camera.core.Bokeh.SWIRL -> 4 })
+        val far = blur && b.blur > 0; if (!b.face && !far) return true; val c = cut(f, turn, far)
+        if (b.face && (c?.somebody == true || l.isNotEmpty())) f.beauty(c?.a ?: FloatArray(16), if (c == null) 4 else c.n, b.smooth, b.glow, b.even, flat, l); if (c == null) return !far
+        if (far) f.portrait(c.a, c.n, b.blur, when (b.bokeh) { io.github.joynix28.camera.core.Bokeh.ROUND -> 0; io.github.joynix28.camera.core.Bokeh.HEXAGON -> 1; io.github.joynix28.camera.core.Bokeh.CINEMA -> if (turn % 180 == 0) 2 else 3; io.github.joynix28.camera.core.Bokeh.SWIRL -> 4 })
         return true
-    }
-
-    /** For the viewfinder: four bytes a point, the bottom line first, and the answer in the same order. */
-    @Synchronized fun live(px: ByteBuffer): FloatArray {
-        val i = ByteBuffer.allocateDirect(N * N * 3 * 4).order(ByteOrder.nativeOrder()); for (y in N - 1 downTo 0) for (x in 0 until N) { val q = (y * N + x) * 4; for (k in 0..2) i.putFloat((px.get(q + k).toInt() and 255) / 255f) }; i.rewind()
-        val o = ByteBuffer.allocateDirect(N * N * 4).order(ByteOrder.nativeOrder()); net.run(i, o); o.rewind(); val f = o.asFloatBuffer()
-        return FloatArray(N * N) { k -> f.get((N - 1 - k / N) * N + k % N) }
     }
 
     /** How many faces were made up in the last photo. */
@@ -81,7 +97,7 @@ internal class Person(private val ctx: Context) {
     }
 
     companion object {
-        const val N = 256
+        const val N = 256; /** Less of the picture than this is nobody. */ const val FEW = .02f
         /** Where the right side of a picture that stands head up points in the one that does not. */
         private fun up(turn: Int) = -turn * (Math.PI / 180).toFloat()
         /** What is worn takes the light of the scene, but never disappears. The same in Mirror. */

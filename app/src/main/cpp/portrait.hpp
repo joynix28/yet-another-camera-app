@@ -5,7 +5,7 @@
 
 namespace lab {
 
-// mask: mw by mh, 1 on the person, laid out like the picture (not turned). strength 0..1. shape of the lights: 0 round, 1 hexagon, 2 oval standing in the picture as it is stored, 3 oval lying, 4 swirl.
+// mask: mw by mh, 1 on the person and less where hair lets the light through, laid out like the picture (not turned). strength 0..1. shape of the lights: 0 round, 1 hexagon, 2 oval standing in the picture as it is stored, 3 oval lying, 4 swirl.
 inline void portrait(Nv21& s, const float* mask, int mw, int mh, float strength, int shape = 0) {
     const int K = 4; int lw = s.w / K, lh = s.h / K; size_t n = (size_t)lw * lh;
     std::vector<float> guide(n), m(n), V(n), U(n);
@@ -18,9 +18,9 @@ inline void portrait(Nv21& s, const float* mask, int mw, int mh, float strength,
             m[i] = sample(mk, mw, mh, (x + .5f) * mw / lw - .5f, (y + .5f) * mh / lh - .5f);
         }
     });
-    int r = std::max(3, lw / 80);
-    guided(guide, m, lw, lh, r, 0.0006f);
-    for (float& v : m) { v = std::clamp((v - .25f) / .5f, 0.f, 1.f); v = v * v * (3 - 2 * v); }
+    // The edges of the picture sharpen those of the mask, no further than it is coarse: its hair is already the right one.
+    guided(guide, m, lw, lh, std::max(2, (int)std::lround(1.6f * lw / mw)), 0.0002f);
+    for (float& v : m) v = std::clamp((v - .04f) / .92f, 0.f, 1.f);
     int R = std::max(1, (int)(strength * lw * .032f + .5f));
     // Weight of each point of the background. Lights count more: that is what draws discs.
     std::vector<float> wt(n), py((size_t)(lw + 1) * lh), pv(py.size()), pu(py.size()), pw(py.size());
