@@ -37,7 +37,7 @@ internal class Brush(val table: ByteArray? = null, val vignette: Float = 0f, val
  * Coordinates are those of the phone held upright, from the bottom left.
  */
 internal class Painter(private val people: (ByteBuffer) -> FloatArray) {
-    private val h = Handler(HandlerThread("paint").apply { start() }.looper); private val mind = Handler(HandlerThread("people").apply { start() }.looper)
+    private val h = Handler(HandlerThread("paint", android.os.Process.THREAD_PRIORITY_DISPLAY).apply { start() }.looper); private val mind = Handler(HandlerThread("people").apply { start() }.looper)
     @Volatile var brush = Brush()
     /** The picture enlarged beyond what the lens can do. */
     @Volatile var beyond = 1f

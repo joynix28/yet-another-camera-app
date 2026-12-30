@@ -31,7 +31,7 @@ def tap(text):
     (out / f"missing-{re.sub('[^a-zA-Z]', '_', text)}.xml").write_text(x); bad.append(f"no button {text}"); return False
 
 adb("wait-for-device"); sh("settings put global window_animation_scale 1"); print(adb("install", "-r", "-g", apk)); sh("settings put global hide_error_dialogs 1"); sh("am force-stop com.google.android.apps.nexuslauncher"); sh("svc power stayon true"); adb("logcat", "-G", "16M"); adb("logcat", "-c"); adb("logcat", "-b", "crash", "-c")
-w, h = map(int, re.search(r"(\d+)x(\d+)", sh("wm size")).groups()); start("--es mode AUTO"); time.sleep(6); shot("00-photo"); alive("start")
+w, h = map(int, re.search(r"(\d+)x(\d+)", sh("wm size")).groups()); start("--es mode AUTO --es hevc off"); time.sleep(6); shot("00-photo"); alive("start")
 for mode, wait, kind in [("DUO", 8, "video"), ("AUTO", 4, "images"), ("NIGHT", 14, "images"), ("PORTRAIT", 14, "images"), ("SCAN", 8, "images"), ("TRAILS", 16, "images"), ("HIRES", 8, "images"), ("PRO", 5, "images"), ("VIDEO", 6, "video"), ("LAPSE", 6, "video"), ("CINEMA", 6, "video"), ("DUO", 8, "video"), ("SLOW", 4, "video")]:
     start(f"--es mode {mode}"); time.sleep(4); shot(f"mode-{mode}"); n = len(media(kind))
     sh("input keyevent KEYCODE_CAMERA"); time.sleep(wait)
@@ -108,7 +108,7 @@ if tap("Effects"):
     time.sleep(4); tap("Vibrant"); time.sleep(2); shot("retouch"); n = len(media("images")); tap("Save"); fresh("images", n) or bad.append("retouch: nothing saved"); alive("retouch")
 start("--es mode VIDEO --es page CAMERA"); time.sleep(5); sh("input keyevent KEYCODE_CAMERA"); time.sleep(6); sh("input keyevent KEYCODE_CAMERA"); time.sleep(4); start("--es page REVIEW"); time.sleep(4)
 if tap("Effects"):
-    time.sleep(5); tap("Film"); time.sleep(1); shot("retouch-film"); tap("Style"); time.sleep(1); tap("Vivid"); time.sleep(1); n = len(media("video")); tap("Save"); time.sleep(2); shot("retouch-going"); fresh("video", n) or bad.append("film painted again: nothing saved"); alive("film painted again") 
+    time.sleep(5); tap("Film"); time.sleep(1); shot("retouch-film"); tap("Colours"); time.sleep(1); tap("Vivid"); time.sleep(1); n = len(media("video")); tap("Save"); time.sleep(2); shot("retouch-going"); fresh("video", n) or bad.append("film painted again: nothing saved"); alive("film painted again") 
 start("--es page SETTINGS"); time.sleep(3); shot("settings-1")
 for i in range(2, 10): sh(f"input swipe {w // 2} {int(h * .8)} {w // 2} {int(h * .22)} 400"); time.sleep(1); shot(f"settings-{i}")
 if tap("Camera check-up"): time.sleep(3); shot("checkup")
