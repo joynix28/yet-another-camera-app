@@ -330,7 +330,7 @@ internal fun FlashButton(f: Flash, mode: Mode, front: Boolean, set: (Flash) -> U
 }
 
 /** As written on every box. */
-fun size(h: Int) = when (h) { 4320 -> "8K"; 2160 -> "4K UHD"; 1080 -> "Full HD"; 720 -> "HD"; else -> "$h" }
+fun size(h: Int) = when (h) { 4320 -> "8K"; 3072 -> "4K 4:3"; 2160 -> "4K UHD"; 1080 -> "Full HD"; 720 -> "HD"; else -> "$h" }
 
 @Composable
 private fun FilmClock(since: Long, before: Long, paused: Boolean, loud: (() -> Float)?) {

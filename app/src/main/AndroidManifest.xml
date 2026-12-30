@@ -17,6 +17,8 @@
     <queries>
         <!-- The phone's own camera, to open it from the list of modes. -->
         <package android:name="com.android.camera"/>
+        <!-- To say whether it is there. -->
+        <package android:name="moe.shizuku.privileged.api"/>
         <intent><action android:name="android.intent.action.VIEW"/><data android:mimeType="video/*"/></intent>
         <intent><action android:name="android.intent.action.VIEW"/><data android:mimeType="image/*"/></intent>
         <intent><action android:name="android.intent.action.VIEW"/><data android:scheme="https"/></intent>
@@ -35,5 +37,7 @@
         <activity-alias android:name=".ui.LockedCamera" android:targetActivity=".ui.MainActivity" android:exported="true">
             <intent-filter><action android:name="android.media.action.STILL_IMAGE_CAMERA_SECURE"/><category android:name="android.intent.category.DEFAULT"/></intent-filter>
         </activity-alias>
+        <!-- Where Shizuku, if the user has it, hands over its key. Only the phone itself holds the permission to call it. -->
+        <provider android:name="rikka.shizuku.ShizukuProvider" android:authorities="${applicationId}.shizuku" android:multiprocess="false" android:enabled="true" android:exported="true" android:permission="android.permission.INTERACT_ACROSS_USERS_FULL"/>
     </application>
 </manifest>

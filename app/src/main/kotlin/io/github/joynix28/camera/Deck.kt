@@ -40,6 +40,11 @@ import io.github.joynix28.camera.core.Settings
 import io.github.joynix28.camera.core.Lenses
 import io.github.joynix28.camera.core.Quality
 import io.github.joynix28.camera.core.Tip
+import io.github.joynix28.camera.hunt.Find
+import io.github.joynix28.camera.hunt.Gain
+import io.github.joynix28.camera.hunt.Hunt
+import io.github.joynix28.camera.hunt.Shell
+import io.github.joynix28.camera.hunt.Way
 import io.github.joynix28.camera.save.Store
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -73,10 +78,14 @@ class Deck(val ctx: Context) {
     private val handler = Handler(HandlerThread("camera").apply { start() }.looper)
     val motion = Motion(ctx, handler)
     val rig by lazy { Rig(ctx) }
-    val engine by lazy { Engine(ctx, settings, store, rig, motion, handler).also { it.place = ::where; it.filmed = { u, m -> if (m == Mode.SLOW) scope.launch { val b = paint(settings.dress(m), false); if (!b.none) again(u, b, true) } } } }
+    val engine by lazy { Engine(ctx, settings, store, rig, motion, handler).also { it.place = ::where; it.lost = { w -> hunt.lost(w) }; it.filmed = { u, m -> if (m == Mode.SLOW) scope.launch { val b = paint(settings.dress(m), false); if (!b.none) again(u, b, true) } } } }
     val globe by lazy { Globe(engine, motion, settings, store) }
     val duo by lazy { Duo(ctx, settings, store, rig, motion) }
     val trial by lazy { Trial(this) }
+    /** The rights of the debugging shell, for who has Shizuku. */
+    val shell by lazy { Shell(ctx) }
+    /** What this phone can do and does not say. */
+    val hunt by lazy { Hunt(ctx.filesDir, rig, shell, settings.finds, scope) { ctx.assets.open("driver.txt").bufferedReader().use { it.readLines() } } }
     val keys = Keys(ctx); val net = Net(ctx, settings); val gemini = Gemini(keys, settings, net); val coach = Coach(gemini); val live = Live(ctx, keys, gemini, net, scope)
 
     internal val redo by lazy { io.github.joynix28.camera.lab.Redo(ctx, store, engine.people) }
@@ -113,9 +122,25 @@ class Deck(val ctx: Context) {
     private fun fixed(m: Mode) = m.kind == Kind.SPHERE || m == Mode.SLOW
 
     /** Which camera is opened, which lens gives the raw frames, how far it zooms, and what is left to cut out of the picture. */
-    private data class Sight(val camera: Cam, val lens: String?, val zoom: Float, val cut: Float)
+    private data class Sight(val camera: Cam, val lens: String?, val zoom: Float, val cut: Float, /** Every point of the sensor, asked the way that was found here. */ val way: Way? = null)
+    /** The lens that this zoom looks through, and what it magnifies. */
+    private fun under(z: Float): Pair<Cam, Float>? { val c = cam ?: return null; if (_front.value) return c to 1f; val m = rig.main ?: return c to 1f; if (c.id != m.id) return c to c.mm / m.mm; if (inner.isEmpty()) return c to 1f; val l = Lenses.route(z, inner, named); return (rig.cam(l.id) ?: c) to l.factor }
+    /** The whole sensor of that lens, if the search found how to read it. */
+    private fun whole(z: Float): Pair<Find, Float>? { val (c, f) = under(z) ?: return null; return hunt.finds.value.find { it.gain == Gain.PHOTO && it.lens == c.id }?.let { it to f } }
+    /** What was found for films, with the camera that has every lens or with the one this zoom looks through. */
+    private fun beyondFilms(c: Cam, z: Float): List<Cam.FilmSize> { val all = hunt.finds.value; if (all.none { it.gain == Gain.FILM }) return emptyList(); val l = under(z)?.first?.id; return all.filter { it.gain == Gain.FILM && (it.lens == c.id || it.lens == l) }.sortedBy { it.lens != c.id }.map { Cam.FilmSize(it.way.w, it.way.h, it.way.fps, it.way) } }
+    /** The photo of the HIRES mode comes from every point of the sensor. */
+    fun entire() = whole || whole(_zoom.value) != null
+    /** The settings are to be opened where hidden things are looked for. */
+    var unlocking = false
+    /** Every film this camera can make now: what it announces, then what was found. */
+    private fun films(c: Cam, z: Float = _zoom.value): List<Cam.FilmSize> = (c.films + beyondFilms(c, z)).distinctBy { Triple(it.w, it.h, it.fps) }.sortedWith(compareByDescending<Cam.FilmSize> { it.h }.thenBy { it.fps })
     private fun sight(z: Float = _zoom.value, m: Mode = _mode.value): Sight? {
-        val c = cam ?: return null; val main = rig.main; val pin = inner.find { it.id == c.id && _pinned.value }
+        val c = cam ?: return null
+        if (m == Mode.HIRES) whole(z)?.let { (f, k) -> rig.cam(f.way.lens ?: f.way.camera)?.let { return Sight(it, null, 1f, (z / k).coerceAtLeast(1f), f.way) } }
+        // A film that only one lens can make is made with that lens alone.
+        if (m.films) film(c, m, z)?.way?.let { w -> val id = w.lens ?: w.camera; if (id != c.id) rig.cam(id)?.let { q -> val k = under(z)?.second ?: 1f; val a = (z / k).coerceIn(q.zoom.lower, q.zoom.upper); return Sight(q, null, a, (z / k / a).coerceAtLeast(1f)) } }
+         val main = rig.main; val pin = inner.find { it.id == c.id && _pinned.value }
         if (_front.value || main == null || inner.isEmpty() || c.id != main.id && pin == null) { val r = reach() ?: return null; val a = (z / r.factor).coerceIn(r.min, r.max); return Sight(c, null, a, (z / r.factor / a).coerceAtLeast(1f)) }
         // Beyond its own lens the main camera would change by itself: a lens that was chosen keeps the picture, enlarged.
         val top = (if (pin == null) main.zoom.upper else inner.filter { it.factor > pin.factor * 1.1f }.minOfOrNull { it.factor * .98f } ?: main.zoom.upper).coerceAtMost(main.zoom.upper); val low = (pin?.factor ?: main.zoom.lower).coerceAtLeast(main.zoom.lower)
@@ -136,10 +161,10 @@ class Deck(val ctx: Context) {
     // ---------------------------------------------------------------- waking and sleeping
 
     fun wake() {
-        if (awake || !canSee) return; awake = true; motion.start()
+        if (awake || !canSee) return; hunt.stop(); awake = true; motion.start()
         scope.launch { apply() }
         watch = scope.launch {
-            launch { merge(settings.ratio.flow.drop(1), settings.format.flow.drop(1), settings.raw.flow.drop(1), settings.filmHeight.flow.drop(1), settings.filmFps.flow.drop(1), settings.hevc.flow.drop(1), settings.filmHdr.flow.drop(1), settings.steady.flow.drop(1), settings.lapse.flow.drop(1), settings.smooth.flow.drop(1), settings.tags.flow.drop(1), settings.mic.flow.drop(1), settings.engine.flow.drop(1), settings.moving.flow.drop(1), settings.freeze.flow.drop(1), settings.flash.flow.drop(1), settings.lensWay.flow.drop(1), settings.makerSilent.flow.drop(1), settings.points.flow.drop(1)).collectLatest { delay(60); apply() } }
+            launch { merge(settings.ratio.flow.drop(1), settings.format.flow.drop(1), settings.raw.flow.drop(1), settings.filmHeight.flow.drop(1), settings.filmFps.flow.drop(1), settings.hevc.flow.drop(1), settings.filmHdr.flow.drop(1), settings.steady.flow.drop(1), settings.lapse.flow.drop(1), settings.smooth.flow.drop(1), settings.tags.flow.drop(1), settings.mic.flow.drop(1), settings.engine.flow.drop(1), settings.moving.flow.drop(1), settings.freeze.flow.drop(1), settings.flash.flow.drop(1), settings.lensWay.flow.drop(1), settings.finds.flow.drop(1), settings.extras.flow.drop(1), settings.makerSilent.flow.drop(1), settings.points.flow.drop(1)).collectLatest { delay(60); apply() } }
             launch { merge(*settings.taste.map { it.flow.drop(1) }.toTypedArray()).collectLatest { delay(16); val b = brush(_mode.value); if (_mode.value == Mode.DUO) duo.brush = b else if (paints(_mode.value, b) != painted) apply() else engine.brush(b) } }
             launch { settings.duoPair.flow.drop(1).collectLatest { if (_double.value) duoSurface?.let(::duoStart) } }
             launch { settings.flash.flow.collect { engine.light(it == Flash.TORCH); engine.flash() } }
@@ -154,14 +179,19 @@ class Deck(val ctx: Context) {
         if (!awake) return; val m = _mode.value
         if (m == Mode.DUO) { android.util.Log.i("Duo", "asked, double ${_double.value}"); engine.stopped(); motion.spin(false); if (_double.value) duo.brush = brush(m); duoSurface?.let(::duoStart); _double.value = true; return }
         if (_double.value) { duo.stopped(); duoSurface = null; _double.value = false }
-        motion.spin(m.kind == Kind.SPHERE); val b = brush(m); painted = paints(m, b); engine.brush(b); val s = sight() ?: return; val c = s.camera; named = s.lens ?: c.id
-        val p = Plan(m, c.id, settings.ratio.value, settings.format.value, settings.raw.value, film(c, m), settings.hevc.value, settings.filmHdr.value && m == Mode.VIDEO && !painted /* an effect is painted in ordinary light: it wins */, if (m == Mode.CINEMA && c.steady.contains(2) && settings.steady.value != io.github.joynix28.camera.core.Steady.OFF) io.github.joynix28.camera.core.Steady.STRONG else settings.steady.value, settings.lapse.value, settings.smooth.value, settings.tags.value, settings.mic.value, safe(m, quality(m), s), painted, settings.moving.value && !m.films && m.kind != Kind.SPHERE && m != Mode.SCAN && m != Mode.TRAILS && m != Mode.HIRES, s.lens)
+        motion.spin(m.kind == Kind.SPHERE); val b = brush(m); painted = paints(m, b); engine.brush(b); val s = sight() ?: return; val c = s.camera; named = s.lens ?: c.id; val f = if (m.films) filmOf(m) else null; val hidden = s.way ?: f?.way
+        val p = Plan(m, c.id, settings.ratio.value, settings.format.value, settings.raw.value, f, settings.hevc.value, settings.filmHdr.value && m == Mode.VIDEO && !painted /* an effect is painted in ordinary light: it wins */, if (m == Mode.CINEMA && c.steady.contains(2) && settings.steady.value != io.github.joynix28.camera.core.Steady.OFF) io.github.joynix28.camera.core.Steady.STRONG else settings.steady.value, settings.lapse.value, settings.smooth.value, settings.tags.value, settings.mic.value, safe(m, quality(m), s), painted, settings.moving.value && !m.films && m.kind != Kind.SPHERE && m != Mode.SCAN && m != Mode.TRAILS && m != Mode.HIRES, s.lens, s.way, sets(m, hidden), kind(m, hidden))
         // Another lens behind the same viewfinder is nothing to hide, nor is an effect on a picture that was painted anyway.
         val now = engine.state.value; val was = plan?.copy(lens = null)?.let { if (now.painted && (now.lent || p.moving)) it.copy(paint = p.paint) else it }
         if (p.copy(lens = null) != was || !now.seen) cover(); plan = p; engine.start(p, s.zoom, s.cut) }
     }
 
     private var plan: Plan? = null
+    /** The maker's own finishes that were chosen, among those that do something here. */
+    private fun chosen(m: Mode): List<Find> { if (m == Mode.DUO || m == Mode.SLOW || m.kind == Kind.SPHERE || m == Mode.SCAN || _front.value) return emptyList(); val on = settings.extras.value; return if (on.isEmpty()) emptyList() else hunt.finds.value.filter { it.gain == Gain.SWITCH && it.key in on && (m.films || it.key.startsWith("style")) } }
+    /** Nothing is added to a way that was found: it is known to work as it is, and no other. */
+    private fun sets(m: Mode, w: Way?): Map<String, String> = w?.session ?: chosen(m).flatMap { it.way.session.entries }.associate { it.key to it.value }
+    private fun kind(m: Mode, w: Way?): Int = w?.mode ?: chosen(m).firstOrNull { it.way.mode != 0 }?.way?.mode ?: 0
 
     // ---------------------------------------------------------------- style, face, aperture
 
@@ -207,7 +237,7 @@ class Deck(val ctx: Context) {
         scope.launch { if (!on) engine.state.first { !it.filming }; val m = _mode.value; if (trying == on && awake && m != Mode.DUO && (on || m.films) && paints(m, brush(m)) != painted) apply() }
     }
     /** What is asked for, unless another choice cannot go with it. */
-    private fun quality(m: Mode): Quality { val q = settings.engine.value; return when { m == Mode.HIRES -> if (whole) Quality.FAST else if (q == Quality.FUSION) q else Quality.RAW; m == Mode.PRO && q == Quality.MAKER -> Quality.RAW; settings.freeze.value && m == Mode.AUTO && (q == Quality.MAKER || q == Quality.FAST) -> Quality.RAW; q == Quality.MAKER && settings.flash.value == Flash.ON && m != Mode.NIGHT -> Quality.FAST; else -> q } }
+    private fun quality(m: Mode): Quality { val q = settings.engine.value; val w = if (m == Mode.HIRES) whole(_zoom.value)?.first?.way else null; return when { w != null -> when (w.format) { android.graphics.ImageFormat.RAW_SENSOR -> Quality.RAW; android.graphics.ImageFormat.JPEG -> Quality.FAST; else -> Quality.FUSION }; m == Mode.HIRES -> if (whole) Quality.FAST else if (q == Quality.FUSION) q else Quality.RAW; m == Mode.PRO && q == Quality.MAKER -> Quality.RAW; settings.freeze.value && m == Mode.AUTO && (q == Quality.MAKER || q == Quality.FAST) -> Quality.RAW; q == Quality.MAKER && settings.flash.value == Flash.ON && m != Mode.NIGHT -> Quality.FAST; else -> q } }
     private val whole by lazy { rig.main?.whole(android.graphics.ImageFormat.JPEG) != null }
     /** The maker lends its own processing to this app. */
     val lender get() = rig.main?.lent?.isNotEmpty() == true
@@ -224,15 +254,17 @@ class Deck(val ctx: Context) {
     fun beyond(z: Float): Float = inside(z).second
 
     /** The film asked for, or the nearest one this lens can do. */
-    fun film(c: Cam, m: Mode): Cam.FilmSize? = when (m) {
+    fun film(c: Cam, m: Mode, z: Float = _zoom.value): Cam.FilmSize? = when (m) {
         Mode.SLOW -> c.fast.sortedWith(compareByDescending<Cam.FilmSize> { it.h == 1080 }.thenByDescending { it.fps }).firstOrNull()
-        Mode.LAPSE -> c.films.filter { it.fps == 30 }.let { l -> l.find { it.h == settings.filmHeight.value } ?: l.firstOrNull { it.h <= 2160 } }
-        Mode.CINEMA -> { val h = settings.filmHeight.value; c.films.filter { it.h <= h }.maxWithOrNull(compareBy({ it.h }, { -kotlin.math.abs(it.fps - 24) })) }
-        Mode.VIDEO -> { val h = settings.filmHeight.value; val f = settings.filmFps.value; c.films.find { it.h == h && it.fps == f } ?: c.films.filter { it.h <= h }.maxWithOrNull(compareBy({ it.h }, { -kotlin.math.abs(it.fps - f) })) ?: c.films.lastOrNull() }
+        Mode.LAPSE -> c.films.filter { it.fps == 30 && !it.open }.let { l -> l.find { it.h == settings.filmHeight.value } ?: l.firstOrNull { it.h <= 2160 } }
+        Mode.CINEMA -> { val h = settings.filmHeight.value; films(c, z).filter { it.h <= h && !it.open }.maxWithOrNull(compareBy({ it.h }, { -kotlin.math.abs(it.fps - 24) })) }
+        Mode.VIDEO -> { val h = settings.filmHeight.value; val f = settings.filmFps.value; val l = films(c, z); l.find { it.h == h && it.fps == f } ?: l.filter { it.h <= h && (h == 3072 || !it.open) }.maxWithOrNull(compareBy({ it.h }, { -kotlin.math.abs(it.fps - f) })) ?: l.lastOrNull() }
         else -> null
     }
-    fun filmNow(): Cam.FilmSize? = cam?.let { film(it, _mode.value) }
-    fun films(): List<Cam.FilmSize> = cam?.films.orEmpty()
+    /** The film that will be made, by the camera that will make it: the one that was found for a lens alone, or what the phone announces. */
+    private fun filmOf(m: Mode, z: Float = _zoom.value): Cam.FilmSize? = cam?.let { film(it, m, z) }?.takeIf { it.way != null } ?: sight(z, m)?.camera?.let { film(it, m, z) }
+    fun filmNow(): Cam.FilmSize? = filmOf(_mode.value)
+    fun films(): List<Cam.FilmSize> = listOfNotNull(cam, if (_front.value) null else rig.main).distinct().flatMap { films(it) }.distinctBy { Triple(it.w, it.h, it.fps) }.sortedWith(compareByDescending<Cam.FilmSize> { it.h }.thenBy { it.fps })
 
     // ---------------------------------------------------------------- the buttons
 
@@ -259,7 +291,7 @@ class Deck(val ctx: Context) {
     /** The lens that sees nearest: on most phones, the widest. */
     private fun macro(): Cam? = rig.lenses.filter { it.back && it.nearest > 0 }.maxByOrNull { it.nearest }?.takeIf { it.id != rig.main?.id && it.mm > 0 }
     /** This phone can do it. */
-    fun can(m: Mode) = when (m) { Mode.MACRO -> rig.backs.any { it.nearest > 4f }; Mode.HIRES -> whole || hasRaw; Mode.SLOW -> rig.main?.fast?.isNotEmpty() == true; Mode.SPHERE, Mode.PANORAMA -> motion.canSpin; Mode.DUO -> duo.pairs.isNotEmpty(); else -> true }
+    fun can(m: Mode) = when (m) { Mode.MACRO -> rig.backs.any { it.nearest > 4f }; Mode.HIRES -> whole || hasRaw || hunt.finds.value.any { it.gain == Gain.PHOTO }; Mode.SLOW -> rig.main?.fast?.isNotEmpty() == true; Mode.SPHERE, Mode.PANORAMA -> motion.canSpin; Mode.DUO -> duo.pairs.isNotEmpty(); else -> true }
 
     /** One lens and no other, whatever the zoom would have chosen. */
     fun look(c: Cam) { if (engine.state.value.filming || globe.state.value.running) return; _front.value = c.front; _eye.value = c.id; _pinned.value = true; chosen = !c.front; _zoom.value = if (c.front) 1f else c.mm / (rig.main?.mm ?: c.mm); scope.launch { apply() } }
@@ -273,7 +305,8 @@ class Deck(val ctx: Context) {
         val now = cam?.id; val best = if (_front.value || _pinned.value || engine.state.value.filming) now else Lenses.route(v, reaches, now).id; val s = if (best == now) sight(v) else null; val p = plan
         // The lens is changed once the finger has settled: until then the viewfinder follows by itself.
         if (best != now) { changing?.cancel(); changing = scope.launch { delay(90); _eye.value = Lenses.route(_zoom.value, reaches, now).id; apply() } }
-        else if (s != null && p != null && !p.mode.films && !engine.state.value.filming && (s.camera.id != p.camera || s.lens != p.lens || safe(p.mode, quality(p.mode), s) != p.quality)) { changing?.cancel(); changing = scope.launch { delay(160); apply() } } else if (best == now) changing?.cancel()
+        else if (s != null && p != null && p.mode.films && !engine.state.value.filming && (s.camera.id != p.camera || filmOf(p.mode, v) != p.film)) { changing?.cancel(); changing = scope.launch { delay(160); apply() } }
+        else if (s != null && p != null && !p.mode.films && !engine.state.value.filming && (s.camera.id != p.camera || s.lens != p.lens || s.way != p.way || safe(p.mode, quality(p.mode), s) != p.quality)) { changing?.cancel(); changing = scope.launch { delay(160); apply() } } else if (best == now) changing?.cancel()
         inside(v).let { (a, k) -> engine.zoom(a, k) }
     }
     fun ev(n: Int) { val c = cam ?: return; val v = n.coerceIn(c.evs.lower, c.evs.upper); if (v != _ev.value) { _ev.value = v; engine.exposure(v) } }
@@ -336,7 +369,7 @@ class Deck(val ctx: Context) {
     /** The modes under the thumb, those the user chose. */
     fun bar(names: String = settings.bar.value): List<Mode> = names.split(',').mapNotNull { n -> Mode.entries.find { it.name == n } }.filter(::can).ifEmpty { Mode.main }
     /** Millions of points of the photo that would be taken now. */
-    fun points(): Int { val c = cam ?: return 0; val m = _mode.value; val f = android.graphics.ImageFormat.JPEG; if (m == Mode.HIRES && (!whole || c.front)) return if (settings.points.value == 25) 25 else 50; val z = if (m == Mode.HIRES) c.whole(f)?.first else c.still(if (settings.engine.value == Quality.RAW && c.raw) android.graphics.ImageFormat.RAW_SENSOR else f, settings.ratio.value.base, Cam.USUAL); return settings.points.value.takeIf { it > 0 && m != Mode.HIRES } ?: z?.let { Math.round(it.width * it.height / 1e6f) } ?: 0 }
+    fun points(): Int { val c = cam ?: return 0; val m = _mode.value; val f = android.graphics.ImageFormat.JPEG; if (m == Mode.HIRES) whole(_zoom.value)?.first?.way?.let { w -> return if (settings.points.value == 25) 25 else Math.round(w.w * w.h.toLong() / 1e6f) }; if (m == Mode.HIRES && (!whole || c.front)) return if (settings.points.value == 25) 25 else 50; val z = if (m == Mode.HIRES) c.whole(f)?.first else c.still(if (settings.engine.value == Quality.RAW && c.raw) android.graphics.ImageFormat.RAW_SENSOR else f, settings.ratio.value.base, Cam.USUAL); return settings.points.value.takeIf { it > 0 && m != Mode.HIRES } ?: z?.let { Math.round(it.width * it.height / 1e6f) } ?: 0 }
     /** Millions of points of the sensor behind this lens. */
     fun sensor(c: Cam): Int = (c.still(android.graphics.ImageFormat.RAW_SENSOR, io.github.joynix28.camera.core.Ratio.R43, Long.MAX_VALUE) ?: c.still(android.graphics.ImageFormat.JPEG, io.github.joynix28.camera.core.Ratio.R43))?.let { Math.round(it.width * it.height / 1e6f) } ?: 0
     val hasRaw get() = rig.main?.let { it.raw && it.manual } == true

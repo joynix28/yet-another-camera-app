@@ -80,17 +80,17 @@ fun Switchable(title: String, text: String?, on: Boolean, set: (Boolean) -> Unit
 }
 @Composable private fun Flag(s: Setting<Boolean>, title: Int, text: Int? = null) { val v by s.flow.collectAsStateWithLifecycle(); Switchable(stringResource(title), text?.let { stringResource(it) }, v) { s.value = it } }
 @Composable private fun <T> Pick(s: Setting<T>, title: Int, all: List<Pair<T, String>>, text: Int? = null) { val v by s.flow.collectAsStateWithLifecycle(); Column(Modifier.fillMaxWidth().padding(vertical = 6.dp), Arrangement.spacedBy(8.dp)) { Say(stringResource(title), size = 16, weight = FontWeight.Medium); if (text != null) Say(stringResource(text), size = 14, color = Ink.soft); Row(Modifier.horizontalScroll(rememberScrollState()), Arrangement.spacedBy(8.dp)) { for ((x, n) in all) Chip(n, x == v) { s.value = x } } } }
-@Composable private fun Part(title: Int, content: @Composable () -> Unit) = Column(Modifier.fillMaxWidth().padding(top = 22.dp), Arrangement.spacedBy(8.dp)) { Say(stringResource(title), Modifier.padding(start = 6.dp), 14, Ink.sun, FontWeight.Bold); Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(Ink.panel).padding(horizontal = 18.dp, vertical = 12.dp), Arrangement.spacedBy(6.dp)) { content() } }
+@Composable internal fun Part(title: Int, content: @Composable () -> Unit) = Column(Modifier.fillMaxWidth().padding(top = 22.dp), Arrangement.spacedBy(8.dp)) { Say(stringResource(title), Modifier.padding(start = 6.dp), 14, Ink.sun, FontWeight.Bold); Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(Ink.panel).padding(horizontal = 18.dp, vertical = 12.dp), Arrangement.spacedBy(6.dp)) { content() } }
 @Composable private fun Go(title: String, text: String?, icon: Int, onClick: () -> Unit) = Row(Modifier.fillMaxWidth().springy(.02f).tap(title, onClick = onClick).padding(vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) { Glyph(icon, 22.dp, Ink.soft); Spacer(Modifier.width(16.dp)); Column(Modifier.weight(1f)) { Say(title, size = 16, weight = FontWeight.Medium); if (text != null) Say(text, size = 14, color = Ink.soft) } }
 
-private enum class Sub { MAIN, REPORT }
+private enum class Sub { MAIN, REPORT, UNLOCK }
 
 @Composable
 fun SettingsScreen(deck: Deck, back: () -> Unit) {
-    var sub by remember { mutableStateOf(Sub.MAIN) }; androidx.activity.compose.BackHandler(sub != Sub.MAIN) { sub = Sub.MAIN }
+    var sub by remember { mutableStateOf(if (deck.unlocking || deck.hunt.learning.value) Sub.UNLOCK else Sub.MAIN) }; androidx.compose.runtime.LaunchedEffect(Unit) { deck.unlocking = false }; androidx.activity.compose.BackHandler(sub != Sub.MAIN) { sub = Sub.MAIN }
     Column(Modifier.fillMaxSize().background(Ink.black).tap {}.statusBarsPadding().imePadding()) {
-        Row(Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) { RoundButton(R.drawable.ic_back, stringResource(R.string.back), back = Ink.black, turns = false) { if (sub == Sub.MAIN) back() else sub = Sub.MAIN }; Say(stringResource(when (sub) { Sub.MAIN -> R.string.settings; Sub.REPORT -> R.string.s_report }), Modifier.padding(start = 6.dp), 24, weight = FontWeight.Bold) }
-        when (sub) { Sub.MAIN -> Main(deck, back) { sub = it }; Sub.REPORT -> Checkup(deck) }
+        Row(Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) { RoundButton(R.drawable.ic_back, stringResource(R.string.back), back = Ink.black, turns = false) { if (sub == Sub.MAIN) back() else sub = Sub.MAIN }; Say(stringResource(when (sub) { Sub.MAIN -> R.string.settings; Sub.REPORT -> R.string.s_report; Sub.UNLOCK -> R.string.x_title }), Modifier.padding(start = 6.dp), 24, weight = FontWeight.Bold) }
+        when (sub) { Sub.MAIN -> Main(deck, back) { sub = it }; Sub.REPORT -> Checkup(deck); Sub.UNLOCK -> Unlock(deck) }
     }
 }
 
@@ -98,6 +98,7 @@ fun SettingsScreen(deck: Deck, back: () -> Unit) {
 private fun Main(deck: Deck, back: () -> Unit, open: (Sub) -> Unit) {
     val s = deck.settings; val uri = LocalUriHandler.current; val on = stringResource(R.string.on); val off = stringResource(R.string.off); val count by deck.keys.count.collectAsStateWithLifecycle(); val main = deck.rig.main
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).navigationBarsPadding().padding(bottom = 30.dp)) {
+        Part(R.string.x_title) { val found by deck.hunt.finds.collectAsStateWithLifecycle(); Go(stringResource(R.string.x_title), if (found.isEmpty()) stringResource(R.string.x_door) else stringResource(R.string.x_door_found, found.size), R.drawable.ic_scope) { open(Sub.UNLOCK) } }
         Part(R.string.s_mine) {
             val names by s.bar.flow.collectAsStateWithLifecycle(); val bar = remember(names) { deck.bar(names) }; Say(stringResource(R.string.s_bar), size = 16, weight = FontWeight.Medium); Say(stringResource(R.string.s_bar_text), size = 14, color = Ink.soft)
             // In the order they are touched. The Photo mode always stays: it is where the app opens.
@@ -173,7 +174,9 @@ fun KeyBox(deck: Deck) {
     }
 }
 
-private fun report(ctx: android.content.Context, deck: Deck) = Report.text(ctx, deck.rig, deck.settings.run { "lens way ${lensWay.value}, maker lost ${makerLost.value} silent ${makerSilent.value.isNotEmpty()}, quality ${engine.value}, points ${points.value}, format ${format.value}, bar ${bar.value}" } + "\n\n=== trial\n" + deck.trial.text())
+private fun report(ctx: android.content.Context, deck: Deck) = Report.text(ctx, deck.rig, deck.settings.run { "lens way ${lensWay.value}, maker lost ${makerLost.value} silent ${makerSilent.value.isNotEmpty()}, quality ${engine.value}, points ${points.value}, format ${format.value}, bar ${bar.value}" } + "\n\n=== trial\n" + deck.trial.text() + "\n\n=== search\n" + deck.hunt.text() + "\n\n=== seen in the maker's app\n" + deck.hunt.lesson())
+/** A screen can only draw so much of it; the file has everything. */
+private const val SHOWN = 24_000
 /** Into the downloads, then to whoever the user chooses. */
 internal suspend fun sendReport(ctx: android.content.Context, deck: Deck, text: String = report(ctx, deck)): Boolean { val u: Uri? = withContext(Dispatchers.IO) { Report.save(ctx, text) }; if (u != null) ctx.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_STREAM, u).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION), null)); return u != null }
 
@@ -185,7 +188,7 @@ private fun Checkup(deck: Deck) {
         Say(stringResource(R.string.report_text), color = Ink.soft)
         BigButton(stringResource(R.string.report_share), Modifier.fillMaxWidth(), R.drawable.ic_share) { scope.launch { saved = sendReport(ctx, deck, text) } }
         if (saved) Say(stringResource(R.string.report_saved), size = 14, color = Ink.mint)
-        Box(Modifier.weight(1f).fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(Ink.panel)) { SelectionContainer { Say(text, Modifier.verticalScroll(rememberScrollState()).padding(14.dp), 11, Ink.soft, style = androidx.compose.ui.text.TextStyle(fontFamily = FontFamily.Monospace)) } }
+        Box(Modifier.weight(1f).fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(Ink.panel)) { SelectionContainer { Say(remember(text) { if (text.length > SHOWN) text.take(SHOWN) + "\n…" else text }, Modifier.verticalScroll(rememberScrollState()).padding(14.dp), 11, Ink.soft, style = androidx.compose.ui.text.TextStyle(fontFamily = FontFamily.Monospace)) } }
         Spacer(Modifier.navigationBarsPadding().height(4.dp))
     }
 }

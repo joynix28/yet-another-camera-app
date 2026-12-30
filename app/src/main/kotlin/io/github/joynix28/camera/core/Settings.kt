@@ -160,6 +160,11 @@ class Settings(ctx: Context) {
     val modelLive = text("modelLive", "")
     val modelImage = text("modelImage", "")
 
+    /** What the search found this phone can do without saying so, see Hunt. */
+    val finds = text("finds", "")
+    /** The maker's finishes that are on, by name. */
+    val extras = names("extras", emptySet())
+
     // Xiaomi's own switches, by name
     val tags = names("tags", emptySet())
 }

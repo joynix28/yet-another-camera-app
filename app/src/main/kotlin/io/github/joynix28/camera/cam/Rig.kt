@@ -85,14 +85,15 @@ class Cam(val id: String, val c: CameraCharacteristics, val listed: Boolean, pri
         return all.filter { fits(it, shape) && it.width in 480..most }.maxByOrNull { it.width } ?: all.filter { it.width in 480..most }.maxByOrNull { it.width } ?: Size(640, 480)
     }
 
-    data class FilmSize(val w: Int, val h: Int, val fps: Int)
+    /** @param way how it is asked for, when the phone does not announce it: see [io.github.joynix28.camera.hunt.Hunt] */
+    data class FilmSize(val w: Int, val h: Int, val fps: Int, val way: io.github.joynix28.camera.hunt.Way? = null) { /** All that the sensor sees, to be framed afterwards. */ val open get() = w * 3 == h * 4 }
 
     val rates: List<Range<Int>> = c[CONTROL_AE_AVAILABLE_TARGET_FPS_RANGES]?.toList().orEmpty()
 
     /** What it films in one go, sizes from the largest. */
     val films: List<FilmSize> by lazy {
         val sizes = streams?.getOutputSizes(MediaRecorder::class.java)?.toList().orEmpty()
-        listOf(7680 to 4320, 3840 to 2160, 1920 to 1080, 1280 to 720).filter { (w, h) -> sizes.any { it.width == w && it.height == h } }.flatMap { (w, h) ->
+        listOf(7680 to 4320, 4096 to 3072, 3840 to 2160, 1920 to 1080, 1280 to 720).filter { (w, h) -> sizes.any { it.width == w && it.height == h } }.flatMap { (w, h) ->
             val least = runCatching { streams!!.getOutputMinFrameDuration(MediaRecorder::class.java, Size(w, h)) }.getOrDefault(0L)
             listOf(24, 30, 60, 120).filter { f -> rates.any { it.upper == f } && (least == 0L || 1_000_000_000.0 / least > f - 1.5) }.map { FilmSize(w, h, it) }
         }

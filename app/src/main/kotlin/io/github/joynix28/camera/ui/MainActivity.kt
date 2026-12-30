@@ -57,7 +57,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(b: Bundle?) {
         super.onCreate(b); enableEdgeToEdge(SystemBarStyle.dark(0), SystemBarStyle.dark(0))
-        window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON); asked(intent); seeing = deck.canSee
+        window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON); asked(intent); seeing = deck.canSee; if (seeing && b == null && java.io.File(filesDir, "hunt.learning").exists()) page = Page.SETTINGS // back from the lesson
         Ink.sun = Ink.accents.getOrElse(deck.settings.accent.value) { Ink.sun }; setContent { CameraTheme { Box(Modifier.fillMaxSize().background(Ink.black)) { if (seeing) Pages() else Permission() } } }
     }
     override fun onNewIntent(intent: Intent) { super.onNewIntent(intent); setIntent(intent); page = Page.CAMERA; asked(intent) }
@@ -65,11 +65,11 @@ class MainActivity : ComponentActivity() {
         val secure = i?.action == MediaStore.INTENT_ACTION_STILL_IMAGE_CAMERA_SECURE; setShowWhenLocked(secure); locked = secure && getSystemService(KeyguardManager::class.java).isKeyguardLocked
         if (i?.action == MediaStore.INTENT_ACTION_VIDEO_CAMERA) deck.mode(Mode.VIDEO)
         i?.getStringExtra("mode")?.let { m -> Mode.entries.find { it.name == m } }?.let(deck::mode); i?.getStringExtra("quality")?.let { q -> io.github.joynix28.camera.core.Quality.entries.find { it.name == q } }?.let { deck.settings.engine.value = it }; i?.getStringExtra("style")?.let { q -> io.github.joynix28.camera.core.Style.entries.find { it.name == q } }?.let { deck.settings.style.value = it }; i?.getStringExtra("fault")?.let { deck.engine.fault = it; if (it == "maker") deck.settings.makerSilent.value = "" }; i?.getStringExtra("trick")?.let { q -> io.github.joynix28.camera.core.Trick.entries.find { it.name == q } }?.let { deck.settings.trick.value = it }; i?.getStringExtra("fstop")?.toFloatOrNull()?.let { deck.settings.fstop.value = it; deck.settings.cineStop.value = it }; i?.getStringExtra("face")?.toFloatOrNull()?.let { deck.settings.smooth2.value = it; deck.settings.glow.value = it * .5f }; i?.getStringExtra("moving")?.let { deck.settings.moving.value = it == "on" }; i?.getStringExtra("hevc")?.let { deck.settings.hevc.value = it == "on" }; i?.getStringExtra("border")?.let { q -> io.github.joynix28.camera.core.Border.entries.find { it.name == q } }?.let { deck.settings.border.value = it }; i?.getStringExtra("points")?.toIntOrNull()?.let { deck.settings.points.value = it }; i?.getStringExtra("zoom")?.toFloatOrNull()?.let(deck::zoom)
-        if (i?.getStringExtra("trial") != null) deck.trial.start()
+        if (i?.getStringExtra("trial") != null) deck.trial.start(); if (i?.getStringExtra("hunt") != null) { deck.unlocking = true; page = Page.SETTINGS; deck.hunt.start() }
         i?.getStringExtra("page")?.let { p -> Page.entries.find { it.name == p } }?.let { page = it }
     }
     override fun onResume() { super.onResume(); seeing = deck.canSee; if (locked && !getSystemService(KeyguardManager::class.java).isKeyguardLocked) locked = false; if (page == Page.CAMERA) deck.wake() }
-    override fun onPause() { super.onPause(); deck.sleep() }
+    override fun onPause() { super.onPause(); deck.sleep(); if (deck.hunt.busy) deck.hunt.stop() }
 
     override fun onKeyDown(code: Int, e: KeyEvent): Boolean {
         val v = deck.settings.volume.value
