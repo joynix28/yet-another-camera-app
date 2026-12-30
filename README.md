@@ -36,8 +36,11 @@ Le bouton palette, sur l'image, ouvre tout ce qui se voit en direct, en photo co
 - **Visage** : peau lissée, éclat, teint uni, avec des réglages prêts à l'emploi
 - **Ouverture** (Portrait et Cinéma) : de f/1 à f/16, flou rond, hexagonal, ovale ou en tourbillon
 - **Jeu** : miroir, kaléidoscope, bulle, mosaïque, vieille cassette, croquis
+- **Cadre** : bande avec ta signature et les réglages, instantané, bord blanc, date à l'ancienne
 - **Mes looks** : tes propres réglages, gardés sous un nom
 - **Lumière** : exposition, ombres, clairs, contraste, saturation, chaleur
+
+Les mêmes effets s'ajoutent après coup, depuis les photos prises, à n'importe quelle photo ou vidéo du téléphone. L'originale n'est jamais modifiée.
 
 Ce que font les autres appareils photo est comparé dans [docs/COMPARATIF.md](docs/COMPARATIF.md).
 
@@ -68,6 +71,8 @@ Il faut une clé [Google AI Studio](https://aistudio.google.com/apikey), jusqu'�
 Rien ne quitte le téléphone, sauf vers Google et avec ta clé, quand tu utilises le coach, la voix ou les questions sur une photo, après ton accord. Avec une clé gratuite, Google peut réutiliser ce qui est envoyé.
 
 ## Aider
+
+*Réglages → Tout essayer* fait passer au téléphone chaque mode, effet et objectif : l'appli regarde ce qui s'affiche et ce qui est enregistré, puis efface ses essais. Trois à cinq minutes.
 
 *Réglages → Auscultation des caméras* crée un fichier qui dit ce que le pilote de ton téléphone accepte. Joins-le à une [issue](https://github.com/joynix28/yet-another-camera-app/issues). Ce que l'appli de Xiaomi demande au pilote est décrit dans [docs/XIAOMI.md](docs/XIAOMI.md).
 

@@ -10,5 +10,6 @@ Android camera: Kotlin, Compose, Camera2, a photo lab in C++. No CameraX, no Hil
 - Xiaomi's private switches: only from `cam/XiaomiTags`, off by default, only when the driver announces them. Nothing may require Shizuku or root.
 - Never copy code, assets, names or layouts from Xiaomi. `docs/XIAOMI.md` describes interfaces only.
 - Every text goes in `values/` and `values-fr/`. Icons come from `tools/icons/phosphor.py`.
-- `tools/native/run.sh` tries the lab, `tools/device/run.py` drives the APK on an emulator; its pictures are on the `device-test` branch. Look at them.
+- `tools/gl/run.sh` draws every effect on Mesa, which follows the rules like a phone does; the emulator does not. Each texture has its own plug (`PLUGS`), used or not: two kinds of textures on one plug and a real chip shows a black screen, without a word.
+- `tools/native/run.sh` tries the lab, `tools/device/run.py` drives the APK on an emulator; its pictures are on the `device-test` branch. Look at them. `Trial` is the app trying itself, on a phone as on the emulator: a new mode or effect gets a step there.
 - `[publier]` in a commit message publishes a `versionName` that is new. Without it only `latest-build` moves.
