@@ -82,6 +82,11 @@ class CoreTest {
     }
     @Test fun adviceWaitsToBeSureAndDoesNotNag() { val a = Advice(); val d = scene(ev = .5f); assertNull(a.hear(d, Mode.AUTO, 0)); assertNull(a.hear(d, Mode.AUTO, 500)); assertEquals(Tip.DARK, a.hear(d, Mode.AUTO, 1300)); assertEquals(Tip.DARK, a.hear(d, Mode.AUTO, 4000)); assertNull(a.hear(d, Mode.AUTO, 7000)) }
 
+    @Test fun theFilmOfAMovingPhotoFindsItsPlace() {
+        val empty = Xmp.moving(0, 0); val full = Xmp.moving(98_765_432, 1_234_567); assertEquals(empty.toByteArray().size, full.toByteArray().size); assertTrue(empty.contains("GCamera:MotionPhoto=\"0\""))
+        val exif = byteArrayOf(-1, -31, 0, 8, 69, 120, 105, 102, 0, 0); val j = byteArrayOf(-1, -40) + exif + byteArrayOf(-1, -37, 1, 2, 3); val o = Xmp.into(j, empty); val at = Xmp.place(o, o.size)
+        assertEquals(j.size + empty.toByteArray().size + 33, o.size); assertEquals(-31, o[13].toInt()); assertEquals(12 + 33, at); val f = full.toByteArray(); f.copyInto(o, at); assertTrue(String(o).contains("Item:Length=\"98765432\"")); assertEquals(-1, Xmp.place(o, o.size)); assertEquals(3, o.last().toInt()); assertEquals(-1, Xmp.place(j, j.size))
+    }
     @Test fun lastBuildIsRead() { assertEquals(31, io.github.joynix28.camera.save.Update.number("{\"body\":\"Version 0.1.0, build 31, commit abc\"}")); assertNull(io.github.joynix28.camera.save.Update.number("{}")) }
     @Test fun speedsAreReadable() { assertEquals("1/100 s", io.github.joynix28.camera.save.Borders.speed(10_000_000)); assertEquals("2.0 s", io.github.joynix28.camera.save.Borders.speed(2_000_000_000)) }
     @Test fun wheelsAreObeyed() {

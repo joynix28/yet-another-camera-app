@@ -306,7 +306,7 @@ class Engine(private val ctx: Context, private val settings: Settings, private v
                 val from = p.lens?.let(rig::cam) ?: c; val bayer = p.bayer && from.raw && c.manual; single = p.mode.kind == Kind.STILL && p.many && !c.manual
                 val yuv = (p.many && !single && !bayer) || p.mode.kind == Kind.SPHERE; val all = if (p.mode == Mode.HIRES) c.whole(ImageFormat.JPEG) else null
                 // Never the driver's own Ultra HDR: beside other streams it freezes some phones (Xiaomi 15, Android 17). The light above white is drawn here.
-                val fmt = when { all != null || bayer -> ImageFormat.JPEG; yuv -> ImageFormat.YUV_420_888; p.format == PhotoFormat.HEIC && c.still(ImageFormat.HEIC, r) != null -> ImageFormat.HEIC; else -> ImageFormat.JPEG }
+                val fmt = when { all != null || bayer -> ImageFormat.JPEG; yuv -> ImageFormat.YUV_420_888; p.format == PhotoFormat.HEIC && !p.moving && c.still(ImageFormat.HEIC, r) != null -> ImageFormat.HEIC; else -> ImageFormat.JPEG }
                 val z = all?.first ?: c.still(fmt, r, if (p.mode.kind == Kind.SPHERE) 3_200_000 else if (yuv) 13_000_000 else Cam.USUAL) ?: Size(1280, 960); wholeSensor = all?.second == true
                 if (bayer) from.still(ImageFormat.RAW_SENSOR, Ratio.R43, Long.MAX_VALUE)!!.let { q -> bayers = ImageReader.newInstance(q.width, q.height, ImageFormat.RAW_SENSOR, 4).apply { setOnImageAvailableListener(::arrived, lab) }; outs += Out(OutputConfiguration(bayers!!.surface).also { if (p.lens != null) it.setPhysicalCameraId(p.lens) }, false) {} }
                 photos = if (yuv) ImageReader.newInstance(z.width, z.height, fmt, 5).apply { setOnImageAvailableListener(::arrived, lab) } else jpegs(z, fmt)
@@ -587,7 +587,7 @@ class Engine(private val ctx: Context, private val settings: Settings, private v
         while (rawImages.size > 1) { val k = rawImages.keys.min(); rawImages.remove(k)?.close() }
     }
 
-    private fun save(last: Boolean = true, at: Long = 0, write: () -> Uri) { try { val u = write(); if (last) _last.value = u; val w = tapes.remove(at); if (w != null) Thread { runCatching { val x = w.get(); if (x != null) { store.animate(u, x.first, x.second); x.first.delete() } }.onFailure { android.util.Log.w(TAG, "moving", it) } }.start() } catch (e: OutOfMemoryError) { trouble.value = Trouble.MEMORY } catch (e: Exception) { Journal.note("! save", e); trouble.value = Trouble.SAVE } }
+    private fun save(last: Boolean = true, at: Long = 0, write: () -> Uri) { try { val u = write(); if (last) _last.value = u; val w = tapes.remove(at); if (w != null) Thread { runCatching { val x = w.get(); if (x != null) { if (!store.animate(u, x.first, x.second)) Journal.note("! moving photo: nowhere to write that there is a film"); x.first.delete() } }.onFailure { Journal.note("! moving photo", it) } }.start() } catch (e: OutOfMemoryError) { trouble.value = Trouble.MEMORY } catch (e: Exception) { Journal.note("! save", e); trouble.value = Trouble.SAVE } }
 
     // ---------------------------------------------------------------- several frames, one photo
 

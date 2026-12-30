@@ -136,6 +136,9 @@ for i, l in enumerate(media("images")[-18:]):
 for l in media("video"):
     n = re.search(r"_display_name=([^,]+)", l).group(1)
     if "DUO" not in n and "LAPSE" not in n: adb("pull", f"/sdcard/DCIM/Camera/{n}", str(out / n))
-if not any(b"MotionPhoto" in p.read_bytes() for p in out.glob("*_MP.jpg")): bad.append("moving photo: no film in it")
+for p in out.glob("*_MP.jpg"):
+    b = p.read_bytes(); m = re.search(rb'GCamera:MotionPhoto="1".*?Item:Semantic="MotionPhoto" Item:Length="(\d+)"', b, re.S); n = int(m[1]) if m else 0; print("moving", p.name, len(b), n)
+    if not n or b[-n + 4:-n + 8] != b"ftyp": bad.append(f"moving photo {p.name}: no film in it")
+if not list(out.glob("*_MP.jpg")): bad.append("moving photo: none")
 log = adb("logcat", "-d", "-v", "time"); (out / "log.txt").write_text("\n".join(l for l in log.splitlines() if re.search(r"Camera\s*\(|Journal|Painter|Rewind|Duo\s*\(|Globe|AndroidRuntime|" + APP, l))[-400000:])
 (out / "result.txt").write_text("\n".join(bad) or "all good"); print("\n".join(bad) or "all good"); sys.exit(1 if bad else 0)

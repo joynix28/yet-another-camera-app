@@ -48,6 +48,8 @@ class Store(private val ctx: Context) {
         try {
             r.openOutputStream(u)!!.use { it.write(bytes) }
             if (exif || f.flip) runCatching { r.openFileDescriptor(u, "rw")!!.use { write(it, f, exif) } }
+            // The film of a moving photo comes later: its label is there from the start, empty, while nobody else can see the file.
+            if (ext == "jpg" && name.endsWith("_MP")) runCatching { Xmp.into(r.openInputStream(u)!!.use { it.readBytes() }, Xmp.moving(0, 0)) }.getOrNull()?.let { o -> r.openOutputStream(u, "rwt")!!.use { it.write(o) } }
             done(u); return u
         } catch (e: Exception) { r.delete(u, null, null); throw e }
     }
@@ -77,11 +79,19 @@ class Store(private val ctx: Context) {
         val o = ByteArrayOutputStream(p.w * p.h / 3); check(b.compress(Bitmap.CompressFormat.JPEG, quality, o)); b.recycle(); g.recycle(); return o.toByteArray()
     }
 
-    /** Turns a photo already saved into a moving one: the film goes at the end of the file, and a label says so. */
-    fun animate(u: Uri, film: java.io.File, at: Long) {
-        val j = r.openInputStream(u)!!.use { it.readBytes() }; val v = film.readBytes(); val o = Xmp.into(j, Xmp.moving(v.size, at)) + v
-        r.openOutputStream(u, "rwt")!!.use { it.write(o) }
+    /**
+     * Turns a photo already saved into a moving one: the film goes at the end of the file, then the label kept for it is filled.
+     * Nothing is moved nor cut: at any moment, for whoever reads it and whatever happens, the file is a whole photo.
+     * @return false when the photo has no such label
+     */
+    fun animate(u: Uri, film: java.io.File, at: Long): Boolean = r.openFileDescriptor(u, "rw")!!.use { p ->
+        val c = java.io.FileInputStream(p.fileDescriptor).channel; val size = c.size(); val head = java.nio.ByteBuffer.allocate(minOf(size, HEAD).toInt()); while (head.hasRemaining()) if (c.read(head, head.position().toLong()) <= 0) break
+        val label = Xmp.place(head.array(), head.position()); if (label < 0) return false
+        val o = java.io.FileOutputStream(p.fileDescriptor).channel; val v = java.nio.ByteBuffer.wrap(film.readBytes()); val n = v.remaining(); while (v.hasRemaining()) o.write(v, size + v.position()); o.force(false)
+        val t = java.nio.ByteBuffer.wrap(Xmp.moving(n, at).toByteArray(Charsets.UTF_8)); while (t.hasRemaining()) o.write(t, label + t.position().toLong()); true
     }
+    /** The film is in it. */
+    fun moves(u: Uri): Boolean = runCatching { r.openInputStream(u)!!.use { s -> val b = ByteArray(HEAD.toInt()); var n = 0; while (n < b.size) { val k = s.read(b, n, b.size - n); if (k < 0) break; n += k }; String(b, 0, n, Charsets.ISO_8859_1).contains("GCamera:MotionPhoto=\"1\"") } }.getOrDefault(false)
 
     fun bitmap(b: Bitmap, name: String, quality: Int, f: Facts, xmp: String? = null): Uri {
         val o = ByteArrayOutputStream(b.width * b.height / 3); check(b.compress(Bitmap.CompressFormat.JPEG, quality, o))
@@ -121,22 +131,32 @@ class Store(private val ctx: Context) {
     }
     fun delete(u: Uri) = runCatching { r.delete(u, null, null) > 0 }.getOrDefault(false)
 
-    companion object { const val FOLDER = "DCIM/Camera"; /** About one stop and a half above paper white. */ private const val SHINE = 2.8f }
+    companion object { const val FOLDER = "DCIM/Camera"; /** Labels stand at the start of the file. */ private const val HEAD = 262_144L; /** About one stop and a half above paper white. */ private const val SHINE = 2.8f }
 }
 
 /** The label that tells galleries to show a picture as a sphere. Pure. */
 object Xmp {
     fun sphere(fullW: Int, fullH: Int, left: Int, top: Int, w: Int, h: Int) = """<?xpacket begin="﻿" id="W5M0MpCehiHzreSzNTczkc9d"?><x:xmpmeta xmlns:x="adobe:ns:meta/"><rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#"><rdf:Description rdf:about="" xmlns:GPano="http://ns.google.com/photos/1.0/panorama/" GPano:UsePanoramaViewer="True" GPano:ProjectionType="equirectangular" GPano:StitchingSoftware="Yet Another Camera" GPano:FullPanoWidthPixels="$fullW" GPano:FullPanoHeightPixels="$fullH" GPano:CroppedAreaLeftPixels="$left" GPano:CroppedAreaTopPixels="$top" GPano:CroppedAreaImageWidthPixels="$w" GPano:CroppedAreaImageHeightPixels="$h"/></rdf:RDF></x:xmpmeta><?xpacket end="r"?>"""
 
-    /** The label of a moving photo, as Google describes it. @param size of the film, @param at where the photo stands in it, in microseconds */
-    fun moving(size: Int, at: Long) = """<?xpacket begin="\uFEFF" id="W5M0MpCehiHzreSzNTczkc9d"?><x:xmpmeta xmlns:x="adobe:ns:meta/"><rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#"><rdf:Description rdf:about="" xmlns:GCamera="http://ns.google.com/photos/1.0/camera/" xmlns:Container="http://ns.google.com/photos/1.0/container/" xmlns:Item="http://ns.google.com/photos/1.0/container/item/" GCamera:MotionPhoto="1" GCamera:MotionPhotoVersion="1" GCamera:MotionPhotoPresentationTimestampUs="$at" GCamera:MicroVideo="1" GCamera:MicroVideoVersion="1" GCamera:MicroVideoOffset="$size" GCamera:MicroVideoPresentationTimestampUs="$at"><Container:Directory><rdf:Seq><rdf:li rdf:parseType="Resource"><Container:Item Item:Mime="image/jpeg" Item:Semantic="Primary" Item:Length="0" Item:Padding="0"/></rdf:li><rdf:li rdf:parseType="Resource"><Container:Item Item:Mime="video/mp4" Item:Semantic="MotionPhoto" Item:Length="$size" Item:Padding="0"/></rdf:li></rdf:Seq></Container:Directory></rdf:Description></rdf:RDF></x:xmpmeta><?xpacket end="r"?>""".replace("\\uFEFF", "\uFEFF")
+    /** The label of a moving photo, as Google describes it. @param size of the film, 0 when it is still to come, @param at where the photo stands in it, in microseconds */
+    fun moving(size: Int, at: Long) = wide("""<?xpacket begin="\uFEFF" id="W5M0MpCehiHzreSzNTczkc9d"?><x:xmpmeta xmlns:x="adobe:ns:meta/"><rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#"><rdf:Description rdf:about="" xmlns:GCamera="http://ns.google.com/photos/1.0/camera/" xmlns:Container="http://ns.google.com/photos/1.0/container/" xmlns:Item="http://ns.google.com/photos/1.0/container/item/" GCamera:MotionPhoto="${if (size > 0) 1 else 0}" GCamera:MotionPhotoVersion="1" GCamera:MotionPhotoPresentationTimestampUs="$at" GCamera:MicroVideo="${if (size > 0) 1 else 0}" GCamera:MicroVideoVersion="1" GCamera:MicroVideoOffset="$size" GCamera:MicroVideoPresentationTimestampUs="$at"><Container:Directory><rdf:Seq><rdf:li rdf:parseType="Resource"><Container:Item Item:Mime="image/jpeg" Item:Semantic="Primary" Item:Length="0" Item:Padding="0"/></rdf:li><rdf:li rdf:parseType="Resource"><Container:Item Item:Mime="video/mp4" Item:Semantic="MotionPhoto" Item:Length="$size" Item:Padding="0"/></rdf:li></rdf:Seq></Container:Directory></rdf:Description></rdf:RDF></x:xmpmeta><?xpacket end="w"?>""".replace("\\uFEFF", "\uFEFF"))
 
-    /** Puts it right after the start of a JPEG. */
+    private val ID = "http://ns.adobe.com/xap/1.0/\u0000".toByteArray(Charsets.ISO_8859_1)
+    /** Every label of a moving photo takes as many bytes, spaces included: it can be written again without moving the photo. */
+    private const val ROOM = 1600
+    private fun wide(x: String): String { val end = "<?xpacket end="; val n = ROOM - x.toByteArray(Charsets.UTF_8).size; require(n >= 0) { "the label is too long" }; return x.replace(end, " ".repeat(n) + end) }
+    /** Where the empty label of a photo starts, or -1. @param n how much of [head] was read */
+    fun place(head: ByteArray, n: Int): Int {
+        for (i in 0..n - ID.size - ROOM) { var k = 0; while (k < ID.size && head[i + k] == ID[k]) k++; if (k == ID.size && String(head, i + k, ROOM, Charsets.ISO_8859_1).contains("GCamera:MotionPhoto=\"0\"")) return i + k }
+        return -1
+    }
+
+    /** Puts it at the start of a JPEG, after what must come first: the JFIF segment, then the Exif one. */
     fun into(jpeg: ByteArray, xmp: String): ByteArray {
         require(jpeg.size > 4 && jpeg[0] == 0xFF.toByte() && jpeg[1] == 0xD8.toByte()) { "not a JPEG" }
-        val body = "http://ns.adobe.com/xap/1.0/\u0000".toByteArray(Charsets.ISO_8859_1) + xmp.toByteArray(Charsets.UTF_8); val n = body.size + 2; require(n < 65536)
-        // The JFIF segment, when there is one, must stay first.
-        var at = 2; if (jpeg[2] == 0xFF.toByte() && jpeg[3] == 0xE0.toByte()) at = 4 + ((jpeg[4].toInt() and 255) shl 8 or (jpeg[5].toInt() and 255))
+        val body = ID + xmp.toByteArray(Charsets.UTF_8); val n = body.size + 2; require(n < 65536); var at = 2
+        for (m in intArrayOf(0xE0, 0xE1)) if (at + 8 < jpeg.size && jpeg[at] == 0xFF.toByte() && jpeg[at + 1] == m.toByte() && (m == 0xE0 || String(jpeg, at + 4, 4, Charsets.ISO_8859_1) == "Exif")) at += 2 + ((jpeg[at + 2].toInt() and 255) shl 8 or (jpeg[at + 3].toInt() and 255))
+        require(at <= jpeg.size) { "not a whole JPEG" }
         return jpeg.copyOfRange(0, at) + byteArrayOf(0xFF.toByte(), 0xE1.toByte(), (n shr 8).toByte(), n.toByte()) + body + jpeg.copyOfRange(at, jpeg.size)
     }
 }
