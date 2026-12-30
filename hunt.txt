@@ -1,0 +1,143 @@
+Wed Dec 30 09:24:44 UTC 2026, build 63, sdk_gphone64_x86_64 sdk_gphone64_x86_64-userdebug 15 AE3A.240806.043 12960925 dev-keys, bad before: 0
+--- the shell says
+uid 2000, Android 15
+cameras: listed [1, 10], answering [1, 4, 5, 10]
+[camera.enable_landscape_to_portrait]: [true]
+[debug.tracing.battery_stats.camera]: [0]
+[init.svc.cameraserver]: [running]
+[ro.boot.qemu.camera_hq_edge_processing]: [0]
+[ro.boot.qemu.camera_protocol_ver]: [1]
+[vendor.qemu.sf.fake_camera]: [front]
+
+== Service global info: ==
+
+Number of camera devices: 2
+Number of normal camera devices: 2
+Number of public camera devices visible to API1: 2
+    Device 0 maps to "1"
+    Device 1 maps to "10"
+Active Camera Clients:
+[]
+Allowed user IDs: 0
+
+== Camera service events log (most recent at top): ==
+  12-30 09:24:44 : DISCONNECT device 10 client for package io.github.joynix28.camera (PID 23786)
+  12-30 09:24:37 : CONNECT device 10 client for package io.github.joynix28.camera (PID 23786)
+  12-30 09:24:25 : DISCONNECT device 10 client for package io.github.joynix28.camera (PID 23288)
+  12-30 09:23:54 : CONNECT device 10 client for package io.github.joynix28.camera (PID 23288)
+  12-30 09:23:54 : DISCONNECT device 10 client for package io.github.joynix28.camera (PID 23288)
+  12-30 09:23:44 : CONNECT device 10 client for package io.github.joynix28.camera (PID 23288)
+  12-30 09:23:40 : CONNECT device 10 client for package io.github.joynix28.camera (PID 23288)
+  12-30 09:23:40 : DISCONNECT device 10 client for package io.github.joynix28.camera (PID 23288)
+  12-30 09:23:39 : CONNECT device 10 client for package io.github.joynix28.camera (PID 23288)
+  12-30 09:23:39 : DISCONNECT device 10 client for package io.github.joynix28.camera (PID 23288)
+  12-30 09:23:38 : CONNECT device 10 client for package io.github.joynix28.camera (PID 23288)
+  12-30 09:23:37 : DISCONNECT device 10 client for package io.github.joynix28.camera (PID 23288)
+  12-30 09:23:35 : CONNECT device 10 client for package io.github.joynix28.camera (PID 23288)
+  12-30 09:23:35 : DISCONNECT device 10 client for package io.github.joynix28.camera (PID 23288)
+  12-30 09:23:32 : CONNECT device 10 client for package io.github.joynix28.camera (PID 23288)
+  12-30 09:23:32 : DISCONNECT device 10 client for package io.github.joynix28.camera (PID 23288)
+  12-30 09:23:30 : CONNECT device 10 client for package io.github.joynix28.camera (PID 23288)
+  12-30 09:23:30 : DISCONNECT device 10 client for package io.github.joynix28.camera (PID 23288)
+  12-30 09:23:27 : CONNECT device 10 client for package io.github.joynix28.camera (PID 23288)
+  12-30 09:23:27 : DISCONNECT device 10 client for package io.github.joynix28.camera (PID 23288)
+  12-30 09:23:25 : CONNECT device 10 client for package io.github.joynix28.camera (PID 23288)
+  12-30 09:23:25 : DISCONNECT device 10 client for package io.github.joynix28.camera (PID 23288)
+  12-30 09:23:14 : CONNECT device 10 client for package io.github.joynix28.camera (PID 23288)
+  12-30 09:23:10 : DISCONNECT device 10 client for package io.github.joynix28.camera (PID 0)
+  12-30 09:23:10 : DIED client(s) with PID 485, reason: (Binder died unexpectedly)
+  12-30 09:22:38 : CONNECT device 10 client for package io.github.joynix28.camera (PID 9363)
+  12-30 09:21:30 : DISCONNECT device 10 client for package io.github.joynix28.camera (PID 9363)
+  12-30 09:20:46 : CONNECT device 10 client for package io.github.joynix28.camera (PID 9363)
+  12-30 09:20:46 : DISCONNECT device 10 client for package io.github.joynix28.camera (PID 9363)
+  12-30 09:20:23 : CONNECT device 10 client for package io.github.joynix28.camera (PID 9363)
+  12-30 09:20:23 : DISCONNECT device 10 client for package io.github.joynix28.camera (PID 9363)
+  12-30 09:19:51 : CONNECT device 10 client for package io.github.joynix28.camera (PID 9363)
+  12-30 09:19:51 : DISCONNECT device 10 client for package io.github.joynix28.camera (PID 9363)
+  12-30 09:19:17 : CONNECT device 10 client for package io.github.joynix28.camera (PID 9363)
+  12-30 09:19:17 : DISCONNECT device 10 client for package io.github.joynix28.camera (PID 9363)
+  12-30 09:18:23 : CONNECT device 10 client for package io.github.joynix28.camera (PID 9363)
+  12-30 09:18:23 : DISCONNECT device 1 client for package io.github.joynix28.camera (PID 9363)
+  12-30 09:18:04 : CONNECT device 1 client for package io.github.joynix28.camera (PID 9363)
+  12-30 09:18:04 : DISCONNECT device 10 client for package io.github.joynix28.camera (PID 9363)
+  12-30 09:17:53 : CONNECT device 10 client for package io.github.joynix28.camera (PID 9363)
+  12-30 09:17:53 : DISCONNECT device 10 client for package io.github.joynix28.camera (PID 9363)
+  12-30 09:17:34 : CONNECT device 10 client for package io.github.joynix28.camera (PID 9363)
+  12-30 09:17:33 : DISCONNECT device 1 client for package io.github.joynix28.camera (PID 9363)
+  12-30 09:17:33 : DISCONNECT device 10 client for package io.github.joynix28.camera (PID 9363)
+  12-30 09:17:30 : CONNECT device 1 client for package io.github.joynix28.camera (PID 9363)
+  12-30 09:17:30 : CONNECT device 10 client for package io.github.joynix28.camera (PID 9363)
+  12-30 09:17:30 : DISCONNECT device 1 client for package io.github.joynix28.camera (PID 9363)
+  12-30 09:17:30 : DISCONNECT device 10 client for package io.github.joynix28.camera (PID 9363)
+  12-30 09:17:23 : CONNECT device 1 client for package io.github.joynix28.camera (PID 9363)
+  12-30 09:17:23 : CONNECT device 10 client for package io.github.joynix28.camera (PID 9363)
+  12-30 09:17:23 : DISCONNECT device 10 client for package io.github.joynix28.camera (PID 9363)
+  12-30 09:17:16 : CONNECT device 10 client for package io.github.joynix28.camera (PID 9363)
+  12-30 09:17:16 : DISCONNECT device 1 client for package io.github.joynix28.camera (PID 9363)
+  12-30 09:17:16 : DISCONNECT device 10 client for package io.github.joynix28.camera (PID 9363)
+  12-30 09:17:13 : CONNECT device 1 client for package io.github.joynix28.camera (PID 9363)
+  12-30 09:17:13 : CONNECT device 10 client for package io.github.joynix28.camera (PID 9363)
+  12-30 09:17:13 : DISCONNECT device 1 client for package io.github.joynix28.camera (PID 9363)
+  12-30 09:17:13 : DISCONNECT device 10 client for package io.github.joynix28.camera (PID 9363)
+  12-30 09:17:06 : CONNECT device 1 client for package io.github.joynix28.camera (PID 9363)
+  12-30 09:17:06 : CONNECT device 10 client for package io.github.joynix28.camera (PID 9363)
+  12-30 09:17:05 : DISCONNECT device 1
+
+cameras: [1, 10]
+--- camera 1 knows 16 names; what it says, when no other said the same before
+  com.google.hal.logicalcamera.DefaultPhysicalCamId = i[5]
+  com.google.internal.hdrplus.PayloadFrames = i[0]
+
+--- camera 10 knows 0 names; what it says, when no other said the same before
+
+--- 16 settings of the maker
+com.google.hal.logicalcamera.DefaultPhysicalCamId i
+com.google.pixel.experimental2016.3a.hybrid_ae_enable i
+com.google.pixel.experimental2017.request.disable_hdrplus b
+com.google.internal.hdrplus.PayloadFrames i
+com.google.internal.ProcessingMode b
+com.google.internal.thermal_throttling b
+com.google.internal.OutputIntent b
+com.google.internal.AvailableNonWarpedYuvSizes i
+com.google.internal.NonWarpedYuvStreamId i
+com.google.pixel.experimental2019.SensorModeFullFov b
+com.google.internal.NonWarpedCropRegion i
+com.google.internal.hdr.UsageMode b
+com.google.internal.SwDenoiseEnabled b
+com.google.internal.VideoSwDenoiseEnabled b
+com.google.internal.Video60to30FPSThermalThrottle b
+com.google.internal.VideoFpsThrottle b
+doors: {10=(10, null), 1=(1, null)}
+--- photo.10, 3 ways
+camera 10 mode 0x0 2560x1920 JPEG usage 0x100003: yes, 396 ms, light 87, detail 0,57
+--- film.10.2160.60, 1 ways
+camera 10 mode 0x0 3840x2160 PRIVATE 60/s: no, too slow 30,0/s
+--- film.10.4320.30, 1 ways
+camera 10 mode 0x0 7680x4320 PRIVATE 30/s: no, too slow 20,3/s
+--- film.10.4320.24, 1 ways
+camera 10 mode 0x0 7680x4320 PRIVATE 24/s: no, too slow 21,5/s
+--- film.10.2160.120, 1 ways
+camera 10 mode 0x0 3840x2160 PRIVATE 120/s: no, too slow 30,0/s
+--- the same way, other formats
+camera 10 mode 0x0 2560x1920 YUV usage 0x100003: yes, 348 ms, light 87, detail 0,50
+camera 10 mode 0x0 2560x1920 RAW usage 0x100003: yes, 456 ms, light 121, detail 0,53
+camera 10 mode 0x0 2560x1920 RAW10 usage 0x100003: no, session refused
+--- as the shell, film.10.2160.60: no, too slow 30,0/s
+--- the driver's journal
+12-30 09:24:44.963 W/io.github.joynix28.camera:eyes(23876): Unexpected CPU variant for x86: x86_64.
+12-30 09:24:44.963 W/io.github.joynix28.camera:eyes(23876): Known variants: atom, sandybridge, silvermont, goldmont, goldmont-plus, goldmont-without-sha-xsaves, tremont, kabylake, default
+12-30 09:24:44.965 W/io.github.joynix28.camera:eyes(23876): ClassLoaderContext shared library size mismatch. Expected=2, found=0 (PCL[]{PCL[/system_ext/framework/androidx.window.extensions.jar*1060046784]#PCL[/system_ext/framework/androidx.
+12-30 09:24:45.066 W/io.github.joynix28.camera:eyes(23876): unable to execute idmap2: Permission denied
+12-30 09:24:45.516 W/cameraserver(  485): createSurfaceFromGbp: Camera 10 with consumer usage flag: 2304: Forcing asynchronous mode forstream
+12-30 09:24:57.408 W/CameraService_proxy(  562): Unknown extension type: -1
+12-30 09:24:58.707 E/AidlCamera3-Device(  485): configureStreams: Stream 1: DataSpace override not allowed for format 0x20
+12-30 09:25:00.078 E/camera.provider.ranchu(  372): QemuCamera:overrideStreamParams:157 failure: kErrorBadFormat
+12-30 09:25:00.078 E/camera.provider.ranchu(  372): CameraDeviceSession:configureStreamsStatic:403 unexpected format=0x25
+12-30 09:25:00.078 E/AidlCamera3-Device(  485): configureStreams: Transaction error: 
+12-30 09:25:00.078 E/Camera3-Device(  485): Camera 10: configureStreamsLocked: Set of requested inputs/outputs not supported by HAL
+12-30 09:25:00.078 E/CameraDeviceClient(  485): endConfigure: Camera 10: Unsupported set of inputs/outputs provided
+12-30 09:25:00.078 W/CameraDevice-JV-10(23786): Stream configuration failed due to: endConfigure:681: Camera 10: Unsupported set of inputs/outputs provided
+12-30 09:25:00.078 E/CameraCaptureSession(23786): Session 0: Failed to create capture session; configuration failed
+12-30 09:25:00.078 E/camera_metadata(  485): validate_camera_metadata_structure: metadata is null!
+12-30 09:25:00.078 E/Camera2-Metadata(  485): acquire: Failed to validate metadata structure 0x0
+found 1 in 18 s
