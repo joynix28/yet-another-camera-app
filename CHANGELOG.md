@@ -17,3 +17,6 @@ Effects repaired on real phones: the graphics chip refused to draw and the scree
 
 Chaque version a son numéro, et *Réglages → Mise à jour* demande à GitHub s'il y en a une plus récente (seulement quand on touche la ligne). Déclencheur dans le panneau Effets ; galerie avec date, objectif et réglages de chaque photo.
 Each build has its number, and *Settings → Update* asks GitHub for a newer one (only when touched). A shutter inside the panel of effects; the gallery shows the date, the lens and the settings of each photo.
+
+Les effets s'affichent dès le premier toucher, et en choisir un ne relance plus la caméra en mode Xiaomi. Une photo animée reste une photo entière pendant que son film s'y ajoute. Curseurs plus fins, avec le zéro facile à retrouver ; toutes les familles d'effets visibles d'un coup.
+Effects show at the first touch, and choosing one no longer starts the camera again with Xiaomi's processing. A moving photo stays a whole photo while its film is being added. Thinner sliders whose zero is easy to find; every family of effects in sight.
