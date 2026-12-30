@@ -45,7 +45,8 @@ struct Brush { const char* name; bool table; float vignette, grain, blur, smooth
 
 int main(int argc, char** argv) {
     dir = argv[1]; plugsOf("painter"); const char* album = argc > 2 ? argv[2] : nullptr;
-    auto of = (PFNEGLGETPLATFORMDISPLAYEXTPROC)eglGetProcAddress("eglGetPlatformDisplayEXT"); EGLDisplay d = of ? of(EGL_PLATFORM_SURFACELESS_MESA, EGL_DEFAULT_DISPLAY, nullptr) : EGL_NO_DISPLAY; EGLint a, b; if (!eglInitialize(d, &a, &b)) { puts("no graphics driver here: skipped"); return 0; }
+    auto of = (PFNEGLGETPLATFORMDISPLAYEXTPROC)eglGetProcAddress("eglGetPlatformDisplayEXT"); // ANGLE, the driver of Chrome and of some recent phones, when the test is linked with it.
+    const EGLint chrome[] = {0x3203, 0x3450, 0x3209, 0x3487, 0x348F, 0x34A5, EGL_NONE}; EGLDisplay d = !of ? EGL_NO_DISPLAY : getenv("ANGLE") ? of(0x3202, EGL_DEFAULT_DISPLAY, chrome) : of(EGL_PLATFORM_SURFACELESS_MESA, EGL_DEFAULT_DISPLAY, nullptr); EGLint a, b; if (!eglInitialize(d, &a, &b)) { puts("no graphics driver here: skipped"); return 0; }
     const int W = 540, H = 720; EGLint want[] = {EGL_SURFACE_TYPE, EGL_PBUFFER_BIT, EGL_RENDERABLE_TYPE, EGL_OPENGL_ES2_BIT, EGL_RED_SIZE, 8, EGL_GREEN_SIZE, 8, EGL_BLUE_SIZE, 8, EGL_ALPHA_SIZE, 8, EGL_NONE}; EGLConfig c; EGLint n; eglChooseConfig(d, want, &c, 1, &n); eglBindAPI(EGL_OPENGL_ES_API);
     EGLint two[] = {EGL_CONTEXT_CLIENT_VERSION, 2, EGL_NONE}; EGLContext x = eglCreateContext(d, c, nullptr, two); EGLint size[] = {EGL_WIDTH, W, EGL_HEIGHT, H, EGL_NONE}; EGLSurface s = eglCreatePbufferSurface(d, c, size); eglMakeCurrent(d, s, s, x); printf("     %s\n", glGetString(GL_RENDERER));
     if (!strstr((const char*)glGetString(GL_EXTENSIONS), "GL_OES_EGL_image_external")) { puts("no camera textures here: skipped"); return 0; }
