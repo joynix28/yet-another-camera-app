@@ -13,16 +13,17 @@ import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.calculatePan
 import androidx.compose.foundation.gestures.calculateZoom
 import androidx.compose.foundation.gestures.detectTapGestures
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
@@ -53,6 +54,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
@@ -73,6 +76,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.ByteArrayOutputStream
+import kotlin.math.roundToInt
 
 /** Reads a picture, upright, no larger than asked. */
 fun read(ctx: Context, u: Uri, most: Int): Bitmap = ImageDecoder.decodeBitmap(ImageDecoder.createSource(ctx.contentResolver, u)) { d, i, _ -> d.allocator = ImageDecoder.ALLOCATOR_SOFTWARE; val m = maxOf(i.size.width, i.size.height); if (m > most) { val k = most / m.toFloat(); d.setTargetSize((i.size.width * k).toInt(), (i.size.height * k).toInt()) } }
@@ -88,19 +92,38 @@ fun ReviewScreen(deck: Deck, back: () -> Unit) {
         if (l.isEmpty()) { Column(Modifier.align(Alignment.Center).padding(40.dp), Arrangement.spacedBy(10.dp), Alignment.CenterHorizontally) { Glyph(R.drawable.ic_photo, 44.dp, Ink.faint); Say(stringResource(R.string.no_photos), size = 17, color = Ink.soft) } }
         val pager = rememberPagerState { l.size }; val now = l.getOrNull(pager.currentPage); LaunchedEffect(pager.currentPage) { sphere = false; sure = false }
         HorizontalPager(pager, Modifier.fillMaxSize(), pageSpacing = 14.dp, key = { l[it].uri.toString() }, userScrollEnabled = !sphere) { i -> Shown(l[i], sphere && i == pager.currentPage) }
-        Row(Modifier.fillMaxWidth().statusBarsPadding().padding(10.dp), Arrangement.SpaceBetween, Alignment.CenterVertically) { RoundButton(R.drawable.ic_back, stringResource(R.string.back), turns = false, onClick = back); Row(verticalAlignment = Alignment.CenterVertically) { if (l.isNotEmpty()) Say("${pager.currentPage + 1} / ${l.size}", size = 14, color = Ink.soft); Spacer(Modifier.width(14.dp)); Chip(stringResource(R.string.rt_other), false, icon = R.drawable.ic_photo) { pick.launch(androidx.activity.result.PickVisualMediaRequest(androidx.activity.result.contract.ActivityResultContracts.PickVisualMedia.ImageAndVideo)) } }; if (now != null) RoundButton(R.drawable.ic_open, stringResource(R.string.open_gallery), turns = false) { runCatching { ctx.startActivity(Intent(Intent.ACTION_VIEW).setDataAndType(now.uri, if (now.film) "video/*" else "image/*").addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)) } } else Spacer(Modifier.width(48.dp)) }
-        if (now != null) Row(Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = 18.dp).horizontalScroll(rememberScrollState()).padding(horizontal = 18.dp), Arrangement.spacedBy(10.dp)) {
-            if (now.sphere) Chip(stringResource(if (sphere) R.string.see_flat else R.string.see_sphere), sphere, icon = R.drawable.ic_globe) { sphere = !sphere }
-            if (!now.sphere) Chip(stringResource(R.string.effects), true, icon = R.drawable.ic_palette) { touch = now.uri to now.film }
-            if (!now.film) Chip(stringResource(R.string.ai_edit), true, icon = R.drawable.ic_wand, colour = Ink.mint) { ai = now }
-            Chip(stringResource(R.string.share), false, icon = R.drawable.ic_share) { ctx.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType(if (now.film) "video/*" else "image/*").putExtra(Intent.EXTRA_STREAM, now.uri).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION), null)) }
-            Chip(stringResource(if (sure) R.string.delete_sure else R.string.delete), sure, icon = R.drawable.ic_trash, colour = Ink.red) { if (!sure) sure = true else scope.launch { withContext(Dispatchers.IO) { deck.store.delete(now.uri) }; sure = false; again++ } }
+        Row(Modifier.fillMaxWidth().background(Brush.verticalGradient(listOf(Color(0xB3000000), Color.Transparent))).statusBarsPadding().padding(10.dp), verticalAlignment = Alignment.CenterVertically) {
+            RoundButton(R.drawable.ic_back, stringResource(R.string.back), turns = false, onClick = back)
+            Column(Modifier.weight(1f).padding(horizontal = 8.dp)) { if (now != null) { Say(android.text.format.DateUtils.formatDateTime(ctx, now.time, android.text.format.DateUtils.FORMAT_SHOW_DATE or android.text.format.DateUtils.FORMAT_SHOW_TIME or android.text.format.DateUtils.FORMAT_ABBREV_ALL or android.text.format.DateUtils.FORMAT_NO_YEAR), size = 14, weight = FontWeight.SemiBold, lines = 1); Say("${pager.currentPage + 1} / ${l.size}", size = 12, color = Ink.soft, lines = 1) } }
+            Chip(stringResource(R.string.rt_other), false, icon = R.drawable.ic_photo) { pick.launch(androidx.activity.result.PickVisualMediaRequest(androidx.activity.result.contract.ActivityResultContracts.PickVisualMedia.ImageAndVideo)) }
+            if (now != null) RoundButton(R.drawable.ic_open, stringResource(R.string.open_gallery), turns = false) { runCatching { ctx.startActivity(Intent(Intent.ACTION_VIEW).setDataAndType(now.uri, if (now.film) "video/*" else "image/*").addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)) } }
+        }
+        if (now != null) Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth().background(Brush.verticalGradient(listOf(Color.Transparent, Color(0xCC000000)))).navigationBarsPadding().padding(start = 12.dp, end = 12.dp, top = 24.dp, bottom = 8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+            val about by produceState("", now.uri) { value = ""; value = withContext(Dispatchers.IO) { about(deck, now) } }
+            Say(about, Modifier.padding(bottom = 8.dp), 12, Ink.soft, lines = 1)
+            Row(Modifier.fillMaxWidth()) {
+                if (now.sphere) Act(R.drawable.ic_globe, stringResource(if (sphere) R.string.see_flat else R.string.see_sphere), if (sphere) Ink.sun else Ink.white) { sphere = !sphere }
+                if (!now.sphere) Act(R.drawable.ic_palette, stringResource(R.string.effects), Ink.sun) { touch = now.uri to now.film }
+                if (!now.film) Act(R.drawable.ic_wand, stringResource(R.string.ai_edit), Ink.mint) { ai = now }
+                Act(R.drawable.ic_share, stringResource(R.string.share)) { ctx.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType(if (now.film) "video/*" else "image/*").putExtra(Intent.EXTRA_STREAM, now.uri).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION), null)) }
+                Act(R.drawable.ic_trash, stringResource(if (sure) R.string.delete_sure else R.string.delete), if (sure) Ink.red else Ink.white) { if (!sure) sure = true else scope.launch { withContext(Dispatchers.IO) { deck.store.delete(now.uri) }; sure = false; again++ } }
+            }
         }
     }
     Box(Modifier.fillMaxSize().statusBarsPadding().padding(top = 70.dp), Alignment.TopCenter) { Redoing(deck, Modifier) }
     touch?.let { (u, f) -> RetouchScreen(deck, u, f, { touch = null }) { again++ } }
     ai?.let { x -> EditSheet(deck, x, { ai = null }) { again++ } }
 }
+
+/** What can be done with the picture: all in sight, whatever the language. */
+@Composable
+private fun RowScope.Act(icon: Int, name: String, colour: Color = Ink.white, onClick: () -> Unit) = Column(Modifier.weight(1f).springy(.05f).clip(RoundedCornerShape(16.dp)).tap(name, onClick = onClick).padding(vertical = 8.dp), horizontalAlignment = Alignment.CenterHorizontally) { Glyph(icon, 24.dp, colour); Spacer(Modifier.height(6.dp)); Say(name, size = 12, color = colour, weight = FontWeight.SemiBold, lines = 1) }
+
+/** Its size, then how it was taken. */
+private fun about(deck: Deck, x: Shotted): String = runCatching {
+    val points = x.w.toLong() * x.h; val size = if (points <= 0) null else if (x.film) "${maxOf(x.w, x.h)} × ${minOf(x.w, x.h)}" else if (points < 950_000) "${x.w} × ${x.h}" else (points / 1e6).let { if (it < 9.95) "%.1f MP".format(it) else "${it.roundToInt()} MP" }
+    listOfNotNull(size, if (x.film) null else io.github.joynix28.camera.save.Borders.numbers(deck.redo.facts(x.uri, x.time)).takeIf { it.isNotEmpty() }).joinToString("   ")
+}.getOrDefault("")
 
 @Composable
 private fun Shown(x: Shotted, sphere: Boolean) {

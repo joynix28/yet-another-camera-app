@@ -14,3 +14,6 @@ After the first trials on a Xiaomi 15: changes of mode and quality no longer blo
 
 Effets réparés sur les vrais téléphones : la puce graphique refusait de dessiner et l'écran restait noir, ce qu'aucun émulateur ne montrait. Ils sont maintenant essayés sur un pilote graphique strict à chaque compilation, et l'appli vérifie elle-même ce qu'elle affiche. Nouveau : effets en double caméra, panorama, 360° et ralenti ; retouche des photos et vidéos déjà prises ; cadres et signature ; « Tout essayer » dans les réglages.
 Effects repaired on real phones: the graphics chip refused to draw and the screen stayed black, which no emulator showed. They now run on a strict graphics driver at every build, and the app checks what it displays. New: effects with two cameras, panoramas, 360° and slow motion; effects on photos and films already taken; frames and a signature; "Try everything" in the settings.
+
+Chaque version a son numéro, et *Réglages → Mise à jour* demande à GitHub s'il y en a une plus récente (seulement quand on touche la ligne). Déclencheur dans le panneau Effets ; galerie avec date, objectif et réglages de chaque photo.
+Each build has its number, and *Settings → Update* asks GitHub for a newer one (only when touched). A shutter inside the panel of effects; the gallery shows the date, the lens and the settings of each photo.

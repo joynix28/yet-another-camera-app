@@ -23,7 +23,7 @@
     <string name="coach_wait">Je regarde ta photo…</string>
     <string name="copy">Copier</string>
     <string name="delete">Supprimer</string>
-    <string name="delete_sure">Vraiment supprimer ?</string>
+    <string name="delete_sure">Vraiment ?</string>
     <string name="duo_all">3 films : ensemble + séparés</string>
     <string name="duo_inset">Incrustée</string>
     <string name="duo_one">1 film</string>
@@ -384,7 +384,7 @@
     <string name="rt_wrong">Ce fichier est illisible.</string>
     <string name="rt_film">Une image de la vidéo. Elle est peinte en entier à l’enregistrement, et l’originale reste.</string>
     <string name="rt_going">Effet sur la vidéo : %1$d %%</string>
-    <string name="rt_other">En ouvrir une autre</string>
+    <string name="rt_other">Une autre</string>
     <string name="fx_frame">Cadre</string>
     <string name="fr_caption">Légende</string>
     <string name="fr_instant">Instantané</string>
