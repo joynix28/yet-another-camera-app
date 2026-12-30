@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -103,8 +104,10 @@ private fun Snap(deck: Deck, mode: Mode) { val view = LocalView.current
     androidx.compose.foundation.Canvas(Modifier.size(38.dp).springy(.08f).tap(stringResource(if (mode.films) R.string.film else R.string.shoot)) { view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP); deck.shutter() }) { val t = 2.5.dp.toPx(); drawCircle(Ink.white, size.minDimension / 2 - t / 2, style = androidx.compose.ui.graphics.drawscope.Stroke(t)); drawCircle(if (mode.films) Ink.red else Ink.white, size.minDimension / 2 - 5.dp.toPx()) }
 }
 
+/** Every family of effects in sight, each with its name. */
 @Composable
-internal fun Tabs(tabs: List<Tab>, tab: Tab, modifier: Modifier, pick: (Tab) -> Unit) = Row(modifier.horizontalScroll(rememberScrollState())) { for (t in tabs) { val on = t == tab; Row(Modifier.follow(on).height(38.dp).springy(.05f).clip(CircleShape).background(if (on) Ink.raised else Color.Transparent).tap(stringResource(t.title)) { pick(t) }.padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) { Glyph(t.icon, 17.dp, if (on) Ink.sun else Ink.soft); Spacer(Modifier.width(6.dp)); Say(stringResource(t.title), size = 13, color = if (on) Ink.white else Ink.soft, weight = FontWeight.SemiBold, lines = 1) } } }
+internal fun Tabs(tabs: List<Tab>, tab: Tab, modifier: Modifier, pick: (Tab) -> Unit) = Row(modifier.horizontalScroll(rememberScrollState()), Arrangement.spacedBy(2.dp)) { for (t in tabs) { val on = t == tab; val n = stringResource(t.title)
+    Column(Modifier.follow(on).height(46.dp).widthIn(min = 42.dp).springy(.05f).clip(RoundedCornerShape(15.dp)).background(if (on) Ink.raised else Color.Transparent).tap(n) { pick(t) }.padding(horizontal = 5.dp), Arrangement.Center, Alignment.CenterHorizontally) { Glyph(t.icon, 19.dp, if (on) Ink.sun else Ink.soft); Spacer(Modifier.height(3.dp)); Say(n, size = 11, color = if (on) Ink.white else Ink.soft, weight = FontWeight.SemiBold, lines = 1) } } }
 
 /** One drawer of choices. @param mode null for a picture that was already taken */
 @Composable
@@ -173,15 +176,15 @@ private fun Mine(deck: Deck, d: Dress, mode: Mode?) { val s = deck.settings; val
 @Composable
 private fun Light(deck: Deck, s: Dress, mode: Mode?) { val ev by deck.ev.collectAsStateWithLifecycle(); val c = deck.lens()
     Column(Modifier.verticalScrollable()) {
-        if (mode != null && mode != Mode.DUO && c != null && c.evs.upper > c.evs.lower) Dial(stringResource(R.string.fx_exposure), "%+.1f".format(deck.evStops()), (ev - c.evs.lower).toFloat() / (c.evs.upper - c.evs.lower)) { deck.ev((c.evs.lower + it * (c.evs.upper - c.evs.lower)).roundToInt()) }
+        if (mode != null && mode != Mode.DUO && c != null && c.evs.upper > c.evs.lower) Dial(stringResource(R.string.fx_exposure), "%+.1f".format(deck.evStops()), (ev - c.evs.lower).toFloat() / (c.evs.upper - c.evs.lower), -c.evs.lower.toFloat() / (c.evs.upper - c.evs.lower)) { deck.ev((c.evs.lower + it * (c.evs.upper - c.evs.lower)).roundToInt()) }
         Dial(R.string.fx_shadows, s.shadows, -1f..1f); Dial(R.string.fx_lights, s.lights, -1f..1f); Dial(R.string.s_contrast, s.punch, -1f..1f); Dial(R.string.fx_saturation, s.colour, -1f..1f); Dial(R.string.fx_warmth, s.warm, -1f..1f)
         Row(Modifier.fillMaxWidth().padding(top = 6.dp), Arrangement.Center) { Chip(stringResource(R.string.reset), false) { if (mode != null) deck.release(); for (x in listOf(s.shadows, s.lights, s.punch, s.colour, s.warm)) x.value = 0f } }
     } }
 
 /** A name, a slider, a number. The middle, or zero, is easy to find again. */
 @Composable
-private fun Dial(title: Int, s: Setting<Float>, r: ClosedFloatingPointRange<Float>) { val v by s.flow.collectAsStateWithLifecycle(); val span = r.endInclusive - r.start; Dial(stringResource(title), (if (r.start < 0 && v > 0) "+" else "") + "${(v * 100).roundToInt()}", (v - r.start) / span) { x -> val n = r.start + x * span; s.value = if (kotlin.math.abs(n) < .04f) 0f else (n * 100).roundToInt() / 100f } }
+private fun Dial(title: Int, s: Setting<Float>, r: ClosedFloatingPointRange<Float>) { val v by s.flow.collectAsStateWithLifecycle(); val span = r.endInclusive - r.start; Dial(stringResource(title), (if (r.start < 0 && v > 0) "+" else "") + "${(v * 100).roundToInt()}", (v - r.start) / span, (-r.start / span).coerceIn(0f, 1f)) { x -> val n = r.start + x * span; s.value = if (kotlin.math.abs(n) < .04f) 0f else (n * 100).roundToInt() / 100f } }
 @Composable
-private fun Dial(title: String, number: String, v: Float, set: (Float) -> Unit) = Row(Modifier.fillMaxWidth().height(44.dp).padding(start = 20.dp, end = 16.dp), verticalAlignment = Alignment.CenterVertically) { Say(title, Modifier.width(96.dp), 13, Ink.soft, FontWeight.Medium, 1); Slide(v, Modifier.weight(1f), set); Say(number, Modifier.width(40.dp), 13, Ink.white, FontWeight.SemiBold, 1, TextStyle(textAlign = TextAlign.End)) }
+private fun Dial(title: String, number: String, v: Float, from: Float, set: (Float) -> Unit) = Row(Modifier.fillMaxWidth().height(44.dp).padding(start = 20.dp, end = 16.dp), verticalAlignment = Alignment.CenterVertically) { Say(title, Modifier.width(96.dp), 13, Ink.soft, FontWeight.Medium, 1); Slide(v, Modifier.weight(1f), from, set); Say(number, Modifier.width(40.dp), 13, Ink.white, FontWeight.SemiBold, 1, TextStyle(textAlign = TextAlign.End)) }
 
 internal val Style.title: Int get() = when (this) { Style.NATURAL -> R.string.y_natural; Style.VIBRANT -> R.string.y_vibrant; Style.VIVID -> R.string.y_vivid; Style.CLASSIC -> R.string.y_classic; Style.SOFT -> R.string.y_soft; Style.WARM -> R.string.y_warm; Style.COOL -> R.string.y_cool; Style.GOLD -> R.string.y_gold; Style.OWN -> R.string.y_own; Style.FILM -> R.string.y_film; Style.FILM_SUN -> R.string.y_film_sun; Style.FILM_SKIN -> R.string.y_film_skin; Style.FILM_SLIDE -> R.string.y_film_slide; Style.FILM_CHROME -> R.string.y_film_chrome; Style.FILM_GREEN -> R.string.y_film_green; Style.FILM_INSTANT -> R.string.y_film_instant; Style.FILM_LOMO -> R.string.y_film_lomo; Style.FILM_EXPIRED -> R.string.y_film_expired; Style.RETRO -> R.string.y_retro; Style.CINE -> R.string.y_cine; Style.CINE_DARK -> R.string.y_cine_dark; Style.CINE_DREAM -> R.string.y_cine_dream; Style.CINE_NEON -> R.string.y_cine_neon; Style.CINE_CODE -> R.string.y_cine_code; Style.CINE_DESERT -> R.string.y_cine_desert; Style.DREAMY -> R.string.y_dreamy; Style.FRESH -> R.string.y_fresh; Style.FOOD -> R.string.y_food; Style.SUNSET -> R.string.y_sunset; Style.BLUE_HOUR -> R.string.y_blue_hour; Style.AUTUMN -> R.string.y_autumn; Style.FOREST -> R.string.y_forest; Style.NORDIC -> R.string.y_nordic; Style.MILK_TEA -> R.string.y_milk_tea; Style.PEACH -> R.string.y_peach; Style.CANDY -> R.string.y_candy; Style.STREET -> R.string.y_street; Style.TOKYO -> R.string.y_tokyo; Style.BLACK_WHITE -> R.string.y_bw; Style.MONO_HARD -> R.string.y_mono_hard; Style.MONO_SOFT -> R.string.y_mono_soft; Style.SEPIA -> R.string.y_sepia; Style.MONO_BLUE -> R.string.y_mono_blue }

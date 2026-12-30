@@ -363,7 +363,7 @@
     <string name="s_points_text">Les capteurs donnent 12 millions de points aux applis. 25 et 50 sont dessinés à partir de plusieurs photos : plus de détails en bonne lumière, sans bouger.</string>
     <string name="own_camera">Appareil photo %1$s</string>
     <string name="own_camera_text">Pour ce que %1$s garde pour lui : le capteur 50 MP entier, la 4K à 60.</string>
-    <string name="fx_mine">Mes looks</string>
+    <string name="fx_mine">Looks</string>
     <string name="fx_keep">Garder</string>
     <string name="fx_drop_on">Touchez ce qui doit partir</string>
     <string name="fx_mine_text">Réglez le style, la lumière, le visage et la qualité à votre goût, puis gardez-les sous un nom.</string>
@@ -384,7 +384,7 @@
     <string name="rt_wrong">Ce fichier est illisible.</string>
     <string name="rt_film">Une image de la vidéo. Elle est peinte en entier à l’enregistrement, et l’originale reste.</string>
     <string name="rt_going">Effet sur la vidéo : %1$d %%</string>
-    <string name="rt_other">Une autre</string>
+    <string name="rt_other">Autre photo</string>
     <string name="fx_frame">Cadre</string>
     <string name="fr_caption">Légende</string>
     <string name="fr_instant">Instantané</string>

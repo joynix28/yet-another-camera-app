@@ -6,12 +6,12 @@ import android.content.Intent
 import android.net.Uri
 import android.os.SystemClock
 import android.view.HapticFeedbackConstants
-import android.view.SurfaceHolder
-import android.view.SurfaceView
-import android.view.WindowManager
 import android.view.PixelCopy
 import android.view.Surface
+import android.view.SurfaceHolder
+import android.view.SurfaceView
 import android.view.View
+import android.view.WindowManager
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.LocalActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -65,12 +65,10 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.Slider
-import androidx.compose.material3.SliderDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
@@ -82,6 +80,7 @@ import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -107,8 +106,10 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.semantics.progressBarRangeInfo
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.setProgress
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.IntOffset
@@ -132,12 +133,12 @@ import io.github.joynix28.camera.core.Mode
 import io.github.joynix28.camera.core.Ratio
 import io.github.joynix28.camera.core.Targets
 import io.github.joynix28.camera.core.TrailStyle
+import kotlin.math.abs
+import kotlin.math.roundToInt
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
-import kotlin.math.abs
-import kotlin.math.roundToInt
 
 @Composable
 fun CameraScreen(deck: Deck, here: Boolean, locked: Boolean, onReview: () -> Unit, onSettings: () -> Unit) {
@@ -386,7 +387,7 @@ private fun ProWheels(deck: Deck, mode: Mode) {
     val whites = listOf(null to auto, 2 to stringResource(R.string.wb_bulb), 3 to stringResource(R.string.wb_tube), 5 to stringResource(R.string.wb_sun), 6 to stringResource(R.string.wb_cloud), 8 to stringResource(R.string.wb_shade))
     Column(Modifier.fillMaxWidth().padding(top = 8.dp), Arrangement.spacedBy(6.dp)) {
         when (open) {
-            Wheel.LIGHT -> Slide((ev - c.evs.lower).toFloat() / (c.evs.upper - c.evs.lower).coerceAtLeast(1)) { deck.ev((c.evs.lower + it * (c.evs.upper - c.evs.lower)).roundToInt()) }
+            Wheel.LIGHT -> Slide((ev - c.evs.lower).toFloat() / (c.evs.upper - c.evs.lower).coerceAtLeast(1), from = -c.evs.lower.toFloat() / (c.evs.upper - c.evs.lower).coerceAtLeast(1)) { deck.ev((c.evs.lower + it * (c.evs.upper - c.evs.lower)).roundToInt()) }
             Wheel.ISO -> Choices(listOf(null) + Exposure.isos(c.isos!!.lower..c.isos.upper), h.iso, { it?.toString() ?: auto }) { deck.hand(h.copy(iso = it)) }
             Wheel.TIME -> Choices(listOf(null) + (if (mode == Mode.CINEMA) listOf(1_000_000_000L / 48) else emptyList()) + Exposure.times(c.times!!.lower..(if (mode == Mode.CINEMA) minOf(c.times.upper, 1_000_000_000L / 24) else c.times.upper)), h.time, { if (it == 1_000_000_000L / 48) "180° · 1/48" else it?.let(Exposure::words) ?: auto }) { deck.hand(h.copy(time = it)) }
             Wheel.FOCUS -> Row(verticalAlignment = Alignment.CenterVertically) { Chip(auto, h.focus == null, Modifier.padding(start = 14.dp)) { deck.hand(h.copy(focus = null)) }; Slide(1 - kotlin.math.sqrt((h.focus ?: r.focus) / c.nearest.coerceAtLeast(.1f)).coerceIn(0f, 1f)) { deck.hand(h.copy(focus = (1 - it) * (1 - it) * c.nearest)) } }
@@ -409,7 +410,21 @@ private fun ProWheels(deck: Deck, mode: Mode) {
 @Composable fun lensName(deck: Deck, c: io.github.joynix28.camera.cam.Cam): String { val m = deck.rig.main?.mm ?: 24f; val f = c.mm / m; return stringResource(if (c.front) R.string.lens_front else if (f < .8f) R.string.lens_wide else if (f > 1.4f) R.string.lens_tele else R.string.lens_main)}
 @Composable private fun Cell(name: String, value: String, open: Boolean, set: Boolean, onClick: () -> Unit) = Column(Modifier.widthIn(min = 62.dp).springy(.05f).clip(RoundedCornerShape(14.dp)).background(if (open) Ink.raised else Color.Transparent).tap("$name $value", onClick = onClick).padding(horizontal = 10.dp, vertical = 7.dp), horizontalAlignment = Alignment.CenterHorizontally) { Say(name, size = 11, color = Ink.soft, lines = 1); Say(value, size = 14, color = if (set) Ink.sun else Ink.white, weight = FontWeight.SemiBold, lines = 1) }
 @Composable private fun <T> Choices(all: List<T>, now: T, name: (T) -> String, set: (T) -> Unit) = Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 14.dp), Arrangement.spacedBy(6.dp)) { for (x in all) Chip(name(x), x == now) { set(x) } }
-@Composable fun Slide(v: Float, modifier: Modifier = Modifier, set: (Float) -> Unit) = Slider(v, set, modifier.padding(horizontal = 20.dp).height(44.dp), colors = SliderDefaults.colors(Ink.sun, Ink.sun, inactiveTrackColor = Ink.raised))
+/** A thin line to slide along. It fills from [from]: where zero is. A light tap in the hand when passing over it. */
+@Composable
+fun Slide(v: Float, modifier: Modifier = Modifier, from: Float = 0f, set: (Float) -> Unit) {
+    val say by rememberUpdatedState(set); val now by rememberUpdatedState(v.coerceIn(0f, 1f)); val view = LocalView.current; var held by remember { mutableStateOf(false) }; val big by animateFloatAsState(if (held) 1f else 0f, spring(.6f, 700f), label = "thumb"); val middle = from > 0f && from < 1f
+    fun go(x: Float) { val was = now; val to = x.coerceIn(0f, 1f); say(to); if (middle && was != from && (was - from) * (to - from) <= 0) view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK) }
+    Canvas(modifier.padding(horizontal = 14.dp).fillMaxWidth().height(44.dp).semantics { progressBarRangeInfo = androidx.compose.ui.semantics.ProgressBarRangeInfo(now, 0f..1f); setProgress { say(it.coerceIn(0f, 1f)); true } }
+        .pointerInput(from) { val e = 11.dp.toPx(); detectTapGestures { go((it.x - e) / (size.width - 2 * e)) } }
+        .pointerInput(from) { val e = 11.dp.toPx(); detectHorizontalDragGestures({ held = true }, { held = false }, { held = false }) { c, _ -> c.consume(); go((c.position.x - e) / (size.width - 2 * e)) } }) {
+        val e = 11.dp.toPx(); val y = size.height / 2; val t = 4.dp.toPx(); fun x(k: Float) = e + k * (size.width - 2 * e)
+        drawLine(Color(0x2EFFFFFF), Offset(x(0f), y), Offset(x(1f), y), t, StrokeCap.Round)
+        if (middle) drawLine(Color(0x66FFFFFF), Offset(x(from), y - 7.dp.toPx()), Offset(x(from), y + 7.dp.toPx()), 2.dp.toPx(), StrokeCap.Round)
+        if (now != from) drawLine(Ink.sun, Offset(x(from), y), Offset(x(now), y), t, StrokeCap.Round)
+        val r = (9 + 2 * big).dp.toPx(); drawCircle(Color(0x66000000), r + 1.5.dp.toPx(), Offset(x(now), y)); drawCircle(Ink.white, r, Offset(x(now), y))
+    }
+}
 
 // -------------------------------------------------------------------- what is said
 
