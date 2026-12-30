@@ -56,12 +56,12 @@ class Settings(ctx: Context) {
     val raw = flag("raw", false)
     val engine = one("engine3", Quality.RAW)
     /** The system version on which the maker's processing stayed silent: not asked again until it changes. */
-    val makerSilent = text("makerSilent2", "")
+    val makerSilent = text("makerSilent3", "")
     /** Photos it was asked for and never gave, in a row. */
-    val makerLost = number("makerLost", 0)
+    val makerLost = number("makerLost3", 0)
     /** How a lens hidden behind the main camera is asked for: 0 beside the usual viewfinder, 1 for everything, 2 never. Learnt from what the driver accepts. */
-    val lensWay = number("lensWay", 0)
-    private val lensWayOf = text("lensWayOf", "")
+    val lensWay = number("lensWay2", 0)
+    private val lensWayOf = text("lensWayOf2", "")
     init { if (lensWayOf.value != android.os.Build.DISPLAY) { lensWay.value = 0; makerLost.value = 0; lensWayOf.value = android.os.Build.DISPLAY } }
     /** The modes under the thumb, in order. */
     val bar = text("bar", Mode.main.joinToString(",") { it.name })

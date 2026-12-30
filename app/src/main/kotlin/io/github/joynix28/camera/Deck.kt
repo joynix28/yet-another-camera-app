@@ -201,7 +201,11 @@ class Deck(val ctx: Context) {
     private fun quality(m: Mode): Quality { val q = settings.engine.value; return when { m == Mode.HIRES -> if (whole) Quality.FAST else if (q == Quality.FUSION) q else Quality.RAW; m == Mode.PRO && q == Quality.MAKER -> Quality.RAW; settings.freeze.value && m == Mode.AUTO && (q == Quality.MAKER || q == Quality.FAST) -> Quality.RAW; q == Quality.MAKER && settings.flash.value == Flash.ON && m != Mode.NIGHT -> Quality.FAST; else -> q } }
     private val whole by lazy { rig.main?.whole(android.graphics.ImageFormat.JPEG) != null }
     /** The maker lends its own processing to this app. */
-    val maker get() = rig.main?.lent?.isNotEmpty() == true && settings.makerSilent.value != android.os.Build.DISPLAY
+    val lender get() = rig.main?.lent?.isNotEmpty() == true
+    /** And it answered, or was never asked. */
+    val maker get() = lender && settings.makerSilent.value != android.os.Build.DISPLAY
+    /** Chosen by hand: tried again, even if it stayed silent before. */
+    fun choose(q: Quality) { if (q == Quality.MAKER) { settings.makerSilent.value = ""; settings.makerLost.value = 0 }; settings.engine.value = q; if (q == Quality.MAKER) scope.launch { apply() } }
     /** Holds the last picture, soft, until the next camera shows its own. */
     private suspend fun cover() { val b = grab() ?: return; veil.value = b; scope.launch { val from = SystemClock.uptimeMillis(); delay(120); while (SystemClock.uptimeMillis() - from < 6000 && !engine.state.value.seen) delay(30); delay(90); if (veil.value === b) veil.value = null } }
     /** The zoom of the camera that is open now, and what is left to cut out of its picture, while the next one is on its way. */

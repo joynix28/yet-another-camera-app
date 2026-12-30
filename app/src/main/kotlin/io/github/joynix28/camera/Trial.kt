@@ -57,10 +57,10 @@ class Trial(private val deck: Deck) {
     private fun steps(): List<Step> = buildList {
         val s = deck.settings; val main = deck.rig.main ?: return@buildList; val photo = w(Mode.AUTO.title); val video = w(Mode.VIDEO.title); fun plain(m: Mode) = w(m.title)
         for (q in listOf(Quality.FAST, Quality.FUSION, Quality.RAW)) if (q != Quality.RAW || deck.hasRaw) add(Step("$photo · ${name(q)}", Mode.AUTO, q, again = q == Quality.FUSION))
-        if (deck.maker) for (m in listOf(Mode.AUTO, Mode.PORTRAIT, Mode.NIGHT)) add(Step("${plain(m)} · ${android.os.Build.MANUFACTURER.replaceFirstChar(Char::uppercase)}", m, Quality.MAKER))
+        if (deck.lender) for (m in listOf(Mode.AUTO, Mode.PORTRAIT, Mode.NIGHT)) add(Step("${plain(m)} · ${android.os.Build.MANUFACTURER.replaceFirstChar(Char::uppercase)}", m, Quality.MAKER))
         val best = if (deck.hasRaw) Quality.RAW else Quality.FUSION
         add(Step("$photo · ${w(Style.MONO_HARD.title)}", Mode.AUTO, best, grey = true) { style.lend(Style.MONO_HARD) }); add(Step("$photo · ${w(Style.DREAMY.title)}", Mode.AUTO, Quality.FAST) { style.lend(Style.DREAMY) })
-        if (deck.maker) add(Step("${android.os.Build.MANUFACTURER.replaceFirstChar(Char::uppercase)} · ${w(Style.MONO_HARD.title)}", Mode.AUTO, Quality.MAKER, grey = true) { style.lend(Style.MONO_HARD) })
+        if (deck.lender) add(Step("${android.os.Build.MANUFACTURER.replaceFirstChar(Char::uppercase)} · ${w(Style.MONO_HARD.title)}", Mode.AUTO, Quality.MAKER, grey = true) { style.lend(Style.MONO_HARD) })
         add(Step("$photo · ${w(R.string.fx_face)}", Mode.AUTO, best) { smooth2.lend(.7f); glow.lend(.5f); even.lend(.4f) })
         for (t in listOf(Trick.KALEIDO, Trick.SKETCH)) add(Step("$photo · ${w(t.title)}", Mode.AUTO, Quality.FUSION) { trick.lend(t) })
         add(Step("$photo · ${w(R.string.p_moving)}", Mode.AUTO, Quality.FAST) { moving.lend(true) }); add(Step("$photo · 25 MP", Mode.AUTO, best) { points.lend(25) }); add(Step("$photo · ${w(R.string.fx_frame)}", Mode.AUTO, Quality.FAST) { border.lend(io.github.joynix28.camera.core.Border.CAPTION) })
@@ -76,9 +76,9 @@ class Trial(private val deck: Deck) {
     private fun name(q: Quality) = when (q) { Quality.FAST -> w(R.string.q_fast); Quality.FUSION -> w(R.string.q_fusion); Quality.RAW -> "RAW"; Quality.MAKER -> android.os.Build.MANUFACTURER }
 
     /** Every choice that is moved here comes back afterwards; nothing is written meanwhile. */
-    private fun loans(): List<Setting<*>> = deck.settings.run { listOf(engine, style, strength, trick, border, smooth2, glow, even, shadows, lights, punch, colour, warm, moving, points, timer, flash, sound, fstop, bokeh, cineStyle, cineStop, falseColour, trailSeconds, ratio, raw, freeze, filmFps, filmHdr, duoFiles, tips) }
+    private fun loans(): List<Setting<*>> = deck.settings.run { listOf(engine, style, strength, trick, border, smooth2, glow, even, shadows, lights, punch, colour, warm, moving, points, timer, flash, sound, fstop, bokeh, cineStyle, cineStop, falseColour, makerSilent, makerLost, trailSeconds, ratio, raw, freeze, filmFps, filmHdr, duoFiles, tips) }
     private fun <T> hold(s: Setting<T>): () -> Unit { val v = s.value; return { s.lend(v) } }
-    private fun calm() = deck.settings.run { engine.lend(Quality.FAST); style.lend(Style.NATURAL); strength.lend(1f); trick.lend(Trick.NONE); border.lend(io.github.joynix28.camera.core.Border.NONE); smooth2.lend(0f); glow.lend(0f); even.lend(0f); for (x in listOf(shadows, lights, punch, colour, warm)) x.lend(0f); moving.lend(false); points.lend(0); timer.lend(0); flash.lend(Flash.OFF); sound.lend(false); falseColour.lend(false); trailSeconds.lend(2); ratio.lend(Ratio.R43); raw.lend(false); freeze.lend(false); filmFps.lend(30); filmHdr.lend(false); tips.lend(false) }
+    private fun calm() = deck.settings.run { engine.lend(Quality.FAST); style.lend(Style.NATURAL); strength.lend(1f); trick.lend(Trick.NONE); border.lend(io.github.joynix28.camera.core.Border.NONE); smooth2.lend(0f); glow.lend(0f); even.lend(0f); for (x in listOf(shadows, lights, punch, colour, warm)) x.lend(0f); moving.lend(false); points.lend(0); timer.lend(0); flash.lend(Flash.OFF); sound.lend(false); falseColour.lend(false); trailSeconds.lend(2); ratio.lend(Ratio.R43); raw.lend(false); freeze.lend(false); filmFps.lend(30); filmHdr.lend(false); tips.lend(false); makerSilent.lend(""); makerLost.lend(0) }
 
     private suspend fun run() {
         val back = loans().map { hold(it) }; val was = deck.mode.value; val lines = ArrayList<Line>(); val woes = ArrayList<Trouble>(); val from = SystemClock.uptimeMillis()
