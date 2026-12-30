@@ -148,7 +148,10 @@ class Engine(private val ctx: Context, private val settings: Settings, private v
     /** Once the photo being taken is safe. */
     private fun freely(f: () -> Unit) { if (!shooting()) f() else { runCatching { session?.stopRepeating() }; handler.postDelayed({ freely(f) }, 50) } }
     private fun change() {
-        val w = want ?: return; if (w.p == asked && (device != null || opening != null) && plan != null) { want = null; cut = w.k; if (painting) painter.beyond = w.k; zoom = w.z; refresh(); _state.update { it.copy(ready = session != null || maker != null, seen = seenAge == age, of = w.p) }; return }
+        val w = want ?: return; val a = asked
+        // Painted already, for the maker's sake or for a moving photo: an effect starts nothing again.
+        if (a != null && a != w.p && w.p.copy(paint = a.paint) == a && (ext != null || a.moving) && _state.value.painted && (session != null || maker != null)) { asked = w.p; plan = plan?.copy(paint = w.p.paint) }
+        if (w.p == asked && (device != null || opening != null) && plan != null) { want = null; cut = w.k; if (painting) painter.beyond = w.k; zoom = w.z; refresh(); _state.update { it.copy(ready = session != null || maker != null, seen = seenAge == age, of = w.p) }; return }
         if (_state.value.ready || _state.value.seen) _state.update { it.copy(ready = false, seen = false) }
         if (waking() || shooting()) { handler.removeCallbacks(turning); handler.postDelayed(turning, 40); return }
         want = null; begin(w.p, w.z, w.k)

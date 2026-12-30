@@ -95,6 +95,11 @@ if tap("Effects"):
     time.sleep(4); k = builds(); tap("Vivid"); time.sleep(.3); shot("fx-touch"); time.sleep(1); print("first touch, sessions started:", builds() - k)
     if builds() != k: bad.append("effect: the camera starts again at the first touch")
     tap("Natural"); time.sleep(1); shot("fx-panel"); tap("Cinema"); time.sleep(1); shot("fx-panel-cinema"); tap("Light"); time.sleep(1); shot("fx-panel-light"); slide("Contrast"); tap("Face"); time.sleep(1); shot("fx-panel-face"); tap("Fun"); time.sleep(1); shot("fx-panel-fun"); tap("Frame"); time.sleep(1); tap("Caption"); time.sleep(1); shot("fx-panel-frame"); tap("Off"); time.sleep(1); tap("Mine"); time.sleep(1); tap("Keep"); time.sleep(1); shot("fx-panel-mine"); sh("input keyevent KEYCODE_BACK"); time.sleep(1)
+# A moving photo is painted all along, like the maker's processing: opening the effects and choosing one starts nothing again.
+start("--es mode AUTO --es moving on"); time.sleep(6); k = builds()
+if tap("Effects"): time.sleep(3); tap("Vivid"); time.sleep(1); tap("Natural"); time.sleep(1); sh("input keyevent KEYCODE_BACK"); time.sleep(2); print("moving, sessions started:", builds() - k)
+if builds() != k: bad.append("moving photo: an effect starts the camera again")
+start("--es mode AUTO --es moving off"); time.sleep(3)
 start("--es mode CINEMA --es fstop 2"); time.sleep(5)
 if tap("Effects"): time.sleep(2); tap("Aperture"); time.sleep(1); shot("fx-panel-aperture"); sh("input keyevent KEYCODE_BACK")
 # The film and the two cameras have views of the same size: from one to the other, the second must still come up.

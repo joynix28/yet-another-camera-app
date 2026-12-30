@@ -156,8 +156,9 @@ class Deck(val ctx: Context) {
         if (_double.value) { duo.stopped(); duoSurface = null; _double.value = false }
         motion.spin(m.kind == Kind.SPHERE); val b = brush(m); painted = paints(m, b); engine.brush(b); val s = sight() ?: return; val c = s.camera; named = s.lens ?: c.id
         val p = Plan(m, c.id, settings.ratio.value, settings.format.value, settings.raw.value, film(c, m), settings.hevc.value, settings.filmHdr.value && m == Mode.VIDEO && !painted /* an effect is painted in ordinary light: it wins */, if (m == Mode.CINEMA && c.steady.contains(2) && settings.steady.value != io.github.joynix28.camera.core.Steady.OFF) io.github.joynix28.camera.core.Steady.STRONG else settings.steady.value, settings.lapse.value, settings.smooth.value, settings.tags.value, settings.mic.value, safe(m, quality(m), s), painted, settings.moving.value && !m.films && m.kind != Kind.SPHERE && m != Mode.SCAN && m != Mode.TRAILS && m != Mode.HIRES, s.lens)
-        // Another lens behind the same viewfinder is nothing to hide.
-        if (p != plan && (p.copy(lens = null) != plan?.copy(lens = null)) || !engine.state.value.seen) cover(); plan = p; engine.start(p, s.zoom, s.cut) }
+        // Another lens behind the same viewfinder is nothing to hide, nor is an effect on a picture that was painted anyway.
+        val now = engine.state.value; val was = plan?.copy(lens = null)?.let { if (now.painted && (now.lent || p.moving)) it.copy(paint = p.paint) else it }
+        if (p.copy(lens = null) != was || !now.seen) cover(); plan = p; engine.start(p, s.zoom, s.cut) }
     }
 
     private var plan: Plan? = null
