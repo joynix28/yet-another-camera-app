@@ -29,6 +29,14 @@ def tap(text):
         if m: a = list(map(int, m.groups())); sh(f"input tap {(a[0] + a[2]) // 2} {(a[1] + a[3]) // 2}"); return True
         time.sleep(1)
     (out / f"missing-{re.sub('[^a-zA-Z]', '_', text)}.xml").write_text(x); bad.append(f"no button {text}"); return False
+def words(): sh("uiautomator dump /sdcard/ui.xml"); return sh("cat /sdcard/ui.xml")
+def slide(name):
+    """Drags the slider of that name to the right, then back to its middle: the number has to follow."""
+    x = words(); m = re.search(r'text="' + re.escape(name) + r'"[^>]*bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"', x)
+    if not m: bad.append(f"no slider {name}"); return
+    y = (int(m[2]) + int(m[4])) // 2; dp = w / 411.4; middle = int((130 + 411.4 - 70) / 2 * dp); sh(f"input swipe {middle} {y} {int(w * .78)} {y} 500"); time.sleep(1); shot(f"slider-{name}"); far = re.findall(r'text="(\+\d+)"', words()); sh(f"input swipe {int(w * .78)} {y} {middle} {y} 700"); time.sleep(1); back = re.findall(r'text="(\+\d+)"', words()); print("slider", name, far, back)
+    if not far: bad.append(f"slider {name}: does not move")
+    if back: bad.append(f"slider {name}: does not find zero again")
 
 adb("wait-for-device"); sh("settings put global window_animation_scale 1"); print(adb("install", "-r", "-g", apk)); sh("settings put global hide_error_dialogs 1"); sh("am force-stop com.google.android.apps.nexuslauncher"); sh("svc power stayon true"); adb("logcat", "-G", "16M"); adb("logcat", "-c"); adb("logcat", "-b", "crash", "-c")
 w, h = map(int, re.search(r"(\d+)x(\d+)", sh("wm size")).groups()); start("--es mode AUTO --es hevc off"); time.sleep(6); shot("00-photo"); alive("start")
@@ -82,7 +90,7 @@ for name, extra, wait in [("classic", "--es mode AUTO --es style CLASSIC", 9), (
 start("--es mode VIDEO --es moving off --es style CINE"); time.sleep(5); shot("fx-film"); n = len(media("video")); sh("input keyevent KEYCODE_CAMERA"); time.sleep(5); sh("input keyevent KEYCODE_CAMERA"); time.sleep(4); alive("styled film")
 if not fresh("video", n): bad.append("styled film: nothing saved")
 start("--es mode AUTO --es style NATURAL --es quality MAKER"); time.sleep(5); alive("back to plain")
-if tap("Effects"): time.sleep(3); shot("fx-panel"); tap("Cinema"); time.sleep(1); shot("fx-panel-cinema"); tap("Light"); time.sleep(1); shot("fx-panel-light"); tap("Face"); time.sleep(1); shot("fx-panel-face"); tap("Fun"); time.sleep(1); shot("fx-panel-fun"); tap("Frame"); time.sleep(1); tap("Caption"); time.sleep(1); shot("fx-panel-frame"); tap("Off"); time.sleep(1); tap("Mine"); time.sleep(1); tap("Keep"); time.sleep(1); shot("fx-panel-mine"); sh("input keyevent KEYCODE_BACK"); time.sleep(1)
+if tap("Effects"): time.sleep(3); shot("fx-panel"); tap("Cinema"); time.sleep(1); shot("fx-panel-cinema"); tap("Light"); time.sleep(1); shot("fx-panel-light"); slide("Contrast"); tap("Face"); time.sleep(1); shot("fx-panel-face"); tap("Fun"); time.sleep(1); shot("fx-panel-fun"); tap("Frame"); time.sleep(1); tap("Caption"); time.sleep(1); shot("fx-panel-frame"); tap("Off"); time.sleep(1); tap("Mine"); time.sleep(1); tap("Keep"); time.sleep(1); shot("fx-panel-mine"); sh("input keyevent KEYCODE_BACK"); time.sleep(1)
 start("--es mode CINEMA --es fstop 2"); time.sleep(5)
 if tap("Effects"): time.sleep(2); tap("Aperture"); time.sleep(1); shot("fx-panel-aperture"); sh("input keyevent KEYCODE_BACK")
 # The film and the two cameras have views of the same size: from one to the other, the second must still come up.
@@ -111,6 +119,7 @@ if tap("Effects"):
     time.sleep(5); tap("Film"); time.sleep(1); shot("retouch-film"); tap("Colours"); time.sleep(1); tap("Vivid"); time.sleep(1); n = len(media("video")); tap("Save"); time.sleep(2); shot("retouch-going"); fresh("video", n) or bad.append("film painted again: nothing saved"); alive("film painted again") 
 start("--es page SETTINGS"); time.sleep(3); shot("settings-1")
 for i in range(2, 10): sh(f"input swipe {w // 2} {int(h * .8)} {w // 2} {int(h * .22)} 400"); time.sleep(1); shot(f"settings-{i}")
+if tap("Update"): time.sleep(8); shot("update"); print("update", re.findall(r'text="(Build \d+[^"]*|[^"]*[Ii]nternet[^"]*|[^"]*network[^"]*)"', words())[:3])
 if tap("Camera check-up"): time.sleep(3); shot("checkup")
 alive("settings"); sh(f"cmd locale set-app-locales {APP} --locales fr"); start("--es mode NIGHT --es page CAMERA"); time.sleep(5); shot("francais"); alive("fr")
 for i, l in enumerate(media("images")[-18:]):
