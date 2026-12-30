@@ -94,6 +94,7 @@ class Trial(private val deck: Deck) {
                 // Not worth going on if the lens is covered: nothing could be told.
                 if (i == 1 && base in 0f..DARK) { _s.value = Trying(done = true, dark = true); return }
             }
+            lines += touch().also { Journal.note("trial: ${if (it.good) "OK " else "BAD"} ${it.what}: ${it.more}") }
             lines += hurry().also { Journal.note("trial: ${if (it.good) "OK " else "BAD"} ${it.what}: ${it.more}") }
             _s.value = Trying(done = true, steps = all.size, lines = lines)
         } finally {
@@ -124,6 +125,18 @@ class Trial(private val deck: Deck) {
         }
         if (woes.isNotEmpty()) { out.append(" [${woes.distinct().joinToString()}]"); if (woes.any { it != Trouble.NOBODY }) good = false }
         return Line(st.name, good, "$out ($how)")
+    }
+
+    /** The effects are open and one of them is touched: it must show at once, without the camera starting again. */
+    private suspend fun touch(): Line {
+        val name = w(R.string.trial_touch); calm(); if (deck.go(Mode.AUTO) < 0) return Line(name, false, "no picture, ${deck.engine.how()}"); deck.trying(true)
+        try {
+            if (!until(7000) { deck.engine.state.value.let { it.painted && it.seen } }) return Line(name, false, "the viewfinder is not painted, ${deck.engine.how()}")
+            delay(700); val was = deck.grab()?.let(::look) ?: return Line(name, false, "the screen cannot be read"); if (was.colour < 9) return Line(name, true, "nothing coloured in front of the lens")
+            val from = SystemClock.uptimeMillis(); deck.settings.style.lend(Style.MONO_HARD); var now = was
+            while (SystemClock.uptimeMillis() - from < 4000) { delay(20); now = deck.grab()?.let(::look) ?: continue; if (now.colour < 6) return Line(name, true, "shows within ${SystemClock.uptimeMillis() - from} ms") }
+            return Line(name, false, "does not show, colour ${was.colour.toInt()} then ${now.colour.toInt()}, ${deck.engine.how()}")
+        } finally { deck.trying(false) }
     }
 
     /** Somebody in a hurry: six changes without waiting, and the last one must show. */

@@ -398,4 +398,6 @@
     <string name="up_going">Asking GitHub…</string>
     <string name="up_new">Build %1$d is there. Touch to download it.</string>
     <string name="up_same">Build %1$d is the last one.</string>
+    <string name="up_none">GitHub does not answer. Try again a little later.</string>
+    <string name="trial_touch">First touch of an effect</string>
 </resources>

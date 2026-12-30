@@ -73,6 +73,7 @@ jobs:
           rm -f .signing/own.jks keystore.properties
           version="$(sed -n 's/^ *versionName = "\([^"]*\)".*/\1/p' app/build.gradle.kts)"
           mkdir -p dist; cp app/build/outputs/apk/release/app-release.apk "dist/ya-camera-$version.apk"; cp app/build/outputs/apk/release/app-release.apk dist/ya-camera.apk
+          echo "build ${{ github.run_number }}" > dist/build.txt # what the app reads to know whether there is a newer one
           (cd dist && sha256sum *.apk | tee sha256.txt); "$(ls "$ANDROID_HOME"/build-tools/*/apksigner | sort -V | tail -1)" verify --print-certs dist/ya-camera.apk | head -3
           if gh release view "v$version" --repo "$GITHUB_REPOSITORY" > /dev/null 2>&1; then new=false; else new=true; fi
           echo "version=$version" >> "$GITHUB_OUTPUT"; echo "new=$new" >> "$GITHUB_OUTPUT"
@@ -89,7 +90,9 @@ jobs:
           body: "Version ${{ steps.apk.outputs.version }}, build ${{ github.run_number }}, commit ${{ github.sha }}"
           prerelease: true
           overwrite_files: true
-          files: dist/ya-camera.apk
+          files: |
+            dist/ya-camera.apk
+            dist/build.txt
       - name: Publish the new version
         if: github.event_name != 'pull_request' && github.ref_name == 'main' && steps.apk.outputs.new == 'true' && contains(github.event.head_commit.message, '[publier]')
         uses: softprops/action-gh-release@v2

@@ -29,6 +29,10 @@ def tap(text):
         if m: a = list(map(int, m.groups())); sh(f"input tap {(a[0] + a[2]) // 2} {(a[1] + a[3]) // 2}"); return True
         time.sleep(1)
     (out / f"missing-{re.sub('[^a-zA-Z]', '_', text)}.xml").write_text(x); bad.append(f"no button {text}"); return False
+def tone(name):
+    """The mean colour of the viewfinder, in the middle of a picture of the screen."""
+    try: return [int(v) for v in subprocess.run(["convert", str(out / f"{name}.png"), "-gravity", "North", "-crop", "60%x30%+0+400", "-resize", "1x1!", "-format", "%[fx:int(255*r)] %[fx:int(255*g)] %[fx:int(255*b)]", "info:"], capture_output=True, text=True).stdout.split()]
+    except OSError: return []
 def words(): sh("uiautomator dump /sdcard/ui.xml"); return sh("cat /sdcard/ui.xml")
 def slide(name):
     """Drags the slider of that name to the right, then back to its middle: the number has to follow."""
@@ -92,7 +96,8 @@ if not fresh("video", n): bad.append("styled film: nothing saved")
 start("--es mode AUTO --es style NATURAL --es quality MAKER"); time.sleep(5); alive("back to plain")
 def builds(): return sum(" build " in l or ": build " in l for l in adb("logcat", "-d", "-s", "Journal:I").splitlines())
 if tap("Effects"):
-    time.sleep(4); k = builds(); tap("Vivid"); time.sleep(.3); shot("fx-touch"); time.sleep(1); print("first touch, sessions started:", builds() - k)
+    time.sleep(4); k = builds(); shot("fx-touch-0"); tap("Vivid"); time.sleep(.3); shot("fx-touch-1"); time.sleep(1.5); shot("fx-touch-2"); t = [tone(f"fx-touch-{i}") for i in range(3)]; print("first touch, sessions started:", builds() - k, "colours", t)
+    if t[0] and max(abs(a - b) for a, b in zip(t[0], t[2])) < 2: bad.append("effect: nothing changes on the screen at the first touch")
     if builds() != k: bad.append("effect: the camera starts again at the first touch")
     tap("Natural"); time.sleep(1); shot("fx-panel"); tap("Cinema"); time.sleep(1); shot("fx-panel-cinema"); tap("Light"); time.sleep(1); shot("fx-panel-light"); slide("Contrast"); tap("Face"); time.sleep(1); shot("fx-panel-face"); tap("Fun"); time.sleep(1); shot("fx-panel-fun"); tap("Frame"); time.sleep(1); tap("Caption"); time.sleep(1); shot("fx-panel-frame"); tap("Off"); time.sleep(1); tap("Mine"); time.sleep(1); tap("Keep"); time.sleep(1); shot("fx-panel-mine"); sh("input keyevent KEYCODE_BACK"); time.sleep(1)
 # A moving photo is painted all along, like the maker's processing: opening the effects and choosing one starts nothing again.

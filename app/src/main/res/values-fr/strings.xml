@@ -397,4 +397,6 @@
     <string name="up_going">Question à GitHub…</string>
     <string name="up_new">La version n° %1$d est là. Touche pour la télécharger.</string>
     <string name="up_same">La version n° %1$d est la dernière.</string>
+    <string name="up_none">GitHub ne répond pas. Réessaie un peu plus tard.</string>
+    <string name="trial_touch">Premier toucher d’un effet</string>
 </resources>
